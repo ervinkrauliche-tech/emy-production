@@ -1,0 +1,122 @@
+import React from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Zap, ArrowRight, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { createPageUrl } from '@/utils';
+
+export default function LimitReachedModal({ isOpen, onClose, credits = 0, onUseCredits }) {
+  if (!isOpen) return null;
+
+  return (
+    <AnimatePresence>
+      <motion.div
+        className="fixed inset-0 z-50 flex items-end justify-center"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+      >
+        {/* Backdrop */}
+        <motion.div
+          className="absolute inset-0"
+          style={{ backgroundColor: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)' }}
+          onClick={onClose}
+        />
+
+        {/* Sheet */}
+        <motion.div
+          initial={{ y: 80, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 80, opacity: 0 }}
+          transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+          className="relative w-full max-w-md rounded-t-[28px] p-6 pb-10 z-10"
+          style={{
+            background: 'linear-gradient(160deg, #13151E 0%, #0F1115 100%)',
+            border: '1px solid rgba(212,175,55,0.2)',
+            borderBottom: 'none',
+            boxShadow: '0 -8px 40px rgba(0,0,0,0.6)',
+          }}
+        >
+          {/* Close */}
+          <button
+            onClick={onClose}
+aria-label="Fechar aviso de limite"
+            className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center"
+            style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+          >
+            <X className="w-4 h-4" style={{ color: '#5A6070' }} />
+          </button>
+
+          {/* Icon */}
+          <div className="flex justify-center mb-4">
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center"
+              style={{
+                background: 'linear-gradient(135deg, rgba(212,175,55,0.2), rgba(212,175,55,0.08))',
+                border: '1.5px solid rgba(212,175,55,0.35)',
+                boxShadow: '0 0 28px rgba(212,175,55,0.15)',
+              }}
+            >
+              <Zap className="w-7 h-7" style={{ color: '#D4AF37' }} />
+            </div>
+          </div>
+
+          {/* Text */}
+          <h2 className="text-[18px] font-bold text-white text-center mb-2">
+            Limite diário atingido
+          </h2>
+          <p className="text-[13px] text-center mb-6" style={{ color: '#5A6070' }}>
+            Você atingiu o limite do seu plano de hoje.
+            {credits > 0
+              ? ` Você tem ${credits} crédito${credits !== 1 ? 's' : ''} disponível${credits !== 1 ? 'is' : ''}.`
+              : ' Use créditos ou faça upgrade para continuar.'}
+          </p>
+
+          {/* Actions */}
+          <div className="flex flex-col gap-3">
+            {credits > 0 && (
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={() => { onUseCredits && onUseCredits(); onClose(); }}
+                className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center gap-2"
+                style={{
+                  background: 'linear-gradient(135deg, #7A3EFF, #5B21B6)',
+                  color: '#fff',
+                  boxShadow: '0 4px 18px rgba(122,62,255,0.35)',
+                }}
+              >
+                <Zap className="w-4 h-4" />
+                Usar créditos ({credits})
+              </motion.button>
+            )}
+
+            <Link to={createPageUrl('Subscription')} className="no-underline" onClick={onClose}>
+              <motion.div
+                whileTap={{ scale: 0.97 }}
+                className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center gap-2"
+                style={{
+                  background: 'linear-gradient(135deg, rgba(212,175,55,0.18), rgba(184,150,31,0.14))',
+                  border: '1px solid rgba(212,175,55,0.28)',
+                  color: '#D4AF37',
+                }}
+              >
+                <span>✨</span>
+                Ver planos e créditos
+                <ArrowRight className="w-4 h-4" />
+              </motion.div>
+            </Link>
+
+            {credits <= 0 && (
+              <button
+                onClick={onClose}
+                className="w-full py-3 text-[13px]"
+                style={{ color: '#3A4050' }}
+              >
+                Fechar
+              </button>
+            )}
+          </div>
+        </motion.div>
+      </motion.div>
+    </AnimatePresence>
+  );
+}

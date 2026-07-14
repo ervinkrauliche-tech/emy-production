@@ -1,0 +1,29 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">  <defs>
+    <linearGradient id="bubble" x1="117" y1="67" x2="421" y2="431" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C084FC"/>
+      <stop offset="0.55" stop-color="#9333EA"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="181" y1="173" x2="331" y2="333" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FDE68A"/>
+      <stop offset="0.38" stop-color="#F5C842"/>
+      <stop offset="0.72" stop-color="#D4AF37"/>
+      <stop offset="1" stop-color="#B8961F"/>
+    </linearGradient>
+    <filter id="purpleGlow" x="54" y="36" width="404" height="424" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <filter id="goldGlow" x="140" y="145" width="232" height="240" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <circle cx="247" cy="238" r="154" stroke="url(#bubble)" stroke-width="42" opacity="0.18" filter="url(#purpleGlow)"/>
+  <circle cx="247" cy="238" r="154" stroke="url(#bubble)" stroke-width="28" stroke-linecap="round"/>
+  <path d="M161 368L139 444L223 392" stroke="url(#bubble)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M141 181C154 126 206 93 268 86" stroke="white" stroke-opacity="0.25" stroke-width="8" stroke-linecap="round"/>
+  <g filter="url(#goldGlow)">
+    <path d="M247 331C242 331 237 329 234 326C197 292 168 266 168 233C168 205 189 184 217 184C232 184 244 192 247 202C251 192 263 184 278 184C305 184 326 205 326 233C326 266 297 292 261 326C257 329 252 331 247 331Z" fill="url(#heart)"/>
+    <path d="M247 331C242 331 237 329 234 326C197 292 168 266 168 233C168 205 189 184 217 184C232 184 244 192 247 202C251 192 263 184 278 184C305 184 326 205 326 233C326 266 297 292 261 326C257 329 252 331 247 331Z" stroke="white" stroke-opacity="0.22" stroke-width="5"/>
+    <ellipse cx="216" cy="209" rx="18" ry="11" fill="white" fill-opacity="0.22" transform="rotate(-28 216 209)"/>
+  </g>
+</svg>

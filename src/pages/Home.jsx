@@ -1,0 +1,6523 @@
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { emyApi } from '@/api/emyBackendClient';
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+
+import ChatInput from '@/components/emy/ChatInput';
+import ChatHeader from '@/components/emy/ChatHeader';
+import ChatBubble from '@/components/emy/ChatBubble';
+import EmptyChat from '@/components/emy/EmptyChat';
+import SideMenu from '@/components/emy/SideMenu';
+import UsageLimitHint from '@/components/emy/UsageLimitHint';
+import LimitReachedModal from '@/components/emy/LimitReachedModal';
+import ConversationTitleHeader, { SparksFirstThinkingIndicator } from '@/components/emy/ConversationTitleHeader';
+import AdaptiveSparksEmptyState from '@/components/emy/AdaptiveSparksEmptyState';
+import { buildFrontendSparkFallbackOptions as buildSparkFallback } from '@/utils/sparkFallbackOptions';
+import { detectUserIntent } from '@/utils/detectUserIntent';
+import { generateTitle as generateTitleFn } from '@/utils/generateTitle';
+import { useAdaptiveSparksSend } from '@/hooks/useAdaptiveSparksSend';
+import { useEmyMemories } from '@/hooks/useEmyMemories';
+import { useRefineWithEmy } from '@/hooks/useRefineWithEmy';
+import { useModeSelect as _useModeSelect } from '@/hooks/useModeSelect';
+import { getMindAutomaticActionPayload as _extGetMindAction, isMindConversationPlanRequest as _extIsMindPlan, buildMindConversationPlanPayload as _extBuildMindPlan } from '@/utils/mindActionPayloads';
+import { getLocalArchivedConversationIds as _getLocalArchived, isConversationArchived as _isConvArchived, normalizeConversationTitle } from '@/utils/conversationUtils';
+import {
+  DEFAULT_SPARK_PREFERENCES,
+  normalizeSparkPreferences,
+  buildSparkPreferencesInstructions,
+} from '@/utils/sparkPreferences';
+import { createSendToEmy } from '@/hooks/useSendToEmy';
+import { createPageUrl } from '@/utils';
+import TitleEditModal from '@/components/emy/TitleEditModal';
+import ChatBottomOverlay from '@/components/emy/ChatBottomOverlay';
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Library, Crown, TrendingUp, Sparkles, ChevronRight, Brain, MessageCircle } from 'lucide-react';
+
+const DESKTOP_CENTERED_START_STYLE = {
+  width: '100%',
+  maxWidth: 760,
+  marginLeft: 'auto',
+  marginRight: 'auto',
+};
+
+const CHAT_TOP_SPACE = 98;
+const CHAT_EMPTY_TOP_SPACE = 78;
+const CHAT_BOTTOM_SPACE = 82;
+const CHAT_BOTTOM_SPACE_SPARKS = 70;
+
+function getSafeErrorDetails(error) {
+  return {
+    message: error?.message,
+    code: error?.code,
+    status: error?.status,
+    name: error?.name,
+  };
+}
+
+function logDevError(label, error, level = 'error') {
+  if (!import.meta.env.DEV) return;
+
+  const logger = level === 'warn' ? console.warn : console.error;
+  logger(label, getSafeErrorDetails(error));
+}
+
+const LOCAL_DEFAULT_ADAPTIVE_SPARKS = [
+  { id: 'reply_message', title: 'Responder mensagem', subtitle: 'Criar uma resposta pronta', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Crie mensagens prontas para responder uma mensagem recebida de forma natural, clara e interessante.', topicId: 'reply', topicLabel: 'resposta', needsDetail: false },
+  { id: 'default_start', title: 'Começar assunto', subtitle: 'Abrir conversa do jeito certo', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para começar uma conversa leve, natural e interessante.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
+  { id: 'instagram', title: 'Instagram', subtitle: 'Stories, destaques e comentários', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para interações no Instagram.', topicId: 'instagram', topicLabel: 'instagram', needsDetail: false },
+  { id: 'default_continue', title: 'Continuar conversa', subtitle: 'Não deixar o papo morrer', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para continuar uma conversa sem deixar o papo morrer e sem parecer forçado.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
+  { id: 'default_invite', title: 'Chamar pra sair', subtitle: 'Convidar de um jeito natural', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para chamar alguém para sair de forma leve e confiante.', topicId: 'default', topicLabel: 'convite', needsDetail: false },
+];
+
+const EMY_FEATURE_VERSION = 'mvp_v1';
+
+const CONVERSATION_TARGET_OPTIONS = {
+  woman: {
+    gender: 'woman',
+    label: 'Ela',
+    pronoun: 'ela',
+    phrase: 'pra ela',
+    backendLabel: 'ela',
+  },
+  man: {
+    gender: 'man',
+    label: 'Ele',
+    pronoun: 'ele',
+    phrase: 'pra ele',
+    backendLabel: 'ele',
+  },
+  neutral: {
+    gender: 'neutral',
+    label: 'Neutro',
+    pronoun: '',
+    phrase: 'sem gênero definido',
+    backendLabel: 'neutro',
+  },
+};
+
+function normalizeConversationTargetGender(value, fallback = 'neutral') {
+  const raw = typeof value === 'object'
+    ? value?.gender || value?.targetGender || value?.value || value?.id
+    : value;
+
+  const text = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  if (['woman', 'female', 'mulher', 'menina', 'ela', 'feminino', 'girl'].includes(text)) {
+    return 'woman';
+  }
+
+  if (['man', 'male', 'homem', 'menino', 'ele', 'masculino', 'boy'].includes(text)) {
+    return 'man';
+  }
+
+  if (['neutral', 'neutro', 'neutra', 'any', 'both', 'todos', 'tanto faz', 'tanto_faz', 'pessoa'].includes(text)) {
+    return 'neutral';
+  }
+
+  return fallback;
+}
+
+function getConversationTargetCopy(value) {
+  const normalized = normalizeConversationTargetGender(value);
+  return CONVERSATION_TARGET_OPTIONS[normalized] || CONVERSATION_TARGET_OPTIONS.neutral;
+}
+
+function getConversationTargetFromRecord(conversation) {
+  if (!conversation) return 'neutral';
+
+  const localProfile = readLocalConversationProfile(conversation.id);
+
+  return normalizeConversationTargetGender(
+    localProfile.targetGender ||
+      localProfile.target_gender ||
+      conversation.targetGender ||
+      conversation.target_gender ||
+      conversation.conversationTargetGender ||
+      conversation.conversation_target_gender ||
+      conversation.target?.gender ||
+      conversation.target?.targetGender ||
+      conversation.targetLabel ||
+      conversation.target_label ||
+      'neutral'
+  );
+}
+
+function buildConversationTargetPayload(value) {
+  const copy = getConversationTargetCopy(value);
+
+  return {
+    targetGender: copy.gender,
+    target_gender: copy.gender,
+    targetLabel: copy.backendLabel,
+    target_label: copy.backendLabel,
+    conversationTarget: copy,
+    conversation_target: copy,
+    target: {
+      gender: copy.gender,
+      label: copy.backendLabel,
+      pronoun: copy.pronoun,
+      phrase: copy.phrase,
+    },
+  };
+}
+
+
+
+
+const CONVERSATION_RELATIONSHIP_OPTIONS = {
+  unknown: {
+    type: 'unknown',
+    label: 'Não definido',
+    shortLabel: 'Relação',
+    backendLabel: 'indefinido',
+    phrase: 'sem tipo de relação definido',
+  },
+  paquera: {
+    type: 'paquera',
+    label: 'Paquera',
+    shortLabel: 'Paquera',
+    backendLabel: 'paquera',
+    phrase: 'é uma paquera',
+  },
+  ficante: {
+    type: 'ficante',
+    label: 'Ficante',
+    shortLabel: 'Ficante',
+    backendLabel: 'ficante',
+    phrase: 'é ficante',
+  },
+  namoro: {
+    type: 'namoro',
+    label: 'Namoro',
+    shortLabel: 'Namoro',
+    backendLabel: 'namoro',
+    phrase: 'é namoro',
+  },
+  ex: {
+    type: 'ex',
+    label: 'Ex',
+    shortLabel: 'Ex',
+    backendLabel: 'ex',
+    phrase: 'é ex',
+  },
+  amizade: {
+    type: 'amizade',
+    label: 'Amizade',
+    shortLabel: 'Amizade',
+    backendLabel: 'amizade',
+    phrase: 'é amizade',
+  },
+  outro: {
+    type: 'outro',
+    label: 'Outro',
+    shortLabel: 'Outro',
+    backendLabel: 'outro',
+    phrase: 'é outro tipo de relação',
+  },
+};
+
+function normalizeConversationRelationshipType(value, fallback = 'unknown') {
+  const raw = typeof value === 'object'
+    ? value?.type || value?.relationshipType || value?.value || value?.id || value?.label
+    : value;
+
+  const text = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  if (['paquera', 'crush', 'interesse', 'gosto', 'gostando'].includes(text)) return 'paquera';
+  if (['ficante', 'ficando', 'ficar'].includes(text)) return 'ficante';
+  if (['namoro', 'namorado', 'namorada', 'relacionamento', 'casal'].includes(text)) return 'namoro';
+  if (['ex', 'ex namorado', 'ex namorada', 'ex-namorado', 'ex-namorada'].includes(text)) return 'ex';
+  if (['amizade', 'amigo', 'amiga', 'friend'].includes(text)) return 'amizade';
+  if (['outro', 'outra', 'other'].includes(text)) return 'outro';
+  if (['unknown', 'indefinido', 'nao definido', 'não definido', 'nenhum', ''].includes(text)) return 'unknown';
+
+  return fallback;
+}
+
+function getConversationRelationshipCopy(value) {
+  const normalized = normalizeConversationRelationshipType(value);
+  return CONVERSATION_RELATIONSHIP_OPTIONS[normalized] || CONVERSATION_RELATIONSHIP_OPTIONS.unknown;
+}
+
+function getConversationRelationshipFromRecord(conversation) {
+  if (!conversation) return 'unknown';
+
+  const localProfile = readLocalConversationProfile(conversation.id);
+
+  return normalizeConversationRelationshipType(
+    localProfile.relationshipType ||
+      localProfile.relationship_type ||
+      conversation.relationshipType ||
+      conversation.relationship_type ||
+      conversation.relationType ||
+      conversation.relation_type ||
+      conversation.conversationRelationshipType ||
+      conversation.conversation_relationship_type ||
+      conversation.conversationRelationship?.type ||
+      conversation.conversation_relationship?.type ||
+      conversation.relationship?.type ||
+      conversation.relationship?.relationshipType ||
+      conversation.targetRelationship ||
+      conversation.target_relationship ||
+      'unknown'
+  );
+}
+
+function buildConversationRelationshipPayload(value) {
+  const copy = getConversationRelationshipCopy(value);
+
+  return {
+    relationshipType: copy.type,
+    relationship_type: copy.type,
+    relationType: copy.type,
+    relation_type: copy.type,
+    relationshipLabel: copy.backendLabel,
+    relationship_label: copy.backendLabel,
+    targetRelationship: copy.type,
+    target_relationship: copy.type,
+    conversationRelationship: copy,
+    conversation_relationship: copy,
+    relationship: {
+      type: copy.type,
+      label: copy.backendLabel,
+      phrase: copy.phrase,
+    },
+  };
+}
+
+
+
+function getLocalConversationProfileKey(conversationId) {
+  if (!conversationId) return null;
+  return `emy_conversation_profile_${String(conversationId)}`;
+}
+
+function readLocalConversationProfile(conversationId) {
+  try {
+    const key = getLocalConversationProfileKey(conversationId);
+    if (!key) return {};
+
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalConversationProfile(conversationId, patch = {}) {
+  try {
+    const key = getLocalConversationProfileKey(conversationId);
+    if (!key) return {};
+
+    const current = readLocalConversationProfile(conversationId);
+    const next = {
+      ...current,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+
+    localStorage.setItem(key, JSON.stringify(next));
+
+    window.dispatchEvent(
+      new CustomEvent('emy:conversation-profile-updated', {
+        detail: {
+          conversationId: String(conversationId),
+          profile: next,
+        },
+      })
+    );
+
+    return next;
+  } catch {
+    return {};
+  }
+}
+
+
+function getFeatureUserKey(user, name) {
+  const id = user?.id || 'guest';
+  return `emy_${name}_${id}`;
+}
+
+function safeReadJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+
+function getMemoryNudgeUserKey(user) {
+  const id = user?.id || 'guest';
+  return `emy_memory_nudge_seen_${id}`;
+}
+
+function getMemoryNudgeFingerprint(memory) {
+  return String(memory?.id || memory?.text || memory?.label || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function readSeenMemoryNudges(user) {
+  const value = safeReadJson(getMemoryNudgeUserKey(user), []);
+  return new Set(Array.isArray(value) ? value.map(String) : []);
+}
+
+function writeSeenMemoryNudge(user, memory) {
+  const key = getMemoryNudgeUserKey(user);
+  const fingerprint = getMemoryNudgeFingerprint(memory);
+
+  if (!fingerprint) return;
+
+  const current = readSeenMemoryNudges(user);
+  current.add(fingerprint);
+
+  safeWriteJson(key, Array.from(current).slice(-120));
+}
+
+
+function appendFeatureItem(user, name, item, limit = 80) {
+  const key = getFeatureUserKey(user, name);
+  const current = safeReadJson(key, []);
+  const list = Array.isArray(current) ? current : [];
+
+  const next = [
+    {
+      ...item,
+      id: item?.id || `${Date.now()}_${Math.random().toString(16).slice(2)}`,
+      createdAt: item?.createdAt || new Date().toISOString(),
+      featureVersion: EMY_FEATURE_VERSION,
+    },
+    ...list,
+  ].slice(0, limit);
+
+  safeWriteJson(key, next);
+  return next;
+}
+
+function readFeatureList(user, name) {
+  const value = safeReadJson(getFeatureUserKey(user, name), []);
+  return Array.isArray(value) ? value : [];
+}
+
+function buildConversationTimeline(messages = []) {
+  const safeMessages = Array.isArray(messages) ? messages : [];
+  const userMessages = safeMessages.filter((msg) => msg?.role === 'user');
+  const assistantMessages = safeMessages.filter((msg) => msg?.role === 'assistant');
+
+  const firstUser = String(userMessages[0]?.content || '').trim();
+  const lastUser = String(userMessages[userMessages.length - 1]?.content || '').trim();
+  const lastAssistant = String(assistantMessages[assistantMessages.length - 1]?.content || '').trim();
+
+  const items = [];
+
+  if (firstUser) {
+    items.push({
+      title: 'Início',
+      text: firstUser.length > 96 ? `${firstUser.slice(0, 93).trim()}…` : firstUser,
+    });
+  }
+
+  if (assistantMessages.length > 0) {
+    items.push({
+      title: 'A Emy respondeu',
+      text: `A conversa já teve ${assistantMessages.length} resposta${assistantMessages.length > 1 ? 's' : ''} da Emy.`,
+    });
+  }
+
+  if (lastUser && lastUser !== firstUser) {
+    items.push({
+      title: 'Último ponto seu',
+      text: lastUser.length > 96 ? `${lastUser.slice(0, 93).trim()}…` : lastUser,
+    });
+  }
+
+  if (lastAssistant) {
+    items.push({
+      title: 'Estado atual',
+      text: lastAssistant.length > 96 ? `${lastAssistant.slice(0, 93).trim()}…` : lastAssistant,
+    });
+  }
+
+  return items;
+}
+
+function detectAnxietyText(value = '') {
+  const text = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const cues = [
+    'nao respondeu',
+    'nao me respondeu',
+    'visualizou',
+    'visto',
+    'vacuo',
+    'online',
+    'demorou',
+    'sumiu',
+    'mando outra',
+    'sera que mando',
+    'ta fria',
+    'respondeu seco',
+    'nao deu bom dia',
+  ];
+
+  return cues.some((cue) => text.includes(cue));
+}
+
+function DailyUsageChip({ plan, usedToday, dailyLimit, resetCountdown, credits }) {
+  const normalizedPlan = String(plan || 'free').toLowerCase();
+  const isFree = normalizedPlan === 'free';
+  const isDeluxe = normalizedPlan === 'deluxe';
+  const limitNumber = Number(dailyLimit);
+  const safeUsed = Math.max(0, Number(usedToday || 0));
+
+  if (isDeluxe) return null;
+  if (!Number.isFinite(limitNumber) || limitNumber <= 0) return null;
+
+  const clampedUsed = Math.min(safeUsed, limitNumber);
+  const remaining = Math.max(0, limitNumber - clampedUsed);
+  const isAtLimit = clampedUsed >= limitNumber;
+  const isNearLimit = remaining <= 2;
+  const limitText = `${clampedUsed}/${limitNumber}`;
+  const accentColor = isAtLimit ? '#F59E0B' : isNearLimit ? '#D4AF37' : '#A78BFA';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -5, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      className="inline-flex items-center gap-2 rounded-full px-2.5 py-1"
+      style={{
+        background: 'rgba(11,13,18,0.46)',
+        border: '1px solid rgba(255,255,255,0.045)',
+        color: isAtLimit ? 'rgba(245,247,251,0.82)' : 'rgba(232,234,240,0.62)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+      }}
+    >
+      <span
+        className="h-1.5 w-1.5 rounded-full flex-shrink-0"
+        style={{
+          background: accentColor,
+          boxShadow: `0 0 8px ${isAtLimit ? 'rgba(245,158,11,0.30)' : isNearLimit ? 'rgba(212,175,55,0.26)' : 'rgba(167,139,250,0.24)'}`,
+        }}
+      />
+
+      <span className="text-[10px] font-semibold whitespace-nowrap">
+        {limitText} mensagens hoje
+      </span>
+
+      {isFree && Number(credits || 0) > 0 && (
+        <>
+          <span style={{ color: '#313746' }}>·</span>
+          <span className="text-[10px] font-semibold whitespace-nowrap">
+            {Number(credits || 0)} créditos
+          </span>
+        </>
+      )}
+
+      {isAtLimit && (
+        <>
+          <span style={{ color: '#313746' }}>·</span>
+          <span className="text-[10px] font-semibold whitespace-nowrap" style={{ color: 'rgba(212,175,55,0.82)' }}>
+            renova {resetCountdown}
+          </span>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+
+function PremiumThinkingIndicator({ mode = 'mind' }) {
+  const modeCopy = {
+    sparks: {
+      label: 'Emy preparando ideias',
+      sub: 'Buscando opções naturais',
+      color: '#D4AF37',
+      Icon: Sparkles,
+    },
+    insight: {
+      label: 'Emy analisando sinais',
+      sub: 'Lendo contexto e intenção',
+      color: '#A78BFA',
+      Icon: Brain,
+    },
+    mind: {
+      label: 'Emy pensando com calma',
+      sub: 'Organizando a melhor resposta',
+      color: '#C4B5FD',
+      Icon: MessageCircle,
+    },
+  };
+
+  const copy = modeCopy[mode] || modeCopy.mind;
+  const Icon = copy.Icon;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="ml-1 mr-8 mt-2 mb-2"
+    >
+      <div
+        className="relative inline-flex items-center gap-2.5 px-0 py-0"
+        style={{
+          background: 'transparent',
+          border: 'none',
+          boxShadow: 'none',
+          color: '#E8EAF0',
+        }}
+      >
+        <motion.span
+          className="relative flex h-10 w-10 items-center justify-center rounded-full flex-shrink-0 overflow-hidden"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(17,19,26,0.74), rgba(11,13,18,0.62))',
+            border: `1px solid ${copy.color}33`,
+            boxShadow: `0 8px 22px rgba(0,0,0,0.22), inset 0 0 14px ${copy.color}12`,
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+          }}
+          animate={{
+            boxShadow: [
+              `0 8px 22px rgba(0,0,0,0.22), inset 0 0 14px ${copy.color}10`,
+              `0 8px 22px rgba(0,0,0,0.22), inset 0 0 18px ${copy.color}1A`,
+              `0 8px 22px rgba(0,0,0,0.22), inset 0 0 14px ${copy.color}10`,
+            ],
+          }}
+          transition={{ duration: 1.35, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <Icon size={16} strokeWidth={2.05} style={{ color: copy.color }} />
+        </motion.span>
+
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5">
+            <span
+              className="block text-[12px] font-bold leading-none"
+              style={{ color: '#F5F7FB' }}
+            >
+              {copy.label}
+            </span>
+
+            <span className="flex items-center gap-1">
+              {[0, 1, 2].map((dot) => (
+                <motion.span
+                  key={dot}
+                  className="h-1 w-1 rounded-full"
+                  style={{ background: copy.color }}
+                  animate={{ opacity: [0.28, 1, 0.28], y: [0, -2, 0] }}
+                  transition={{
+                    duration: 0.92,
+                    repeat: Infinity,
+                    delay: dot * 0.13,
+                    ease: 'easeInOut',
+                  }}
+                />
+              ))}
+            </span>
+          </span>
+
+          <span
+            className="mt-1 block text-[10px] leading-none"
+            style={{ color: '#737B8D' }}
+          >
+            {copy.sub}
+          </span>
+        </span>
+      </div>
+    </motion.div>
+  );
+}
+
+function MemoryLearnedToast({ data }) {
+  if (!data) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8, scale: 0.98, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: -8, scale: 0.98, filter: 'blur(4px)' }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute left-0 right-0 z-40 flex justify-center px-4"
+      style={{
+        top: 126,
+        pointerEvents: 'none',
+      }}
+    >
+      <div
+        className="inline-flex max-w-[92vw] items-center gap-2 rounded-full px-3 py-1.5"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(21,24,33,0.82), rgba(11,13,18,0.78))',
+          border: '1px solid rgba(167,139,250,0.12)',
+          boxShadow: '0 10px 26px rgba(0,0,0,0.30), 0 0 18px rgba(122,62,255,0.06)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+        }}
+      >
+        <Sparkles size={12} strokeWidth={2.1} style={{ color: '#C4B5FD', flexShrink: 0 }} />
+
+        <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: '#F5F7FB' }}>
+          Emy aprendeu algo novo
+        </span>
+
+        {data?.text && (
+          <>
+            <span className="text-[10px]" style={{ color: 'rgba(212,175,55,0.65)' }}>·</span>
+            <span className="truncate text-[10.5px] font-semibold" style={{ maxWidth: 190, color: '#8E95A8' }}>
+              {data.text}
+            </span>
+          </>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+
+function MemorySmartNudge({ memory, onUse, onSkip, onNext }) {
+  if (!memory?.text && !memory?.label) return null;
+
+  const label = String(memory.label || memory.text || '').trim();
+  const preview = label.length > 30 ? `${label.slice(0, 27).trim()}…` : label;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -8, scale: 0.98, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: -8, scale: 0.98, filter: 'blur(4px)' }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute left-0 right-0 z-40 flex justify-center px-4 pointer-events-none"
+      style={{ top: 94 }}
+    >
+      <div
+        className="pointer-events-auto w-auto max-w-[92vw] rounded-full overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(21,24,33,0.88), rgba(11,13,18,0.82))',
+          border: '1px solid rgba(212,175,55,0.12)',
+          boxShadow:
+            '0 12px 30px rgba(0,0,0,0.36), 0 0 16px rgba(212,175,55,0.035)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+        }}
+      >
+        <div className="h-10 pl-2 pr-1.5 flex items-center gap-2">
+          <span
+            className="h-7 w-7 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{
+              background: 'rgba(212,175,55,0.075)',
+              border: '1px solid rgba(212,175,55,0.14)',
+            }}
+          >
+            <Sparkles size={13} strokeWidth={2.1} style={{ color: '#D4AF37' }} />
+          </span>
+
+          <button
+            type="button"
+            onClick={onUse}
+            className="min-w-0 flex items-center gap-1.5 text-left"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#F5F7FB',
+            }}
+          >
+            <span className="text-[11px] font-black whitespace-nowrap">
+              Usar memória
+            </span>
+            <span
+              className="hidden min-[390px]:inline max-w-[142px] truncate text-[10px] font-semibold"
+              style={{ color: '#8E95A8' }}
+            >
+              {preview}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onNext}
+            className="h-7 rounded-full px-2 text-[10px] font-bold flex-shrink-0"
+            style={{
+              background: 'rgba(255,255,255,0.032)',
+              border: '1px solid rgba(255,255,255,0.052)',
+              color: '#A0A6B0',
+            }}
+          >
+            Trocar
+          </button>
+
+          <button
+            type="button"
+            onClick={onSkip}
+            className="h-7 w-7 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#6F7686',
+            }}
+            aria-label="Ignorar memória"
+          >
+            <X size={13} strokeWidth={2} />
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+
+function EmyPlusToolButton({ item, onClick, locked = false }) {
+  const Icon = item.icon;
+
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.965 }}
+      onClick={onClick}
+      className="w-full rounded-[18px] px-3 py-3 flex items-center gap-2.5 text-left"
+      style={{
+        minHeight: 58,
+        background: item.featured
+          ? 'linear-gradient(135deg, rgba(122,62,255,0.105), rgba(255,255,255,0.026))'
+          : locked
+          ? 'rgba(212,175,55,0.032)'
+          : 'rgba(255,255,255,0.024)',
+        border: item.featured
+          ? '1px solid rgba(167,139,250,0.15)'
+          : locked
+          ? '1px solid rgba(212,175,55,0.090)'
+          : '1px solid rgba(255,255,255,0.048)',
+        color: locked ? 'rgba(212,175,55,0.80)' : '#E8EAF0',
+        boxShadow: item.featured ? '0 0 22px rgba(122,62,255,0.045)' : 'none',
+      }}
+    >
+      <span
+        className="w-8 h-8 rounded-[13px] flex items-center justify-center flex-shrink-0"
+        style={{
+          background: locked
+            ? 'rgba(212,175,55,0.070)'
+            : item.featured
+            ? 'rgba(122,62,255,0.090)'
+            : 'rgba(255,255,255,0.032)',
+          border: locked
+            ? '1px solid rgba(212,175,55,0.12)'
+            : item.featured
+            ? '1px solid rgba(167,139,250,0.13)'
+            : '1px solid rgba(255,255,255,0.052)',
+          color: locked ? '#D4AF37' : item.color || '#C4B5FD',
+        }}
+      >
+        <Icon size={14.5} strokeWidth={2.1} />
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="block truncate text-[12.5px] font-black leading-tight">
+            {item.label}
+          </span>
+
+          {item.badge && (
+            <span
+              className="rounded-full px-1.5 py-[1px] text-[7.5px] font-black uppercase tracking-[0.12em]"
+              style={{
+                color: locked ? '#D4AF37' : '#A78BFA',
+                background: locked ? 'rgba(212,175,55,0.080)' : 'rgba(122,62,255,0.10)',
+                border: locked ? '1px solid rgba(212,175,55,0.12)' : '1px solid rgba(167,139,250,0.12)',
+              }}
+            >
+              {item.badge}
+            </span>
+          )}
+        </span>
+
+        <span
+          className="mt-1 block truncate text-[10px] leading-tight"
+          style={{ color: locked ? 'rgba(212,175,55,0.48)' : 'rgba(142,149,168,0.72)' }}
+        >
+          {item.sub}
+        </span>
+      </span>
+
+      <ChevronRight size={13} strokeWidth={2.2} style={{ color: 'rgba(142,149,168,0.44)' }} />
+    </motion.button>
+  );
+}
+
+function FeatureDock({ onAction, currentPlan }) {
+  const [open, setOpen] = useState(false);
+
+  const groups = [
+    {
+      title: 'Agir agora',
+      items: [
+        {
+          id: 'before_send',
+          label: 'Antes de enviar',
+          sub: 'Testa se a mensagem ficou boa',
+          icon: ClipboardCheck,
+          color: '#C4B5FD',
+          featured: true,
+        },
+        {
+          id: 'next_movement',
+          label: 'Próximo passo',
+          sub: 'O que fazer agora, sem enrolar',
+          icon: TrendingUp,
+          color: '#D4AF37',
+          featured: true,
+        },
+      ],
+    },
+    {
+      title: 'Entender',
+      items: [
+        {
+          id: 'situations',
+          label: 'Situações',
+          sub: 'Sumiu, respondeu seco, chamar pra sair...',
+          icon: Library,
+          color: '#A78BFA',
+        },
+        {
+          id: 'timeline',
+          label: 'Linha do tempo',
+          sub: 'Resumo do que aconteceu',
+          icon: Clock3,
+          color: '#8E95A8',
+        },
+      ],
+    },
+    {
+      title: 'Acompanhar',
+      items: [
+        {
+          id: 'checkin',
+          label: 'Check-in',
+          sub: 'Ajusta a Emy ao seu estado',
+          icon: CalendarCheck,
+          color: '#C4B5FD',
+        },
+        {
+          id: 'evolution',
+          label: 'Minha evolução',
+          sub: 'Respostas salvas, resultados e padrões',
+          icon: TrendingUp,
+          color: '#D4AF37',
+        },
+      ],
+    },
+    {
+      title: 'Premium',
+      items: [
+        {
+          id: 'deluxe_plan',
+          label: 'Plano Deluxe',
+          sub: currentPlan === 'deluxe' ? 'Estratégia para esta conversa' : 'Prévia do plano avançado',
+          icon: Crown,
+          color: '#D4AF37',
+          badge: currentPlan === 'deluxe' ? 'ativo' : 'deluxe',
+          deluxe: true,
+        },
+      ],
+    },
+  ];
+
+  return (
+    <div className="relative pointer-events-auto">
+      <motion.button
+        whileTap={{ scale: 0.94 }}
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="h-8 rounded-full px-2.5 flex items-center gap-1.5 text-[10.5px] font-bold"
+        style={{
+          background: open
+            ? 'linear-gradient(135deg, rgba(122,62,255,0.14), rgba(17,19,26,0.72))'
+            : 'rgba(11,13,18,0.44)',
+          border: open
+            ? '1px solid rgba(167,139,250,0.18)'
+            : '1px solid rgba(255,255,255,0.045)',
+          color: open ? '#C4B5FD' : 'rgba(232,234,240,0.64)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+          boxShadow: open ? '0 14px 34px rgba(0,0,0,0.30)' : 'none',
+        }}
+      >
+        <Sparkles size={12} strokeWidth={2.1} />
+        Emy+
+      </motion.button>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            <motion.button
+              type="button"
+              className="fixed inset-0 z-30 cursor-default"
+              aria-label="Fechar Emy+"
+              style={{ background: 'transparent', border: 'none' }}
+              onClick={() => setOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            />
+
+            <motion.div
+              initial={{ opacity: 0, y: -4, scale: 0.98, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 7, scale: 1, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -4, scale: 0.98, filter: 'blur(4px)' }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute right-0 top-full z-40 w-[318px] max-w-[calc(100vw-28px)] rounded-[26px] overflow-hidden p-3"
+              style={{
+                background:
+                  'radial-gradient(circle at 20% 0%, rgba(122,62,255,0.12), transparent 34%), linear-gradient(180deg, rgba(17,19,26,0.985), rgba(9,11,16,0.985))',
+                border: '1px solid rgba(255,255,255,0.075)',
+                boxShadow: '0 20px 54px rgba(0,0,0,0.56), 0 0 26px rgba(122,62,255,0.06)',
+                backdropFilter: 'blur(22px)',
+                WebkitBackdropFilter: 'blur(22px)',
+              }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="px-2 pt-1 pb-3">
+                <p
+                  className="text-[9.5px] font-black uppercase tracking-[0.18em]"
+                  style={{ color: 'rgba(196,181,253,0.68)' }}
+                >
+                  Emy+
+                </p>
+                <p className="mt-1 text-[15px] font-black tracking-[-0.03em]" style={{ color: '#F5F7FB' }}>
+                  O que você quer fazer agora?
+                </p>
+                <p className="mt-1 text-[11px] leading-snug" style={{ color: '#737B8D' }}>
+                  Escolhe uma ferramenta. A Emy usa o contexto da conversa atual.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                {groups.map((group) => (
+                  <div key={group.title}>
+                    <p
+                      className="mb-1.5 px-1 text-[9px] font-black uppercase tracking-[0.16em]"
+                      style={{ color: '#4A5265' }}
+                    >
+                      {group.title}
+                    </p>
+
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {group.items.map((item) => {
+                        const locked = item.deluxe && currentPlan !== 'deluxe';
+
+                        return (
+                          <EmyPlusToolButton
+                            key={item.id}
+                            item={item}
+                            locked={locked}
+                            onClick={() => {
+                              setOpen(false);
+                              onAction?.(item.id);
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function BottomSheetFrame({ open, onClose, eyebrow, title, subtitle, children, maxWidth = 430 }) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            className="fixed inset-0 z-[82]"
+            style={{
+              background: 'rgba(0,0,0,0.58)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+          />
+
+          <motion.div
+            className="fixed left-0 right-0 bottom-0 z-[83] px-4 pt-3"
+            style={{ paddingBottom: 'calc(16px + var(--emy-safe-bottom))' }}
+            initial={{ y: 340, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 340, opacity: 0 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              className="mx-auto rounded-[30px] overflow-hidden"
+              style={{
+                maxWidth,
+                background:
+                  'radial-gradient(circle at 50% -10%, rgba(122,62,255,0.13), transparent 38%), linear-gradient(180deg, rgba(21,24,33,0.985), rgba(9,11,16,0.985))',
+                border: '1px solid rgba(255,255,255,0.075)',
+                boxShadow: '0 -22px 64px rgba(0,0,0,0.58)',
+              }}
+            >
+              <div className="mx-auto mt-2 h-1 w-10 rounded-full" style={{ background: 'rgba(255,255,255,0.10)' }} />
+
+              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  {eyebrow && (
+                    <p
+                      className="text-[10px] font-black uppercase tracking-[0.18em]"
+                      style={{ color: 'rgba(196,181,253,0.72)' }}
+                    >
+                      {eyebrow}
+                    </p>
+                  )}
+                  <p className="mt-1 text-[18px] font-black tracking-[-0.03em]" style={{ color: '#FFFFFF' }}>
+                    {title}
+                  </p>
+                  {subtitle && (
+                    <p className="text-[12px] mt-1 leading-snug" style={{ color: '#8E95A8' }}>
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{ background: 'rgba(255,255,255,0.045)', color: '#8E95A8', border: '1px solid rgba(255,255,255,0.060)' }}
+                  aria-label="Fechar"
+                >
+                  <X size={16} strokeWidth={2} />
+                </button>
+              </div>
+
+              {children}
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function BeforeSendSheet({ open, value, onChange, onClose, onSubmit }) {
+  const examples = [
+    'Menos ansiosa',
+    'Mais natural',
+    'Mais curta',
+  ];
+
+  return (
+    <BottomSheetFrame
+      open={open}
+      onClose={onClose}
+      eyebrow="Antes de enviar"
+      title="Testa a mensagem antes"
+      subtitle="Cola o que você quer mandar. A Emy diz se ficou natural e já melhora."
+    >
+      <div className="px-5 pb-5">
+        <textarea
+          value={value}
+          onChange={(event) => onChange?.(event.target.value)}
+          placeholder="Ex: será que eu mando isso?..."
+          rows={5}
+          className="w-full resize-none rounded-[22px] px-4 py-3 text-[14px] outline-none"
+          style={{
+            background: 'rgba(255,255,255,0.036)',
+            border: '1px solid rgba(255,255,255,0.065)',
+            color: '#F5F7FB',
+          }}
+        />
+
+        <div className="mt-2 flex items-center gap-2 overflow-x-auto hide-scrollbar">
+  {examples.map((item) => (
+    <button
+      key={item}
+      type="button"
+      onClick={() => {
+        const extraText = `Deixa ${item.toLowerCase()}.`;
+        const nextValue = value ? `${value}\n${extraText}` : extraText;
+
+        onChange?.(nextValue);
+      }}
+      className="h-8 rounded-full px-3 text-[11px] font-bold whitespace-nowrap"
+      style={{
+        background: 'rgba(255,255,255,0.032)',
+        border: '1px solid rgba(255,255,255,0.055)',
+        color: '#8E95A8',
+      }}
+    >
+      {item}
+    </button>
+  ))}
+</div>
+
+        <button
+          type="button"
+          disabled={!String(value || '').trim()}
+          onClick={onSubmit}
+          className="mt-4 w-full h-12 rounded-[20px] text-[14px] font-black"
+          style={{
+            background: String(value || '').trim()
+              ? 'linear-gradient(135deg, rgba(122,62,255,0.78), rgba(91,33,182,0.90))'
+              : 'rgba(255,255,255,0.045)',
+            border: String(value || '').trim()
+              ? '1px solid rgba(167,139,250,0.18)'
+              : '1px solid rgba(255,255,255,0.055)',
+            color: String(value || '').trim() ? '#FFFFFF' : '#4A5265',
+          }}
+        >
+          Analisar mensagem
+        </button>
+      </div>
+    </BottomSheetFrame>
+  );
+}
+
+function SituationsSheet({ open, onClose, onSelect }) {
+  const situations = [
+    {
+      id: 'sumiu',
+      label: 'Sumiu',
+      sub: 'não respondeu / visualizou',
+      mode: 'mind',
+      prompt: 'A pessoa sumiu ou não respondeu. Me ajuda a entender sem agir por impulso e me diga o melhor próximo passo.',
+      icon: ShieldAlert,
+    },
+    {
+      id: 'respondeu_seco',
+      label: 'Respondeu seco',
+      sub: 'frio, curto ou estranho',
+      mode: 'insight',
+      prompt: 'A pessoa respondeu seco. Analise de forma humana o que pode estar acontecendo e o que eu devo fazer agora.',
+      icon: MessageCircle,
+    },
+    {
+      id: 'chamar_sair',
+      label: 'Chamar pra sair',
+      sub: 'convite leve e natural',
+      mode: 'sparks',
+      prompt: 'Crie mensagens prontas para chamar essa pessoa para sair de um jeito natural, leve e sem pressão.',
+      icon: CalendarCheck,
+    },
+    {
+      id: 'pedir_desculpa',
+      label: 'Pedir desculpa',
+      sub: 'sem textão dramático',
+      mode: 'mind',
+      prompt: 'Me ajuda a pedir desculpa de forma simples, madura e natural, sem parecer dramático.',
+      icon: Heart,
+    },
+    {
+      id: 'puxar_assunto',
+      label: 'Puxar assunto',
+      sub: 'sem parecer entrevista',
+      mode: 'sparks',
+      prompt: 'Me dê mensagens prontas para puxar assunto de um jeito natural, sem pergunta de entrevista.',
+      icon: Sparkles,
+    },
+    {
+      id: 'conversa_esfriou',
+      label: 'Esfriou',
+      sub: 'voltar sem forçar',
+      mode: 'mind',
+      prompt: 'A conversa esfriou. Me diga como voltar com leveza, sem parecer cobrança.',
+      icon: Clock3,
+    },
+    {
+      id: 'ex_voltou',
+      label: 'Ex voltou',
+      sub: 'cuidado antes de agir',
+      mode: 'mind',
+      prompt: 'Meu ex voltou a falar. Me ajuda a entender com calma e escolher um próximo passo sem impulso.',
+      icon: ShieldAlert,
+    },
+    {
+      id: 'pos_encontro',
+      label: 'Pós-encontro',
+      sub: 'mensagem depois de sair',
+      mode: 'sparks',
+      prompt: 'Crie mensagens prontas para mandar depois de um encontro, de forma leve, natural e sem exagero.',
+      icon: ClipboardCheck,
+    },
+  ];
+
+  return (
+    <BottomSheetFrame
+      open={open}
+      onClose={onClose}
+      eyebrow="Situações"
+      title="O que aconteceu?"
+      subtitle="Escolhe o cenário. A Emy já abre no melhor modo para te ajudar."
+    >
+      <div className="px-4 pb-4 grid grid-cols-2 gap-2">
+        {situations.map((item) => {
+          const Icon = item.icon;
+
+          return (
+            <motion.button
+              key={item.id}
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() => onSelect?.(item)}
+              className="rounded-[20px] px-3 py-3 text-left"
+              style={{
+                background: 'rgba(255,255,255,0.030)',
+                border: '1px solid rgba(255,255,255,0.058)',
+                color: '#E8EAF0',
+              }}
+            >
+              <span
+                className="h-8 w-8 rounded-[13px] flex items-center justify-center mb-2"
+                style={{
+                  background: 'rgba(122,62,255,0.070)',
+                  border: '1px solid rgba(167,139,250,0.11)',
+                  color: '#C4B5FD',
+                }}
+              >
+                <Icon size={14.5} strokeWidth={2.1} />
+              </span>
+              <span className="block text-[12.5px] font-black leading-tight">
+                {item.label}
+              </span>
+              <span className="mt-1 block text-[10px] leading-snug" style={{ color: '#737B8D' }}>
+                {item.sub}
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+    </BottomSheetFrame>
+  );
+}
+
+function DeluxePlanSheet({ open, currentPlan, onClose, onGenerate }) {
+  const isDeluxe = currentPlan === 'deluxe';
+
+  return (
+    <BottomSheetFrame
+      open={open}
+      onClose={onClose}
+      eyebrow="Plano Deluxe"
+      title={isDeluxe ? 'Plano para esta conversa' : 'Prévia do plano avançado'}
+      subtitle={
+        isDeluxe
+          ? 'A Emy usa o contexto atual para montar uma estratégia simples.'
+          : 'No Deluxe, a Emy monta uma estratégia por conversa ou projeto.'
+      }
+    >
+      <div className="px-5 pb-5">
+        <div
+          className="rounded-[24px] p-4"
+          style={{
+            background: 'rgba(212,175,55,0.060)',
+            border: '1px solid rgba(212,175,55,0.13)',
+          }}
+        >
+          {[
+            'o que fazer agora',
+            'o que evitar',
+            'mensagem ideal',
+            'se ela responder / se sumir',
+          ].map((item) => (
+            <div key={item} className="flex items-center gap-2 py-1">
+              <Check size={13} strokeWidth={2.2} style={{ color: '#D4AF37' }} />
+              <span className="text-[12px] font-semibold" style={{ color: '#DDE1EA' }}>
+                {item}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={isDeluxe ? onGenerate : onClose}
+          className="mt-4 w-full h-12 rounded-[20px] text-[14px] font-black"
+          style={{
+            background: isDeluxe
+              ? 'linear-gradient(135deg, rgba(212,175,55,0.74), rgba(126,94,20,0.86))'
+              : 'rgba(255,255,255,0.045)',
+            border: isDeluxe
+              ? '1px solid rgba(212,175,55,0.20)'
+              : '1px solid rgba(255,255,255,0.060)',
+            color: isDeluxe ? '#FFFFFF' : '#8E95A8',
+          }}
+        >
+          {isDeluxe ? 'Gerar plano agora' : 'Disponível no Deluxe'}
+        </button>
+      </div>
+    </BottomSheetFrame>
+  );
+}
+
+function EvolutionNudge({ insight, onOpen, onClose }) {
+  const closeRef = useRef(onClose);
+
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!insight) return undefined;
+
+    const timer = setTimeout(() => {
+      closeRef.current?.();
+    }, 2600);
+
+    return () => clearTimeout(timer);
+  }, [insight?.type, insight?.shortTitle, insight?.title]);
+
+  if (!insight) return null;
+
+  const text = String(insight.shortTitle || insight.title || 'Você evoluiu com a Emy').trim();
+
+  return (
+    <motion.button
+      type="button"
+      onClick={onOpen}
+      initial={{ opacity: 0, y: -10, scale: 0.98, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: -8, scale: 0.98, filter: 'blur(4px)' }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute left-0 right-0 z-40 mx-auto px-4 flex justify-center pointer-events-none"
+      style={{
+        top: 76,
+      }}
+    >
+      <span
+        className="pointer-events-auto inline-flex max-w-[88vw] items-center gap-2 rounded-full px-3 py-1.5"
+        style={{
+          minHeight: 29,
+          background:
+            'linear-gradient(135deg, rgba(21,24,33,0.80), rgba(11,13,18,0.74))',
+          border: '1px solid rgba(167,139,250,0.10)',
+          boxShadow: '0 10px 24px rgba(0,0,0,0.32), 0 0 14px rgba(122,62,255,0.045)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          color: '#E8EAF0',
+        }}
+      >
+        <TrendingUp
+          size={12}
+          strokeWidth={2.1}
+          style={{ color: '#C4B5FD', flexShrink: 0 }}
+        />
+
+        <span
+          className="truncate text-[10.5px] font-bold leading-none"
+          style={{ maxWidth: '68vw' }}
+        >
+          {text}
+        </span>
+
+        <span
+          className="text-[10.5px] font-bold leading-none"
+          style={{ color: 'rgba(212,175,55,0.78)', flexShrink: 0 }}
+        >
+          →
+        </span>
+      </span>
+    </motion.button>
+  );
+}
+
+function buildEvolutionInsight({ user, messages, emyMode }) {
+  const assistantCount = Array.isArray(messages)
+    ? messages.filter((msg) => msg?.role === 'assistant').length
+    : 0;
+
+  const saved = safeReadJson(getFeatureUserKey(user, 'favorite_responses'), []);
+  const results = safeReadJson(getFeatureUserKey(user, 'strategy_results'), []);
+  const checkins = safeReadJson(getFeatureUserKey(user, 'daily_checkins'), []);
+  const timeline = safeReadJson(getFeatureUserKey(user, 'timeline_events'), []);
+
+  if (Array.isArray(results) && results.length > 0) {
+    return {
+      title: 'Você evoluiu em observar antes de agir.',
+      shortTitle: 'Você evoluiu em observar antes de agir',
+      subtitle: 'A Emy já está montando seu padrão de estratégia.',
+      type: 'results',
+    };
+  }
+
+  if (Array.isArray(checkins) && checkins.length > 0) {
+    return {
+      title: 'Você evoluiu em conversar com mais calma.',
+      shortTitle: 'Você evoluiu em conversar com mais calma',
+      subtitle: 'Seus check-ins ajudam a Emy ajustar melhor o tom.',
+      type: 'checkin',
+    };
+  }
+
+  if (Array.isArray(saved) && saved.length > 0) {
+    return {
+      title: 'Você está entendendo melhor seu estilo.',
+      shortTitle: 'Você está entendendo melhor seu estilo',
+      subtitle: 'As respostas salvas ajudam a Emy aprender o que combina com você.',
+      type: 'saved',
+    };
+  }
+
+  if (Array.isArray(timeline) && timeline.length > 1) {
+    return {
+      title: 'A Emy montou uma linha do tempo.',
+      shortTitle: 'A Emy montou sua linha do tempo',
+      subtitle: 'Você pode ver como a conversa foi evoluindo.',
+      type: 'timeline',
+    };
+  }
+
+  if (assistantCount >= 3 && emyMode === 'sparks') {
+    return {
+      title: 'Você está treinando mensagens mais naturais.',
+      shortTitle: 'Você está treinando mensagens mais naturais',
+      subtitle: 'Dá pra acompanhar isso na sua evolução.',
+      type: 'sparks',
+    };
+  }
+
+  if (assistantCount >= 3) {
+    return {
+      title: 'Você está organizando melhor suas conversas.',
+      shortTitle: 'Você está organizando melhor suas conversas',
+      subtitle: 'A Emy pode mostrar seu progresso com o tempo.',
+      type: 'general',
+    };
+  }
+
+  return null;
+}
+
+
+
+function FollowUpPrompt({ onReply, onDismiss }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 8 }}
+      className="ml-2 mr-4 mt-2 mb-2"
+    >
+      <div
+        className="rounded-[18px] px-3.5 py-3"
+        style={{
+          background: 'rgba(17,19,26,0.54)',
+          border: '1px solid rgba(255,255,255,0.055)',
+        }}
+      >
+        <p className="text-[13px] font-semibold leading-snug" style={{ color: '#F5F7FB' }}>
+          E aí, o que aconteceu depois?
+        </p>
+        <p className="text-[11px] mt-1 leading-snug" style={{ color: '#737B8D' }}>
+          Me conta se respondeu, sumiu ou mudou o clima que eu ajusto o próximo passo.
+        </p>
+
+        <div className="mt-2 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onReply}
+            className="h-8 rounded-full px-3 text-[11px] font-semibold"
+            style={{
+              color: '#FFFFFF',
+              background: 'rgba(122,62,255,0.18)',
+              border: '1px solid rgba(167,139,250,0.16)',
+            }}
+          >
+            Responder
+          </button>
+
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="h-8 rounded-full px-3 text-[11px] font-semibold"
+            style={{
+              color: '#8E95A8',
+              background: 'transparent',
+              border: '1px solid rgba(255,255,255,0.045)',
+            }}
+          >
+            Agora não
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+function CheckInSheet({ open, onClose, onSelect }) {
+  const options = [
+    { id: 'calmo', label: 'Calmo', sub: 'agir com leveza', dot: '#A78BFA' },
+    { id: 'ansioso', label: 'Ansioso', sub: 'não agir no impulso', dot: '#D4AF37' },
+    { id: 'duvida', label: 'Com dúvida', sub: 'entender antes de decidir', dot: '#8E95A8' },
+    { id: 'saudade', label: 'Com saudade', sub: 'falar sem pesar', dot: '#C4B5FD' },
+    { id: 'raiva', label: 'Com raiva', sub: 'baixar a tensão', dot: '#F59E0B' },
+    { id: 'melhor', label: 'Quero agir melhor', sub: 'escolher o próximo passo', dot: '#D4AF37' },
+  ];
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            className="fixed inset-0 z-[82]"
+            style={{
+              background: 'rgba(0,0,0,0.58)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+          />
+
+          <motion.div
+            className="fixed left-0 right-0 bottom-0 z-[83] px-4 pt-3"
+            style={{ paddingBottom: 'calc(16px + var(--emy-safe-bottom))' }}
+            initial={{ y: 320, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 320, opacity: 0 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div
+              className="mx-auto max-w-md rounded-[30px] overflow-hidden"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% -10%, rgba(122,62,255,0.14), transparent 38%), linear-gradient(180deg, rgba(21,24,33,0.98), rgba(11,13,18,0.98))',
+                border: '1px solid rgba(255,255,255,0.075)',
+                boxShadow: '0 -22px 64px rgba(0,0,0,0.58)',
+              }}
+            >
+              <div className="mx-auto mt-2 h-1 w-10 rounded-full" style={{ background: 'rgba(255,255,255,0.10)' }} />
+
+              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3">
+                <div>
+                  <p
+                    className="text-[10px] font-bold uppercase tracking-[0.18em]"
+                    style={{ color: 'rgba(196,181,253,0.72)' }}
+                  >
+                    Check-in da Emy
+                  </p>
+                  <p className="mt-1 text-[18px] font-bold tracking-[-0.02em]" style={{ color: '#FFFFFF' }}>
+                    Como você está agora?
+                  </p>
+                  <p className="text-[12px] mt-1 leading-snug" style={{ color: '#8E95A8' }}>
+                    A Emy ajusta o tom antes de te orientar.
+                  </p>
+                </div>
+
+                <button
+                  onClick={onClose}
+                  aria-label="Fechar"
+                  className="w-9 h-9 rounded-full flex items-center justify-center"
+                  style={{ background: 'rgba(255,255,255,0.045)', color: '#8E95A8' }}
+                >
+                  <X size={16} strokeWidth={2} />
+                </button>
+              </div>
+
+              <div className="px-4 pb-4 grid grid-cols-2 gap-2">
+                {options.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => onSelect(option.label)}
+                    className="rounded-[19px] px-3 py-3 text-left"
+                    style={{
+                      background: 'rgba(255,255,255,0.032)',
+                      border: '1px solid rgba(255,255,255,0.060)',
+                      color: '#E8EAF0',
+                    }}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ background: option.dot, boxShadow: `0 0 8px ${option.dot}44` }}
+                      />
+                      <span className="text-[13px] font-bold">{option.label}</span>
+                    </span>
+                    <span className="mt-1 block text-[10px] leading-tight" style={{ color: '#737B8D' }}>
+                      {option.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function TimelineSheet({ open, onClose, items = [] }) {
+  const visibleItems = Array.isArray(items) ? items.slice(-7) : [];
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            className="fixed inset-0 z-[82]"
+            style={{
+              background: 'rgba(0,0,0,0.58)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+          />
+
+          <motion.div
+            className="fixed left-0 right-0 bottom-0 z-[83] px-4 pt-3"
+            style={{ paddingBottom: 'calc(16px + var(--emy-safe-bottom))' }}
+            initial={{ y: 340, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 340, opacity: 0 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div
+              className="mx-auto max-w-md rounded-[30px] overflow-hidden"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% -10%, rgba(212,175,55,0.09), transparent 40%), linear-gradient(180deg, rgba(21,24,33,0.98), rgba(11,13,18,0.98))',
+                border: '1px solid rgba(255,255,255,0.075)',
+                boxShadow: '0 -22px 64px rgba(0,0,0,0.58)',
+              }}
+            >
+              <div className="mx-auto mt-2 h-1 w-10 rounded-full" style={{ background: 'rgba(255,255,255,0.10)' }} />
+
+              <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3">
+                <div>
+                  <p
+                    className="text-[10px] font-bold uppercase tracking-[0.18em]"
+                    style={{ color: 'rgba(212,175,55,0.68)' }}
+                  >
+                    Caminho da conversa
+                  </p>
+                  <p className="mt-1 text-[18px] font-bold tracking-[-0.02em]" style={{ color: '#FFFFFF' }}>
+                    Linha do tempo
+                  </p>
+                  <p className="text-[12px] mt-1 leading-snug" style={{ color: '#8E95A8' }}>
+                    A Emy organiza os passos para você não se perder.
+                  </p>
+                </div>
+
+                <button
+                  onClick={onClose}
+                  aria-label="Fechar"
+                  className="w-9 h-9 rounded-full flex items-center justify-center"
+                  style={{ background: 'rgba(255,255,255,0.045)', color: '#8E95A8' }}
+                >
+                  <X size={16} strokeWidth={2} />
+                </button>
+              </div>
+
+              <div className="px-5 pb-5">
+                {visibleItems.length === 0 ? (
+                  <div
+                    className="rounded-[22px] px-4 py-5 text-center"
+                    style={{
+                      background: 'rgba(255,255,255,0.026)',
+                      border: '1px solid rgba(255,255,255,0.055)',
+                    }}
+                  >
+                    <Clock3 size={20} strokeWidth={1.8} className="mx-auto mb-2" style={{ color: '#A78BFA' }} />
+                    <p className="text-[13px] font-semibold" style={{ color: '#E8EAF0' }}>
+                      Ainda não há caminho suficiente.
+                    </p>
+                    <p className="text-[11px] mt-1 leading-snug" style={{ color: '#737B8D' }}>
+                      Depois de algumas mensagens, a Emy mostra o resumo do que aconteceu.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="relative pl-4">
+                    <div
+                      className="absolute left-[5px] top-2 bottom-2 w-px"
+                      style={{ background: 'linear-gradient(180deg, rgba(167,139,250,0.22), rgba(212,175,55,0.18))' }}
+                    />
+
+                    <div className="flex flex-col gap-2">
+                      {visibleItems.map((item, index) => (
+                        <div key={`${item.title}-${index}`} className="relative rounded-[18px] px-3 py-3" style={{ background: 'rgba(255,255,255,0.028)', border: '1px solid rgba(255,255,255,0.052)' }}>
+                          <span
+                            className="absolute left-[-14px] top-4 h-2.5 w-2.5 rounded-full"
+                            style={{
+                              background: index === visibleItems.length - 1 ? '#D4AF37' : '#A78BFA',
+                              boxShadow: index === visibleItems.length - 1
+                                ? '0 0 10px rgba(212,175,55,0.32)'
+                                : '0 0 10px rgba(167,139,250,0.24)',
+                            }}
+                          />
+                          <p className="text-[12px] font-bold leading-tight" style={{ color: '#FFFFFF' }}>
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] mt-1 leading-snug" style={{ color: '#8E95A8' }}>
+                            {item.text}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function AnxietyNudge({ onUse, onClose }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      className="mx-auto mt-2 w-fit max-w-[92vw] rounded-full px-3 py-1.5 flex items-center gap-2 pointer-events-auto"
+      style={{
+        background: 'rgba(17,19,26,0.84)',
+        border: '1px solid rgba(212,175,55,0.16)',
+        color: '#D4AF37',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+      }}
+    >
+      <ShieldAlert size={13} />
+      <span className="text-[11px] font-semibold whitespace-nowrap">
+        Parece ansiedade falando.
+      </span>
+      <button className="text-[11px] font-bold" style={{ color: '#FFFFFF' }} onClick={onUse}>
+        Me ajuda
+      </button>
+      <button className="text-[11px]" style={{ color: '#8E95A8' }} onClick={onClose}>
+        ×
+      </button>
+    </motion.div>
+  );
+}
+
+
+
+const isLimitError = (err) => {
+  const s = err?.response?.status ?? err?.status ?? 0, d = err?.response?.data ?? err?.data ?? {}, m = String(err?.message ?? ''), dd = String(d?.details ?? '');
+  return [402,429].includes(s) || [d?.error, m, dd].some(v => String(v||'').toLowerCase().includes('limit') || [402,429].some(n => String(v||'').includes(n)));
+};
+const getErrorDetail = (err) => { const d = err?.response?.data ?? err?.data ?? {}; return d?.details || d?.message || d?.error || err?.message || 'Erro desconhecido'; };
+
+async function compressImageBase64(base64, maxWidth = 900, quality = 0.72) {
+  if (!base64 || typeof base64 !== 'string') return base64;
+  if (!base64.startsWith('data:image')) return base64;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxWidth / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => resolve(base64);
+    img.src = base64;
+  });
+}
+
+const EMY_PERSONALIZATION_STORAGE_KEY = 'emy_personalization';
+
+const DEFAULT_EMY_PERSONALIZATION = {
+  tone: 'premium',
+  responseLength: 'balanced',
+  language: 'young',
+  goal: 'conquer',
+  emoji: 'few',
+  honestFeedback: true,
+  avoidLongTexts: true,
+  anxietyGuard: true,
+  useMemoriesWhenUseful: true,
+  sparkPreferences: DEFAULT_SPARK_PREFERENCES,
+};
+
+function normalizeEmyPersonalization(value = {}) {
+  return {
+    ...DEFAULT_EMY_PERSONALIZATION,
+    ...(value || {}),
+    honestFeedback:
+      typeof value?.honestFeedback === 'boolean'
+        ? value.honestFeedback
+        : DEFAULT_EMY_PERSONALIZATION.honestFeedback,
+    avoidLongTexts:
+      typeof value?.avoidLongTexts === 'boolean'
+        ? value.avoidLongTexts
+        : DEFAULT_EMY_PERSONALIZATION.avoidLongTexts,
+    anxietyGuard:
+      typeof value?.anxietyGuard === 'boolean'
+        ? value.anxietyGuard
+        : DEFAULT_EMY_PERSONALIZATION.anxietyGuard,
+    useMemoriesWhenUseful:
+      typeof value?.useMemoriesWhenUseful === 'boolean'
+        ? value.useMemoriesWhenUseful
+        : DEFAULT_EMY_PERSONALIZATION.useMemoriesWhenUseful,
+    sparkPreferences: normalizeSparkPreferences(value?.sparkPreferences),
+  };
+}
+
+function getEmyPersonalizationStorageKey(user) {
+  return user?.id
+    ? `${EMY_PERSONALIZATION_STORAGE_KEY}_${user.id}`
+    : EMY_PERSONALIZATION_STORAGE_KEY;
+}
+function getEmyProfileStorageKey(user) {
+  if (!user?.id) return null;
+  return `emy_profile_${user.id}`;
+}
+
+function getStoredEmyPersonalization(user = null) {
+  try {
+    const profileKey = getEmyProfileStorageKey(user);
+
+    if (profileKey) {
+      const rawProfile = localStorage.getItem(profileKey);
+      const profile = rawProfile ? JSON.parse(rawProfile) : {};
+      const fromProfile = profile?.emyPersonalization || profile?.personalization;
+
+      if (fromProfile) {
+        return normalizeEmyPersonalization(fromProfile);
+      }
+    }
+
+    const raw =
+      localStorage.getItem(getEmyPersonalizationStorageKey(user)) ||
+      localStorage.getItem(EMY_PERSONALIZATION_STORAGE_KEY);
+    return raw
+      ? normalizeEmyPersonalization(JSON.parse(raw))
+      : normalizeEmyPersonalization(DEFAULT_EMY_PERSONALIZATION);
+  } catch {
+    return normalizeEmyPersonalization(DEFAULT_EMY_PERSONALIZATION);
+  }
+}
+
+function getEmyPersonalizationLabelMap(personalization = {}) {
+  const p = normalizeEmyPersonalization(personalization);
+
+  const toneLabels = {
+    premium: 'premium, equilibrada e elegante',
+    direct: 'direta, objetiva e sem enrolação',
+    warm: 'acolhedora, calma e cuidadosa',
+    strategic: 'estratégica, inteligente e focada no melhor movimento',
+    fun: 'divertida, leve e jovem',
+  };
+
+  const lengthLabels = {
+    quick: 'respostas rápidas e curtas',
+    balanced: 'respostas equilibradas, claras e sem textão',
+    detailed: 'respostas mais detalhadas quando fizer sentido',
+  };
+
+  const languageLabels = {
+    young: 'linguagem jovem, natural e de WhatsApp',
+    neutral: 'linguagem neutra e simples',
+    mature: 'linguagem mais madura e calma',
+    elegant: 'linguagem mais elegante e refinada',
+  };
+
+  const goalLabels = {
+    conquer: 'ajudar a conquistar e criar conexão',
+    answer_better: 'ajudar a responder melhor e com naturalidade',
+    understand_signals: 'ajudar a entender sinais, interesse e contexto',
+    vent: 'ajudar a desabafar e organizar sentimentos',
+    anxiety: 'ajudar a não agir por ansiedade',
+  };
+
+  const emojiLabels = {
+    none: 'não use emojis nas respostas',
+    few: 'use pouco emoji; no máximo um quando combinar e sem exagerar',
+    moderate: 'pode usar emojis para deixar a resposta mais expressiva quando o contexto permitir',
+  };
+
+  return {
+    toneLabel: toneLabels[p.tone] || toneLabels.premium,
+    lengthLabel: lengthLabels[p.responseLength] || lengthLabels.balanced,
+    languageLabel: languageLabels[p.language] || languageLabels.young,
+    goalLabel: goalLabels[p.goal] || goalLabels.conquer,
+    emojiLabel: emojiLabels[p.emoji] || emojiLabels.few,
+  };
+}
+
+function buildEmyPersonalizationPrompt(personalization = {}) {
+  const p = normalizeEmyPersonalization(personalization);
+  const labels = getEmyPersonalizationLabelMap(p);
+
+  const rules = [
+    `Tom preferido: ${labels.toneLabel}.`,
+    `Tamanho preferido: ${labels.lengthLabel}.`,
+    `Linguagem preferida: ${labels.languageLabel}.`,
+    `Objetivo principal do usuário: ${labels.goalLabel}.`,
+    `Uso de emojis: ${labels.emojiLabel}.`,
+  ];
+
+  if (p.honestFeedback) {
+    rules.push('Seja sincera com cuidado quando o usuário estiver exagerando ou errando.');
+  }
+
+  if (p.avoidLongTexts) {
+    rules.push('Evite respostas longas demais; priorize clareza e leitura fácil no celular.');
+  }
+
+  if (p.anxietyGuard) {
+    rules.push('Ajude o usuário a não agir por ansiedade, especialmente em demora, vácuo ou insegurança.');
+  }
+
+  if (p.useMemoriesWhenUseful) {
+    rules.push('Use memórias apenas quando fizer sentido e sem forçar.');
+  } else {
+    rules.push('Evite usar memórias salvas automaticamente, a menos que o usuário ative uma memória específica.');
+  }
+
+  rules.push(`Preferências específicas do Sparks: ${buildSparkPreferencesInstructions(p.sparkPreferences)}.`);
+
+  return rules.join('\n');
+}
+
+function buildEmyPersonalizationPayload(personalization = {}) {
+  const normalized = normalizeEmyPersonalization(personalization);
+  const labels = getEmyPersonalizationLabelMap(normalized);
+
+  return {
+    ...normalized,
+    ...labels,
+    sparkPreferences: normalizeSparkPreferences(normalized.sparkPreferences),
+    instructions: buildEmyPersonalizationPrompt(normalized),
+  };
+}
+
+function buildEmyPersonalizationExtras(personalization = {}) {
+  const payload = buildEmyPersonalizationPayload(personalization);
+
+  return {
+    emyPersonalization: payload,
+    personalization: payload,
+    personalizationInstructions: payload.instructions,
+    sparkPreferences: payload.sparkPreferences,
+  };
+}
+
+
+
+function DesktopRailButton({ icon: Icon, label, onClick, active = false }) {
+  return (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.92 }}
+      onClick={onClick}
+      className="group relative flex h-11 w-11 items-center justify-center"
+      style={{
+        background: 'transparent',
+        border: 'none',
+        color: active ? '#D4AF37' : '#7A8192',
+        boxShadow: 'none',
+      }}
+      aria-label={label}
+      title={label}
+    >
+      {active && (
+        <span
+          className="absolute left-[3px] h-1.5 w-1.5 rounded-full"
+          style={{
+            background: '#D4AF37',
+            boxShadow: '0 0 8px rgba(212,175,55,0.32)',
+          }}
+        />
+      )}
+
+      <Icon
+        size={19}
+        strokeWidth={2}
+        style={{
+          opacity: active ? 1 : 0.72,
+          transition: 'opacity 0.18s ease, color 0.18s ease',
+        }}
+      />
+    </motion.button>
+  );
+}
+
+function DesktopIconRail({ onMenuOpen, onNewChat }) {
+  const goTo = (pageName) => {
+    try {
+      window.location.href = createPageUrl(pageName);
+    } catch {
+      window.location.href = `/${pageName}`;
+    }
+  };
+
+  return (
+    <aside
+      className="hidden lg:flex fixed left-0 top-0 bottom-0 z-30 w-[76px] flex-col items-center justify-between py-4"
+      style={{
+        background: 'transparent',
+        borderRight: 'none',
+        backdropFilter: 'none',
+        WebkitBackdropFilter: 'none',
+        boxShadow: 'none',
+      }}
+    >
+      <div className="flex flex-col items-center gap-3">
+        <DesktopRailButton icon={Menu} label="Abrir menu" onClick={onMenuOpen} />
+
+        <div
+          className="h-5 w-px"
+          style={{ background: 'rgba(255,255,255,0.035)' }}
+        />
+
+        <DesktopRailButton icon={MessageSquarePlus} label="Nova conversa" onClick={onNewChat} active />
+        <DesktopRailButton icon={Search} label="Buscar conversas" onClick={() => goTo('ChatHistory')} />
+        <DesktopRailButton icon={FolderOpen} label="Projetos" onClick={() => goTo('Projects')} />
+      </div>
+
+      <div className="flex flex-col items-center gap-3">
+        <DesktopRailButton icon={Settings} label="Configurações" onClick={() => goTo('Settings')} />
+        <DesktopRailButton icon={UserRound} label="Conta" onClick={onMenuOpen} />
+      </div>
+    </aside>
+  );
+}
+
+function normalizeLegacySparkText(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function cleanLegacySparkOption(value = '') {
+  return String(value || '')
+    .replace(/\r/g, '')
+    .replace(/\n+/g, ' ')
+    .replace(/^[\s"“”'`]+/g, '')
+    .replace(/["“”'`]+\s*$/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+(essas|essas perguntas|essas mensagens|são leves|sao leves|boas para|boas pra).*$/i, '')
+    .trim();
+}
+
+function extractLegacySparkOptionsFromText(raw = '') {
+  const text = String(raw || '')
+    .replace(/\r/g, '')
+    .replace(/\n\s*(essas perguntas|essas mensagens|essas opções|são leves|sao leves|boas para|boas pra).*$/i, '');
+
+  if (!text.trim()) return [];
+
+  const matches = Array.from(
+    text.matchAll(/(?:^|\n)\s*(\d{1,2})[.)\-:]\s*(["“”']?)([\s\S]*?)(?=(?:\n\s*\d{1,2}[.)\-:]\s*)|$)/g)
+  );
+
+  const options = matches
+    .map((match) => cleanLegacySparkOption(match[3]))
+    .filter((option) => {
+      if (!option || option.length < 6) return false;
+      if (option.length > 260) return false;
+      if (/^https?:\/\//i.test(option)) return false;
+      return true;
+    });
+
+  const unique = [];
+  const seen = new Set();
+
+  options.forEach((option) => {
+    const key = normalizeLegacySparkText(option);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    unique.push(option);
+  });
+
+  return unique;
+}
+
+function isLikelyLegacySparksMessage(msg, previousUserText = '', options = []) {
+  if (msg?.role !== 'assistant') return false;
+  if (!Array.isArray(options) || options.length < 2) return false;
+  if (msg?.mode === 'sparks') return true;
+
+  const content = normalizeLegacySparkText(msg?.content || '');
+  const previous = normalizeLegacySparkText(previousUserText || '');
+
+  const blockedInsightOrMind =
+    content.includes('[score]') ||
+    content.includes('[sugestao]') ||
+    content.includes('**conclusao') ||
+    content.includes('**interpretacao') ||
+    content.includes('**proximo passo') ||
+    content.includes('leitura real') ||
+    content.includes('mensagem pronta');
+
+  if (blockedInsightOrMind) return false;
+
+  const contentLooksLikeOptions = [
+    'opcoes',
+    'opcoes prontas',
+    'sugestoes',
+    'sugestoes para',
+    'mensagens',
+    'mensagens prontas',
+    'escolhe',
+    'escolha',
+    'puxar assunto',
+    'quebrar o gelo',
+    'iniciar uma conversa',
+  ].some((cue) => content.includes(cue));
+
+  const previousLooksLikeSparks = [
+    'me de ideias',
+    'me dê ideias',
+    'puxar assunto',
+    'continuar a conversa',
+    'flertar',
+    'convidar',
+    'cantada',
+    'mensagens para',
+    'respostas para',
+    'crie mensagens',
+    'criar mensagem',
+  ].some((cue) => previous.includes(cue));
+
+  return contentLooksLikeOptions || previousLooksLikeSparks;
+}
+
+function buildLegacySparkMessageFromText(msg, previousUserText = '', plan = 'free') {
+  const options = extractLegacySparkOptionsFromText(msg?.content || '');
+
+  if (!isLikelyLegacySparksMessage(msg, previousUserText, options)) {
+    return null;
+  }
+
+  const maxOptions = plan === 'free' ? 3 : 5;
+  const limitedOptions = options.slice(0, Math.min(maxOptions, options.length));
+
+  return {
+    ...msg,
+    mode: 'sparks',
+    content: 'Escolhe a que combina mais:',
+    legacyRecovered: true,
+    options: limitedOptions.map((text, index) => ({
+      text,
+      tag: index === 0 ? 'Mais natural' : index === 2 ? 'Boa pra continuar' : '',
+      tagType: index === 0 ? 'gold' : index === 2 ? 'green' : '',
+    })),
+  };
+}
+
+
+const EMY_HOME_RETURN_SESSION_KEY = 'emy_home_return_snapshot_v1';
+
+function safeSessionGet(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSessionSet(key, value) {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {}
+}
+
+function safeSessionRemove(key) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {}
+}
+
+function normalizeHomeReturnMessages(messages) {
+  return Array.isArray(messages)
+    ? messages.filter(Boolean).slice(-80)
+    : [];
+}
+
+function isNextStepRequestText(text = '') {
+  const normalized = String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  return [
+    'melhor proximo passo',
+    'qual o proximo passo',
+    'qual e o melhor proximo passo',
+    'qual seria o proximo',
+    'e agora',
+    'o que mando depois',
+    'oq mando depois',
+    'como continuo',
+    'por onde eu começo',
+    'por onde eu comeco',
+    'proximo movimento',
+  ].some((cue) => normalized.includes(cue));
+}
+
+function getOptionTextsFromActionMessage(message = {}) {
+  return (Array.isArray(message?.options) ? message.options : [])
+    .map((option) => (typeof option === 'string' ? option : option?.text))
+    .map((text) => String(text || '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+function buildFocusedSparksOptionContext(action = {}) {
+  const selectedOptionText = String(action.selectedOptionText || action.text || '').trim();
+  if (!selectedOptionText) return null;
+
+  const previousAssistantOptions = getOptionTextsFromActionMessage(action.message);
+  const selectedOptionTag = String(action.selectedOptionTag || action.selectedOptionLabel || action.option?.tag || action.option?.label || '').trim();
+  const selectedOptionTagType = String(action.selectedOptionTagType || action.option?.tagType || '').trim();
+  const parentGroupId = String(action.parentGroupId || action.groupId || action.sourceGroupId || '').trim();
+  const rootActionType = String(action.rootActionType || action.originalActionType || action.actionType || action.message?.rootActionType || '').trim();
+  const rootActionLabel = String(action.rootActionLabel || action.originalActionLabel || action.actionLabel || action.message?.rootActionLabel || '').trim();
+  const rootStyleLabel = String(action.rootStyleLabel || action.originalStyle || action.styleLabel || action.message?.rootStyleLabel || '').trim();
+  const sourceUserMessage = String(action.sourceUserMessage || action.rootSourceMessage || action.originalUserIntent || action.message?.sourceUserMessage || '').trim();
+
+  return {
+    selectedOptionText,
+    lastFocusedOptionText: selectedOptionText,
+    focusedOptionText: selectedOptionText,
+    selectedOptionTag,
+    selectedOptionTagType,
+    parentGroupId,
+    parentGroupContext: {
+      parentGroupId,
+      sourceGroupId: action.sourceGroupId || parentGroupId || null,
+      groupId: action.groupId || parentGroupId || null,
+      previousAssistantOptions,
+    },
+    rootActionType,
+    rootActionLabel,
+    rootStyleLabel,
+    sourceUserMessage,
+    previousAssistantOptions,
+  };
+}
+
+export default function Home() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const currentConvId = searchParams.get('chat');
+
+  const [messages, setMessages] = useState([]);
+  const [isTyping, setIsTyping] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const handleDesktopMenuRequest = () => setMenuOpen(true);
+    window.addEventListener('emy:request-menu-open-from-sidemenu', handleDesktopMenuRequest);
+    return () => window.removeEventListener('emy:request-menu-open-from-sidemenu', handleDesktopMenuRequest);
+  }, []);
+  const [emyMode, setEmyMode] = useState('sparks');
+  const [activeMode, setActiveMode] = useState(null);
+  const [sparksSessionActive, setSparksSessionActive] = useState(false);
+  const [sparksInputActive, setSparksInputActive] = useState(false);
+  const [welcomeQuickActionsLocked, setWelcomeQuickActionsLocked] = useState(false);
+  const [chatInputResetKey, setChatInputResetKey] = useState(0);
+  const [forceOpenTextKey, setForceOpenTextKey] = useState(0);
+  const [pendingContextRequest, setPendingContextRequest] = useState(null);
+  const [lastFocusedSparksOption, setLastFocusedSparksOption] = useState(null);
+  const [user, setUser] = useState(null);
+  const [targetGender, setTargetGender] = useState('neutral');
+  const [relationshipType, setRelationshipType] = useState('unknown');
+  const [currentConvIdState, setCurrentConvId] = useState(currentConvId);
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
+  const [showLimitHint, setShowLimitHint] = useState(false);
+  const [showCreditWarning, setShowCreditWarning] = useState(false);
+  const [showDailyUsagePopup, setShowDailyUsagePopup] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [clockNow, setClockNow] = useState(() => new Date());
+  const [currentTitle, setCurrentTitle] = useState('');
+  const [titleToast, setTitleToast] = useState(null);
+  const [memoryLearnedToast, setMemoryLearnedToast] = useState(null);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editingTitleValue, setEditingTitleValue] = useState('');
+  const [adaptiveSparksSuggestions, setAdaptiveSparksSuggestions] = useState([]);
+  const [adaptiveSparksLoading, setAdaptiveSparksLoading] = useState(false);
+  const [pendingMemoryDetail, setPendingMemoryDetail] = useState(null);
+  const [sparksUseMemories, setSparksUseMemories] = useState(() => {
+    try {
+      const saved = localStorage.getItem('emy_sparks_use_memories');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [sparksMemory, setSparksMemory] = useState('');
+  const [dismissedMemoryNudge, setDismissedMemoryNudge] = useState(false);
+  const [memoryNudgeIndex, setMemoryNudgeIndex] = useState(0);
+  const [seenMemoryNudgeKeys, setSeenMemoryNudgeKeys] = useState(() => readSeenMemoryNudges(null));
+  const [emyPersonalization, setEmyPersonalization] = useState(() =>
+    getStoredEmyPersonalization()
+  );
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [projectDraftName, setProjectDraftName] = useState('');
+  const [projectActionLoading, setProjectActionLoading] = useState(false);
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [beforeSendOpen, setBeforeSendOpen] = useState(false);
+  const [beforeSendText, setBeforeSendText] = useState('');
+  const [situationsOpen, setSituationsOpen] = useState(false);
+  const [deluxePlanOpen, setDeluxePlanOpen] = useState(false);
+  const [dismissedFollowUpKey, setDismissedFollowUpKey] = useState('');
+  const [dismissedEvolutionKey, setDismissedEvolutionKey] = useState('');
+  const [anxietyNudge, setAnxietyNudge] = useState(null);
+
+  const hasSparksMemory = Boolean(sparksMemory?.trim());
+  const activeSparksMemoryText = sparksUseMemories ? String(sparksMemory || '').trim() : '';
+  const emyPersonalizationPayload = buildEmyPersonalizationPayload(emyPersonalization);
+  const emyPersonalizationExtras = buildEmyPersonalizationExtras(emyPersonalization);
+  const userMemories = useEmyMemories(user?.id);
+  const scrollAnchorRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const scrollContentRef = useRef(null);
+  const bottomBarRef = useRef(null);
+  const autoScrollUntilRef = useRef(0);
+  const suppressContentAutoScrollUntilRef = useRef(0);
+  const stickToBottomRef = useRef(true);
+  const [bottomBarHeight, setBottomBarHeight] = useState(96);
+  const loadedConvIdRef = useRef(null);
+  const pullStartYRef = useRef(null);
+  const pullDistanceRef = useRef(0);
+  const swipeStartXRef = useRef(null);
+  const swipeStartYRef = useRef(null);
+  const swipeCanOpenMenuRef = useRef(false);
+  const limitHintTimeoutRef = useRef(null);
+  const creditWarningTimeoutRef = useRef(null);
+  const titleToastTimeoutRef = useRef(null);
+  const pendingCreditMessageRef = useRef(null);
+  const adaptiveSuggestionsLoadedForRef = useRef('');
+  const sparksFollowUpTimerRef = useRef(null);
+  const sparksFollowUpScheduledRef = useRef(null);
+  const activeHomeUserIdRef = useRef(null);
+  const activeEmyRequestRef = useRef(0);
+  const emyGenerationInFlightRef = useRef(false);
+
+  const invalidateEmyResponse = useCallback((reason = 'navigation') => {
+    activeEmyRequestRef.current += 1;
+    emyGenerationInFlightRef.current = false;
+    setIsTyping(false);
+
+    window.dispatchEvent(
+      new CustomEvent('emy:response-invalidated', {
+        detail: { reason, requestVersion: activeEmyRequestRef.current },
+      })
+    );
+  }, []);
+
+  const getEmyRequestId = useCallback(() => {
+    if (emyGenerationInFlightRef.current) return null;
+
+    emyGenerationInFlightRef.current = true;
+    activeEmyRequestRef.current += 1;
+    return activeEmyRequestRef.current;
+  }, []);
+
+  const isEmyRequestActive = useCallback((requestId) => {
+    return Number(requestId) === Number(activeEmyRequestRef.current);
+  }, []);
+
+  const releaseEmyRequest = useCallback((requestId) => {
+    if (Number(requestId) === Number(activeEmyRequestRef.current)) {
+      emyGenerationInFlightRef.current = false;
+    }
+  }, []);
+
+  const handleCancelEmyResponse = useCallback(() => {
+    invalidateEmyResponse('user_cancelled');
+  }, [invalidateEmyResponse]);
+  const homeReturnRestoredRef = useRef(false);
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    setShowDailyUsagePopup(true);
+    const timer = setTimeout(() => setShowDailyUsagePopup(false), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(new Date()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const handleMemoryUpdated = (event) => {
+      const action = event?.detail?.action;
+      const memoryText = String(event?.detail?.memory?.text || '').trim();
+
+      if (!['created', 'updated'].includes(action)) return;
+
+      setMemoryLearnedToast({
+        text: memoryText.length > 34 ? `${memoryText.slice(0, 31).trim()}…` : memoryText,
+      });
+    };
+
+    window.addEventListener('emy:memories-updated', handleMemoryUpdated);
+
+    return () => {
+      window.removeEventListener('emy:memories-updated', handleMemoryUpdated);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!memoryLearnedToast) return undefined;
+
+    const timer = setTimeout(() => {
+      setMemoryLearnedToast(null);
+    }, 2400);
+
+    return () => clearTimeout(timer);
+  }, [memoryLearnedToast]);
+
+  useEffect(() => {
+    return () => {
+      if (sparksFollowUpTimerRef.current) {
+        clearTimeout(sparksFollowUpTimerRef.current);
+        sparksFollowUpTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (emyMode === 'sparks') return;
+
+    if (sparksFollowUpTimerRef.current) {
+      clearTimeout(sparksFollowUpTimerRef.current);
+      sparksFollowUpTimerRef.current = null;
+      sparksFollowUpScheduledRef.current = null;
+    }
+  }, [emyMode]);
+
+  useEffect(() => {
+    const lastMessage = messages[messages.length - 1];
+
+    if (lastMessage?.role !== 'user') return;
+    if (!sparksFollowUpTimerRef.current) return;
+
+    clearTimeout(sparksFollowUpTimerRef.current);
+    sparksFollowUpTimerRef.current = null;
+    sparksFollowUpScheduledRef.current = null;
+  }, [messages.length]);
+
+  useEffect(() => {
+    if (!currentConvIdState) return;
+
+    if (sparksFollowUpTimerRef.current) {
+      clearTimeout(sparksFollowUpTimerRef.current);
+      sparksFollowUpTimerRef.current = null;
+      sparksFollowUpScheduledRef.current = null;
+    }
+  }, [currentConvIdState]);
+
+
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('emy_sparks_use_memories', String(sparksUseMemories));
+    } catch {}
+  }, [sparksUseMemories]);
+
+  const getLocalDateKey = useCallback((value = null) => {
+    if (!value) return '';
+
+    const date = value instanceof Date ? value : new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return String(value || '').slice(0, 10);
+    }
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    return `${year}-${month}-${day}`;
+  }, []);
+
+  const getNextDailyReset = useCallback(() => {
+    const next = new Date();
+    next.setHours(24, 0, 0, 0);
+    return next;
+  }, []);
+
+  const formatResetCountdown = useCallback((targetDate, nowDate = new Date()) => {
+    const diff = Math.max(0, targetDate.getTime() - nowDate.getTime());
+
+    const totalSeconds = Math.floor(diff / 1000);
+    const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
+    const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+
+    return `${hours}:${minutes}:${seconds}`;
+  }, []);
+
+  const normalizeUserForState = useCallback((freshUser, previousUser = {}) => {
+    return {
+      ...previousUser,
+      ...freshUser,
+      credits:
+        typeof freshUser?.credits !== 'undefined'
+          ? Number(freshUser.credits ?? 0)
+          : Number(previousUser?.credits ?? 0),
+      plan:
+        typeof freshUser?.plan !== 'undefined'
+          ? freshUser.plan || 'free'
+          : previousUser?.plan || 'free',
+      messages_today:
+        typeof freshUser?.messages_today !== 'undefined'
+          ? Number(freshUser.messages_today ?? 0)
+          : Number(previousUser?.messages_today ?? 0),
+      last_reset_at:
+        typeof freshUser?.last_reset_at !== 'undefined'
+          ? freshUser.last_reset_at || null
+          : previousUser?.last_reset_at || null,
+    };
+  }, []);
+
+  const ensureCurrentUser = useCallback(async () => {
+  if (user?.id) return user;
+
+  try {
+    const fresh = await emyApi.auth.me();
+
+    const normalized = normalizeUserForState(fresh, user || {});
+    setUser(normalized);
+
+    return normalized;
+  } catch (err) {
+    logDevError('[ensureCurrentUser] erro ao buscar usuário', err);
+    return null;
+  }
+}, [user, normalizeUserForState]);
+
+  const generateTitle = useCallback(generateTitleFn, []);
+
+  const conversationBelongsToUser = useCallback((conv, currentUser) => {
+    if (!conv || !currentUser) return false;
+
+    const userId = String(currentUser.id || '');
+    const msgs = Array.isArray(conv.messages) ? conv.messages : [];
+
+    return (
+      String(conv.user_id || '') === userId ||
+      String(conv.userId || '') === userId ||
+      msgs.some((msg) => {
+        return (
+          String(msg.ownerUserId || '') === userId ||
+          String(msg.user_id || '') === userId ||
+          String(msg.userId || '') === userId
+        );
+      })
+    );
+  }, []);
+
+
+  const normalizeConversationTitleText = useCallback((value = '') => {
+    return String(value || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }, []);
+
+  const isGenericAutomaticTitle = useCallback(
+    (value = '') => {
+      const text = normalizeConversationTitleText(value);
+
+      if (!text) return true;
+
+      const exactTitles = new Set([
+        'nova conversa',
+        'oi',
+        'ola',
+        'e ai',
+        'opa',
+        'fala',
+        'fala tudo',
+        'fala tudo bem',
+        'bom dia',
+        'boa tarde',
+        'boa noite',
+        'tudo bem',
+        'tudo bom',
+        'saudacao',
+        'saudacao casual',
+        'cumprimento',
+        'cumprimento casual',
+        'roteiro',
+        'desabafar',
+        'o que faco agora',
+        'como responder',
+        'entender situacao',
+        'conversa dificil',
+        'pedir desculpa',
+        'sem assunto',
+        'fazer falar mais',
+        'voltar assunto',
+        'acalmar clima',
+        'perguntar sem pressao',
+        'sinais de interesse',
+        'organizar sentimentos',
+        'jeito carinhoso',
+      ]);
+
+      if (exactTitles.has(text)) return true;
+
+      const genericFragments = [
+        'desabafo e apoio emocional',
+        'desabafo sobre incomodos',
+        'analise de conversa detalhada',
+        'mantendo o interesse',
+        'iniciar conversa leve',
+        'inicio de conversa leve',
+        'conversa leve e descontraida',
+        'estrategia de conversa emy',
+        'estrategia de conversa',
+        'plano de conversa',
+        'ajuda para responder',
+        'mensagem automatica',
+        'conselho sobre relacionamento',
+      ];
+
+      return genericFragments.some((fragment) => text.includes(fragment));
+    },
+    [normalizeConversationTitleText]
+  );
+
+  const getRealUserTitleSource = useCallback(
+    (items = [], fallback = '') => {
+      const messagesList = Array.isArray(items) ? items : [];
+
+      const candidates = [...messagesList]
+        .reverse()
+        .filter((msg) => msg?.role === 'user');
+
+      for (const msg of candidates) {
+        const content = String(msg?.content || '').trim();
+        const normalized = normalizeConversationTitleText(content);
+
+        if (!content) continue;
+        if (msg?.isAutomaticMindAction || msg?.automaticMindAction) continue;
+        if (msg?.automaticMindActionLabel) continue;
+        if (isGenericAutomaticTitle(content)) continue;
+        if (normalized.length < 10) continue;
+
+        return content;
+      }
+
+      const fallbackText = String(fallback || '').trim();
+
+      if (
+        fallbackText &&
+        fallbackText.length >= 10 &&
+        !isGenericAutomaticTitle(fallbackText)
+      ) {
+        return fallbackText;
+      }
+
+      return '';
+    },
+    [isGenericAutomaticTitle, normalizeConversationTitleText]
+  );
+
+  const cleanGeneratedConversationTitle = useCallback(
+    (value = '') => {
+      const clean = normalizeConversationTitle(value, '')
+        .replace(/["']/g, '')
+        .replace(/[.!?]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .substring(0, 45);
+
+      if (!clean || isGenericAutomaticTitle(clean)) return '';
+
+      return clean;
+    },
+    [isGenericAutomaticTitle]
+  );
+
+  const buildConversationPayload = useCallback(
+    ({ finalMessages, emyMessage, userText, customTitle = null, currentUser }) => {
+      const owner = currentUser || user;
+
+      const cleanMessagesForSave = finalMessages.map((msg) => {
+  const { imageBase64, ...cleanMsg } = msg;
+
+  const rawImageUrl = cleanMsg.imageUrl || null;
+
+  const safeImageUrl =
+    typeof rawImageUrl === 'string' && rawImageUrl.startsWith('data:image')
+      ? null
+      : rawImageUrl;
+
+  return {
+    ...cleanMsg,
+    imageUrl: safeImageUrl,
+    ownerUserId: owner?.id,
+    user_id: owner?.id,
+    userId: owner?.id,
+  };
+});
+
+      const realUserTitleSource = getRealUserTitleSource(finalMessages, userText);
+      const manualTitle = normalizeConversationTitle(customTitle, '');
+      const currentTitleValue = normalizeConversationTitle(currentTitle, '');
+      const existingTitle = manualTitle || (!isGenericAutomaticTitle(currentTitleValue) ? currentTitleValue : '');
+
+      const backendTitle = cleanGeneratedConversationTitle(
+        emyMessage?.conversationTitle || emyMessage?.title || ''
+      );
+
+      const generatedTitle = realUserTitleSource
+        ? cleanGeneratedConversationTitle(
+            generateTitle(realUserTitleSource, emyMessage?.content)
+          )
+        : '';
+
+      const aiTitle = existingTitle || generatedTitle || backendTitle || 'Nova conversa';
+      const title = normalizeConversationTitle(aiTitle).substring(0, 45);
+
+      return {
+        title,
+        user_id: owner?.id,
+        userId: owner?.id,
+        ...buildConversationTargetPayload(targetGender),
+        ...buildConversationRelationshipPayload(relationshipType),
+        messages: cleanMessagesForSave,
+        last_message_preview: String(emyMessage?.content || '').substring(0, 80),
+      };
+    },
+    [
+      user,
+      generateTitle,
+      currentTitle,
+      getRealUserTitleSource,
+      isGenericAutomaticTitle,
+      cleanGeneratedConversationTitle,
+      targetGender,
+      relationshipType,
+    ]
+  );
+
+  const getDailyLimit = useCallback((plan) => {
+    if (plan === 'free') return 10;
+    if (plan === 'premium') return 200;
+    return 10;
+  }, []);
+
+  const getCreditWarning = useCallback((credits) => {
+    const value = Number(credits || 0);
+
+    if (value <= 0) return 'Você ficou sem créditos';
+    if (value === 1) return 'Último crédito';
+    if (value <= 3) return `Faltam apenas ${value} créditos`;
+    if (value <= 10) return 'Poucos créditos restantes';
+
+    return null;
+  }, []);
+
+  const isMemoryCommandText = useCallback((value = '') => {
+    const text = String(value || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+    const patterns = [
+      'adicione a memoria',
+      'adicione na memoria',
+      'adiciona a memoria',
+      'adiciona na memoria',
+      'adicionar a memoria',
+      'adicionar na memoria',
+      'salve na memoria',
+      'salva na memoria',
+      'salvar na memoria',
+      'guarde na memoria',
+      'guarda na memoria',
+      'guardar na memoria',
+      'coloque na memoria',
+      'coloca na memoria',
+      'colocar na memoria',
+      'use na memoria',
+      'usar na memoria',
+      'lembre disso',
+      'lembra disso',
+      'memorize isso',
+      'memoriza isso',
+      'lembre que',
+      'guarde que',
+    ];
+
+    return patterns.some((pattern) => text.includes(pattern));
+  }, []);
+
+
+const isMindConversationPlanRequest = useCallback((v, h) => _extIsMindPlan(v, h, emyMode), [emyMode]);
+const buildMindConversationPlanPayload = useCallback((v, h) => _extBuildMindPlan(v, h), []);
+const getLocalArchivedConversationIds = useCallback(() => _getLocalArchived(), []);
+const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
+
+  const triggerLimitHint = useCallback(() => {
+    setShowLimitHint(true);
+
+    if (limitHintTimeoutRef.current) {
+      clearTimeout(limitHintTimeoutRef.current);
+    }
+
+    limitHintTimeoutRef.current = setTimeout(() => {
+      setShowLimitHint(false);
+    }, 4000);
+  }, []);
+
+  const { data: conversations = [] } = useQuery({
+    queryKey: ['conversations', user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      try {
+        const res = await emyApi.entities.Conversation.list?.({
+          sort: '-updated_at',
+          userId: user.id,
+        });
+        const all = Array.isArray(res) ? res : [];
+
+        const localArchivedIds = getLocalArchivedConversationIds();
+
+        const filtered = all.filter((conv) => {
+          return (
+            conversationBelongsToUser(conv, user) &&
+            !isConversationArchived(conv) &&
+            !localArchivedIds.has(String(conv.id))
+          );
+        });
+
+        return filtered;
+      } catch (err) {
+        logDevError('[conversations] erro ao buscar', err);
+        return [];
+      }
+    },
+  });
+
+  const { data: projects = [] } = useQuery({
+    queryKey: ['projects', user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      try {
+        if (!emyApi.entities.Project?.list) return [];
+        const res = await emyApi.entities.Project.list({
+          sort: '-updated_at',
+          userId: user.id,
+        });
+        return Array.isArray(res) ? res : [];
+      } catch (err) {
+        logDevError('[projects] erro ao buscar', err);
+        return [];
+      }
+    },
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: async ({ id, data }) => {
+      return await emyApi.entities.Conversation.update(id, data);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['conversations', user?.id],
+      });
+    },
+    onError: (err) => {
+      logDevError('[saveMutation] erro ao salvar conversa', err);
+    },
+  });
+
+  const showConversationTitleToast = useCallback((label, title) => {
+  const cleanTitle = normalizeConversationTitle(title, '');
+
+  if (!cleanTitle) return;
+
+  setTitleToast({
+    label,
+    title: cleanTitle,
+  });
+
+  if (titleToastTimeoutRef.current) {
+    clearTimeout(titleToastTimeoutRef.current);
+  }
+
+  titleToastTimeoutRef.current = setTimeout(() => {
+  setTitleToast(null);
+}, 2200);
+}, []);
+
+  useEffect(() => {
+    if (!user?.id || typeof window === 'undefined') return;
+
+    try {
+      if (sessionStorage.getItem('emy_signup_welcome_pending') !== '1') return;
+      sessionStorage.removeItem('emy_signup_welcome_pending');
+      showConversationTitleToast('Bem-vindo', 'Sua Emy está pronta para te ajudar');
+
+      setCurrentTitle((previousTitle) => previousTitle || 'Primeira conversa');
+      setEmyMode('sparks');
+      setActiveMode(null);
+      setSparksSessionActive(true);
+      setSparksInputActive(false);
+      setMessages((previousMessages) => {
+        if (previousMessages.length > 0) return previousMessages;
+
+        return [
+          {
+            role: 'assistant',
+            content:
+              'Oi, bem-vindo à Emy.\nEu te ajudo a responder melhor, puxar assunto ou entender o que alguém quis dizer.\n\nEscolhe por onde quer começar.',
+            options: [],
+            welcomeActions: [
+              {
+                id: 'responder',
+                label: 'Responder',
+                subtitle: 'Ela mandou algo',
+                prompt: 'Me ajuda a responder alguém de um jeito natural e interessante.',
+              },
+              {
+                id: 'puxar_assunto',
+                label: 'Puxar assunto',
+                subtitle: 'Começar conversa',
+                prompt: 'Me dá ideias para puxar assunto de um jeito natural.',
+              },
+              {
+                id: 'continuar',
+                label: 'Continuar',
+                subtitle: 'Não deixar morrer',
+                prompt: 'Me ajuda a continuar essa conversa de forma natural.',
+              },
+              {
+                id: 'flertar',
+                label: 'Flertar',
+                subtitle: 'Leve e sutil',
+                prompt: 'Me dá mensagens para flertar de forma leve e sem forçar.',
+              },
+            ],
+            timestamp: new Date().toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            mode: emyMode || 'sparks',
+            ownerUserId: user.id,
+            welcomeMessage: true,
+          },
+        ];
+      });
+      setWelcomeQuickActionsLocked(true);
+    } catch {}
+  }, [emyMode, showConversationTitleToast, user?.id]);
+
+  useEffect(() => {
+    if (!welcomeQuickActionsLocked) return;
+
+    const userAlreadyStarted = messages.some((message) => message?.role === 'user');
+    const stillHasWelcome = messages.some((message) => message?.welcomeMessage);
+
+    if (userAlreadyStarted || !stillHasWelcome) {
+      setWelcomeQuickActionsLocked(false);
+    }
+  }, [messages, welcomeQuickActionsLocked]);
+
+  useEffect(() => {
+    if (!Array.isArray(messages) || messages.length === 0) return;
+    if (messages.some((message) => message?.role === 'user')) return;
+
+    const firstAssistantIndex = messages.findIndex((message) => message?.role === 'assistant');
+    if (firstAssistantIndex < 0) return;
+
+    const firstAssistant = messages[firstAssistantIndex];
+    const content = String(firstAssistant?.content || '').toLowerCase();
+    const looksLikeFirstWelcome =
+      firstAssistant?.welcomeMessage ||
+      String(currentTitle || '').toLowerCase().includes('primeira conversa') ||
+      (content.includes('bem-vindo') && content.includes('puxar assunto'));
+
+    if (!looksLikeFirstWelcome) return;
+
+    const hasWelcomeActions =
+      Array.isArray(firstAssistant?.welcomeActions) && firstAssistant.welcomeActions.length > 0;
+
+    setEmyMode('sparks');
+    setActiveMode(null);
+    setSparksSessionActive(true);
+    setSparksInputActive(false);
+    setWelcomeQuickActionsLocked(true);
+
+    if (hasWelcomeActions) return;
+
+    setMessages((previousMessages) =>
+      previousMessages.map((message, index) => {
+        if (index !== firstAssistantIndex) return message;
+
+        return {
+          ...message,
+          content:
+            'Oi, bem-vindo à Emy.\nEu te ajudo a responder melhor, puxar assunto ou entender o que alguém quis dizer.\n\nEscolhe por onde quer começar.',
+          mode: 'sparks',
+          welcomeMessage: true,
+          welcomeActions: [
+            {
+              id: 'responder',
+              label: 'Responder',
+              subtitle: 'Ela mandou algo',
+              prompt: 'Me ajuda a responder alguém de um jeito natural e interessante.',
+            },
+            {
+              id: 'puxar_assunto',
+              label: 'Puxar assunto',
+              subtitle: 'Começar conversa',
+              prompt: 'Me dá ideias para puxar assunto de um jeito natural.',
+            },
+            {
+              id: 'continuar',
+              label: 'Continuar',
+              subtitle: 'Não deixar morrer',
+              prompt: 'Me ajuda a continuar essa conversa de forma natural.',
+            },
+            {
+              id: 'flertar',
+              label: 'Flertar',
+              subtitle: 'Leve e sutil',
+              prompt: 'Me dá mensagens para flertar de forma leve e sem forçar.',
+            },
+          ],
+        };
+      })
+    );
+  }, [currentTitle, messages]);
+
+
+const handleTargetGenderChange = useCallback(
+  (nextGender) => {
+    const normalized = normalizeConversationTargetGender(nextGender);
+    const copy = getConversationTargetCopy(normalized);
+
+    setTargetGender(normalized);
+
+    if (currentConvIdState) {
+      writeLocalConversationProfile(currentConvIdState, {
+        ...buildConversationTargetPayload(normalized),
+      });
+    }
+
+    queryClient.setQueriesData(
+      { queryKey: ['conversations'] },
+      (old = []) => {
+        if (!Array.isArray(old)) return old;
+
+        return old.map((conv) => {
+          if (String(conv.id) !== String(currentConvIdState)) return conv;
+
+          return {
+            ...conv,
+            ...buildConversationTargetPayload(normalized),
+          };
+        });
+      }
+    );
+
+    if (currentConvIdState) {
+      saveMutation.mutate({
+        id: currentConvIdState,
+        data: buildConversationTargetPayload(normalized),
+      });
+    }
+
+    if (copy.gender === 'neutral') {
+      showConversationTitleToast('Pessoa definida', 'A Emy vai evitar ele/ela nesta conversa');
+    } else {
+      showConversationTitleToast('Pessoa definida', `A Emy vai responder pensando ${copy.phrase}`);
+    }
+  },
+  [
+    currentConvIdState,
+    queryClient,
+    saveMutation,
+    showConversationTitleToast,
+  ]
+);
+
+
+
+
+const handleRelationshipTypeChange = useCallback(
+  (nextType) => {
+    const normalized = normalizeConversationRelationshipType(nextType);
+    const copy = getConversationRelationshipCopy(normalized);
+
+    setRelationshipType(normalized);
+
+    if (currentConvIdState) {
+      writeLocalConversationProfile(currentConvIdState, {
+        ...buildConversationRelationshipPayload(normalized),
+      });
+    }
+
+    queryClient.setQueriesData(
+      { queryKey: ['conversations'] },
+      (old = []) => {
+        if (!Array.isArray(old)) return old;
+
+        return old.map((conv) => {
+          if (String(conv.id) !== String(currentConvIdState)) return conv;
+
+          return {
+            ...conv,
+            ...buildConversationRelationshipPayload(normalized),
+          };
+        });
+      }
+    );
+
+    if (currentConvIdState) {
+      saveMutation.mutate({
+        id: currentConvIdState,
+        data: buildConversationRelationshipPayload(normalized),
+      });
+    }
+
+    if (copy.type === 'unknown') {
+      showConversationTitleToast('Relação definida', 'A Emy vai manter o tom mais neutro');
+    } else {
+      showConversationTitleToast('Relação definida', `A Emy vai considerar que ${copy.phrase}`);
+    }
+  },
+  [
+    currentConvIdState,
+    queryClient,
+    saveMutation,
+    showConversationTitleToast,
+  ]
+);
+
+const openTitleEditor = useCallback(() => {
+  setEditingTitleValue(currentTitle || '');
+  setIsEditingTitle(true);
+}, [currentTitle]);
+
+const saveEditedTitle = useCallback(async () => {
+  const cleanTitle = String(editingTitleValue || '').trim().substring(0, 45);
+
+  if (!cleanTitle) return;
+
+  setCurrentTitle(cleanTitle);
+  setIsEditingTitle(false);
+
+  showConversationTitleToast('Conversa renomeada', cleanTitle);
+
+  queryClient.setQueriesData(
+  { queryKey: ['conversations'] },
+    (old = []) => {
+      const safeOld = Array.isArray(old) ? old : [];
+
+      return safeOld.map((conv) => {
+        if (String(conv.id) !== String(currentConvIdState)) return conv;
+
+        return {
+          ...conv,
+          title: cleanTitle,
+          titleManuallyEdited: true,
+          title_manually_edited: true,
+        };
+      });
+    }
+  );
+
+  if (currentConvIdState) {
+    saveMutation.mutate({
+      id: currentConvIdState,
+      data: {
+        title: cleanTitle,
+        titleManuallyEdited: true,
+        title_manually_edited: true,
+      },
+    });
+  }
+}, [
+  editingTitleValue,
+  currentConvIdState,
+  queryClient,
+  user?.id,
+  saveMutation,
+  showConversationTitleToast,
+]);
+
+  const buildConversationShareText = useCallback(() => {
+    const title = String(currentTitle || 'Conversa com a Emy').trim();
+    const body = (Array.isArray(messages) ? messages : [])
+      .map((message) => {
+        const role = message?.role === 'user' ? 'Você' : 'Emy';
+        const content = String(message?.content || '').trim();
+
+        if (!content) return '';
+
+        return `${role}: ${content}`;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+
+    return body ? `${title}\n\n${body}` : '';
+  }, [currentTitle, messages]);
+
+  const handleShareConversation = useCallback(async () => {
+    const text = buildConversationShareText();
+
+    if (!text.trim()) {
+      showConversationTitleToast('Nada para compartilhar', 'Comece uma conversa primeiro');
+      return;
+    }
+
+    const title = currentTitle || 'Conversa com a Emy';
+
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title,
+          text,
+        });
+
+        return;
+      }
+
+      await navigator.clipboard.writeText(text);
+      showConversationTitleToast('Conversa copiada', 'Pronta para compartilhar');
+    } catch (err) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showConversationTitleToast('Conversa copiada', 'Pronta para compartilhar');
+      } catch {
+        showConversationTitleToast('Não consegui compartilhar', 'Tente novamente');
+      }
+    }
+  }, [buildConversationShareText, currentTitle, showConversationTitleToast]);
+
+  const handleArchiveCurrentConversation = useCallback(async () => {
+    const id = currentConvIdState;
+
+    if (!id) {
+      showConversationTitleToast('Conversa ainda não salva', 'Envie uma mensagem primeiro');
+      return;
+    }
+
+    try {
+      const archivedAt = new Date().toISOString();
+
+      try {
+        await emyApi.entities.Conversation.update(id, {
+          archived: true,
+          is_archived: true,
+          archived_at: archivedAt,
+        });
+      } catch (updateErr) {
+        logDevError('[Home] não consegui marcar arquivada no servidor', updateErr, 'warn');
+      }
+
+      try {
+        const key = 'emy_archived_conversation_ids';
+        const raw = localStorage.getItem(key);
+        const ids = raw ? JSON.parse(raw) : [];
+        const nextIds = Array.from(new Set([...(Array.isArray(ids) ? ids.map(String) : []), String(id)]));
+        localStorage.setItem(key, JSON.stringify(nextIds));
+      } catch {}
+
+      queryClient.setQueriesData({ queryKey: ['conversations'] }, (old = []) => {
+        if (!Array.isArray(old)) return old;
+        return old.filter((conversation) => String(conversation.id) !== String(id));
+      });
+
+      await queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      await queryClient.invalidateQueries({
+        queryKey: ['conversations', user?.id],
+      });
+
+      window.dispatchEvent(
+        new CustomEvent('emy:conversation-archived', {
+          detail: { id },
+        })
+      );
+
+      showConversationTitleToast('Conversa arquivada', 'Saiu das conversas recentes');
+      setMenuOpen(false);
+    } catch (err) {
+      logDevError('[Home] erro ao arquivar conversa', err);
+      showConversationTitleToast('Erro ao arquivar', 'Tente novamente');
+    }
+  }, [
+    currentConvIdState,
+    queryClient,
+    user?.id,
+    showConversationTitleToast,
+  ]);
+
+  const openProjectPicker = useCallback(() => {
+    if (!currentConvIdState) {
+      showConversationTitleToast('Conversa ainda não salva', 'Envie uma mensagem primeiro');
+      return;
+    }
+
+    setProjectDraftName('');
+    setProjectPickerOpen(true);
+  }, [currentConvIdState, showConversationTitleToast]);
+
+  const handleAddConversationToProject = useCallback(
+    async (project) => {
+      if (!project?.id || !currentConvIdState) return;
+
+      setProjectActionLoading(true);
+
+      try {
+        const currentIds = Array.isArray(project.conversation_ids)
+          ? project.conversation_ids.map(String)
+          : [];
+
+        const nextIds = Array.from(new Set([...currentIds, String(currentConvIdState)]));
+
+        await emyApi.entities.Project.update(project.id, {
+          conversation_ids: nextIds,
+        });
+
+        await queryClient.invalidateQueries({ queryKey: ['projects', user?.id] });
+
+        setProjectPickerOpen(false);
+        showConversationTitleToast('Adicionada ao projeto', project.name || 'Projeto');
+      } catch (err) {
+        logDevError('[Home] erro ao adicionar conversa ao projeto', err);
+        showConversationTitleToast('Erro ao adicionar', 'Tente novamente');
+      } finally {
+        setProjectActionLoading(false);
+      }
+    },
+    [currentConvIdState, queryClient, showConversationTitleToast]
+  );
+
+  const handleCreateProjectWithConversation = useCallback(async () => {
+    const cleanName = String(projectDraftName || '').trim();
+
+    if (!cleanName || !currentConvIdState) return;
+
+    setProjectActionLoading(true);
+
+    try {
+      await emyApi.entities.Project.create({
+        name: cleanName.substring(0, 48),
+        conversation_ids: [String(currentConvIdState)],
+        icon_emoji: 'ðŸ“',
+        icon_color: '#8E95A8',
+      });
+
+      await queryClient.invalidateQueries({ queryKey: ['projects', user?.id] });
+
+      setProjectDraftName('');
+      setProjectPickerOpen(false);
+      showConversationTitleToast('Projeto criado', cleanName.substring(0, 48));
+    } catch (err) {
+      logDevError('[Home] erro ao criar projeto', err);
+      showConversationTitleToast('Erro ao criar projeto', 'Tente novamente');
+    } finally {
+      setProjectActionLoading(false);
+    }
+  }, [
+    projectDraftName,
+    currentConvIdState,
+    queryClient,
+    showConversationTitleToast,
+  ]);
+
+  const handleHeaderAction = useCallback(
+    (action) => {
+      const type = action?.type;
+
+      if (type === 'copied_chat') {
+        showConversationTitleToast('Conversa copiada', 'Pronta para colar');
+        return;
+      }
+
+      if (type === 'share_chat') {
+        handleShareConversation();
+        return;
+      }
+
+      if (type === 'edit_title') {
+        if (!currentConvIdState && messages.length === 0) {
+          showConversationTitleToast('Conversa ainda não salva', 'Envie uma mensagem primeiro');
+          return;
+        }
+
+        openTitleEditor();
+        return;
+      }
+
+      if (type === 'add_to_project') {
+        openProjectPicker();
+        return;
+      }
+
+      if (type === 'archive_chat') {
+        handleArchiveCurrentConversation();
+        return;
+      }
+
+      if (type === 'restart') {
+        handleNewChat();
+        return;
+      }
+
+      if (type === 'clear') {
+        handleClearCurrentConversation();
+      }
+    },
+    [
+      currentConvIdState,
+      messages.length,
+      handleArchiveCurrentConversation,
+      handleShareConversation,
+      openProjectPicker,
+      openTitleEditor,
+      showConversationTitleToast,
+      user,
+    ]
+  );
+
+
+  const saveHomeReturnSnapshot = useCallback(
+    (reason = 'navigation') => {
+      const hasContent =
+        normalizeHomeReturnMessages(messages).length > 0 ||
+        Boolean(currentConvIdState) ||
+        Boolean(String(currentTitle || '').trim());
+
+      if (!hasContent) return;
+
+      const snapshot = {
+        version: 1,
+        reason,
+        savedAt: Date.now(),
+        expiresAt: Date.now() + 2 * 60 * 60 * 1000,
+        messages: normalizeHomeReturnMessages(messages),
+        currentConvIdState: currentConvIdState || null,
+        loadedConvId: loadedConvIdRef.current || null,
+        currentTitle: currentTitle || '',
+        emyMode,
+        activeMode,
+        sparksSessionActive,
+        sparksInputActive,
+        pendingMemoryDetail: pendingMemoryDetail || null,
+        adaptiveSparksSuggestions: Array.isArray(adaptiveSparksSuggestions)
+          ? adaptiveSparksSuggestions.slice(0, 12)
+          : [],
+        targetGender: normalizeConversationTargetGender(targetGender),
+        relationshipType: normalizeConversationRelationshipType(relationshipType),
+      };
+
+      safeSessionSet(EMY_HOME_RETURN_SESSION_KEY, JSON.stringify(snapshot));
+    },
+    [
+      activeMode,
+      adaptiveSparksSuggestions,
+      currentConvIdState,
+      currentTitle,
+      emyMode,
+      messages,
+      pendingMemoryDetail,
+      sparksInputActive,
+      sparksSessionActive,
+      relationshipType,
+    ]
+  );
+
+  const clearHomeReturnSnapshot = useCallback(() => {
+    safeSessionRemove(EMY_HOME_RETURN_SESSION_KEY);
+  }, []);
+
+  const handleClearCurrentConversation = useCallback(() => {
+    const hasContent =
+      messages.length > 0 ||
+      Boolean(currentConvIdState) ||
+      Boolean(String(currentTitle || '').trim());
+
+    if (!hasContent) {
+      showConversationTitleToast('Conversa vazia', 'Nada para limpar');
+      return;
+    }
+
+    const shouldClear =
+      typeof window === 'undefined' ||
+      window.confirm('Limpar esta conversa? As mensagens deste chat serão removidas.');
+
+    if (!shouldClear) return;
+
+    const clearedTitle = 'Nova conversa';
+    const clearPayload = {
+      title: clearedTitle,
+      messages: [],
+      last_message_preview: '',
+      lastMessagePreview: '',
+      titleManuallyEdited: false,
+      title_manually_edited: false,
+      mode: emyMode,
+    };
+
+    invalidateEmyResponse('clear_chat');
+    clearHomeReturnSnapshot();
+    setMessages([]);
+    setCurrentTitle('');
+    setTitleToast(null);
+    setIsEditingTitle(false);
+    setEditingTitleValue('');
+    setPendingMemoryDetail(null);
+    setSparksSessionActive(false);
+    setSparksInputActive(false);
+    setActiveMode(null);
+    setMemoryNudgeIndex(0);
+
+    if (!currentConvIdState) {
+      loadedConvIdRef.current = null;
+      setCurrentConvId(null);
+      window.history.replaceState({}, '', window.location.pathname);
+      showConversationTitleToast('Conversa limpa', 'Pronta para recomeçar');
+      return;
+    }
+
+    loadedConvIdRef.current = currentConvIdState;
+
+    queryClient.setQueriesData(
+      { queryKey: ['conversations'] },
+      (old = []) => {
+        if (!Array.isArray(old)) return old;
+
+        return old.map((conv) => {
+          if (String(conv.id) !== String(currentConvIdState)) return conv;
+
+          return {
+            ...conv,
+            ...clearPayload,
+            updated_at: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+        });
+      }
+    );
+
+    saveMutation.mutate({
+      id: currentConvIdState,
+      data: clearPayload,
+    });
+
+    showConversationTitleToast('Conversa limpa', 'Mensagens removidas');
+  }, [
+    clearHomeReturnSnapshot,
+    currentConvIdState,
+    currentTitle,
+    emyMode,
+    invalidateEmyResponse,
+    messages.length,
+    queryClient,
+    saveMutation,
+    showConversationTitleToast,
+  ]);
+
+  useEffect(() => {
+    const nextUserId = String(user?.id || '').trim();
+    const previousUserId = String(activeHomeUserIdRef.current || '').trim();
+
+    if (!nextUserId) return;
+
+    if (previousUserId && previousUserId !== nextUserId) {
+      invalidateEmyResponse('user_changed');
+      clearHomeReturnSnapshot();
+      setMessages([]);
+      setCurrentTitle('');
+      setTitleToast(null);
+      setMemoryLearnedToast(null);
+      setIsEditingTitle(false);
+      setEditingTitleValue('');
+      setAdaptiveSparksSuggestions([]);
+      setPendingMemoryDetail(null);
+      setSparksMemory('');
+      setLastFocusedSparksOption(null);
+      setTargetGender('neutral');
+      setRelationshipType('unknown');
+      setCurrentConvId(null);
+      loadedConvIdRef.current = null;
+      setSparksSessionActive(false);
+      setSparksInputActive(false);
+      setActiveMode(null);
+      setMenuOpen(false);
+      queryClient.removeQueries({ queryKey: ['conversations'] });
+      queryClient.removeQueries({ queryKey: ['projects'] });
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    activeHomeUserIdRef.current = nextUserId;
+  }, [user?.id, clearHomeReturnSnapshot, invalidateEmyResponse, queryClient]);
+
+  useEffect(() => {
+    if (homeReturnRestoredRef.current) return;
+    if (currentConvId) return;
+
+    const raw = safeSessionGet(EMY_HOME_RETURN_SESSION_KEY);
+    if (!raw) return;
+
+    try {
+      const snapshot = JSON.parse(raw);
+
+      if (!snapshot || Number(snapshot.expiresAt || 0) < Date.now()) {
+        safeSessionRemove(EMY_HOME_RETURN_SESSION_KEY);
+        return;
+      }
+
+      const savedMessages = normalizeHomeReturnMessages(snapshot.messages);
+
+      const hasContent =
+        savedMessages.length > 0 ||
+        Boolean(snapshot.currentConvIdState) ||
+        Boolean(String(snapshot.currentTitle || '').trim());
+
+      if (!hasContent) return;
+
+      homeReturnRestoredRef.current = true;
+
+      setMessages(savedMessages);
+      setCurrentTitle(normalizeConversationTitle(snapshot.currentTitle, ''));
+      setTitleToast(null);
+      setIsEditingTitle(false);
+      setEditingTitleValue(normalizeConversationTitle(snapshot.currentTitle, ''));
+      setPendingMemoryDetail(snapshot.pendingMemoryDetail || null);
+      setEmyMode(snapshot.emyMode || 'sparks');
+      setActiveMode(snapshot.activeMode || null);
+      setSparksSessionActive(Boolean(snapshot.sparksSessionActive));
+      setSparksInputActive(Boolean(snapshot.sparksInputActive));
+      setTargetGender(normalizeConversationTargetGender(snapshot.targetGender || 'neutral'));
+      setRelationshipType(normalizeConversationRelationshipType(snapshot.relationshipType || 'unknown'));
+
+      if (Array.isArray(snapshot.adaptiveSparksSuggestions)) {
+        setAdaptiveSparksSuggestions(snapshot.adaptiveSparksSuggestions);
+      }
+
+      const restoredConvId = snapshot.currentConvIdState || null;
+      setCurrentConvId(restoredConvId);
+      loadedConvIdRef.current = snapshot.loadedConvId || restoredConvId || null;
+
+      if (restoredConvId) {
+        const nextUrl = `${window.location.pathname}?chat=${encodeURIComponent(restoredConvId)}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+
+      // Não usar scrollToBottom aqui.
+      // Esse efeito fica antes da função scrollToBottom ser criada no arquivo,
+      // então chamar ela aqui causa:
+      // ReferenceError: Cannot access 'scrollToBottom' before initialization.
+      setTimeout(() => {
+        const container = scrollContainerRef.current;
+        if (container) {
+          container.scrollTop = container.scrollHeight;
+        }
+      }, 140);
+    } catch {
+      safeSessionRemove(EMY_HOME_RETURN_SESSION_KEY);
+    }
+  }, [currentConvId]);
+
+  useEffect(() => {
+    const hasContent =
+      normalizeHomeReturnMessages(messages).length > 0 ||
+      Boolean(currentConvIdState) ||
+      Boolean(String(currentTitle || '').trim());
+
+    if (!hasContent) return;
+
+    saveHomeReturnSnapshot('autosave');
+  }, [
+    currentConvIdState,
+    currentTitle,
+    emyMode,
+    activeMode,
+    sparksSessionActive,
+    sparksInputActive,
+    messages,
+    pendingMemoryDetail,
+    adaptiveSparksSuggestions,
+    saveHomeReturnSnapshot,
+  ]);
+
+
+  useEffect(() => {
+    invalidateEmyResponse('route_change');
+    setCurrentConvId(currentConvId);
+  }, [currentConvId, invalidateEmyResponse]);
+
+  useEffect(() => {
+  const handleConversationUpdated = (event) => {
+    const detail = event?.detail || {};
+
+    if (!detail?.id) return;
+
+    queryClient.setQueriesData(
+      { queryKey: ['conversations'] },
+      (old = []) => {
+        if (!Array.isArray(old)) return old;
+
+        return old.map((conv) => {
+          if (String(conv.id) !== String(detail.id)) return conv;
+
+          return {
+            ...conv,
+            ...detail,
+          };
+        });
+      }
+    );
+
+    if (
+      String(detail.id) === String(currentConvIdState) &&
+      typeof detail.title !== 'undefined'
+    ) {
+      setCurrentTitle(normalizeConversationTitle(detail.title, ''));
+    }
+  };
+
+  window.addEventListener('emy:conversation-updated', handleConversationUpdated);
+
+  return () => {
+    window.removeEventListener(
+      'emy:conversation-updated',
+      handleConversationUpdated
+    );
+  };
+}, [currentConvIdState, queryClient]);
+
+  useEffect(() => {
+    setEmyPersonalization(getStoredEmyPersonalization(user));
+  }, [user?.id]);
+
+  useEffect(() => {
+    const handlePersonalizationUpdated = (event) => {
+      setEmyPersonalization(
+        normalizeEmyPersonalization(event?.detail || getStoredEmyPersonalization(user))
+      );
+    };
+
+    const handleStorageChange = (event) => {
+      if (event.key === EMY_PERSONALIZATION_STORAGE_KEY) {
+        setEmyPersonalization(getStoredEmyPersonalization(user));
+      }
+    };
+
+    window.addEventListener('emy:personalization-updated', handlePersonalizationUpdated);
+    window.addEventListener('storage', handleStorageChange);
+
+    return () => {
+      window.removeEventListener('emy:personalization-updated', handlePersonalizationUpdated);
+      window.removeEventListener('storage', handleStorageChange);
+    };
+  }, [user?.id]);
+
+
+  useEffect(() => {
+  const plan = String(user?.plan || 'free').toLowerCase();
+  const credits = Number(user?.credits || 0);
+  const usedToday = Number(user?.messages_today || 0);
+  const dailyLimit = getDailyLimit(plan);
+  const isDeluxePlan = plan === 'deluxe';
+
+  if (isDeluxePlan) {
+    setShowCreditWarning(false);
+    setLimitModalOpen(false);
+
+    if (creditWarningTimeoutRef.current) {
+      clearTimeout(creditWarningTimeoutRef.current);
+    }
+
+    return;
+  }
+
+  const isFreePlan = plan === 'free';
+  const hasFreeMessagesLeft =
+    isFreePlan &&
+    Number.isFinite(dailyLimit) &&
+    usedToday < dailyLimit;
+
+  // Se o usuário ainda tem mensagens grátis hoje,
+  // NÃO deve aparecer alerta de "sem créditos".
+  if (hasFreeMessagesLeft) {
+    setShowCreditWarning(false);
+
+    if (creditWarningTimeoutRef.current) {
+      clearTimeout(creditWarningTimeoutRef.current);
+    }
+
+    return;
+  }
+
+  const warning = getCreditWarning(credits);
+
+  if (!warning) {
+    setShowCreditWarning(false);
+
+    if (creditWarningTimeoutRef.current) {
+      clearTimeout(creditWarningTimeoutRef.current);
+    }
+
+    return;
+  }
+
+  setShowCreditWarning(true);
+
+  if (creditWarningTimeoutRef.current) {
+    clearTimeout(creditWarningTimeoutRef.current);
+  }
+
+  creditWarningTimeoutRef.current = setTimeout(() => {
+    setShowCreditWarning(false);
+  }, 4000);
+
+  return () => {
+    if (creditWarningTimeoutRef.current) {
+      clearTimeout(creditWarningTimeoutRef.current);
+    }
+  };
+}, [
+  user?.credits,
+  user?.plan,
+  user?.messages_today,
+  getCreditWarning,
+  getDailyLimit,
+]);
+
+  useEffect(() => {
+  return () => {
+    if (limitHintTimeoutRef.current) {
+      clearTimeout(limitHintTimeoutRef.current);
+    }
+
+    if (creditWarningTimeoutRef.current) {
+      clearTimeout(creditWarningTimeoutRef.current);
+    }
+
+    if (titleToastTimeoutRef.current) {
+      clearTimeout(titleToastTimeoutRef.current);
+    }
+  };
+}, []);
+
+  const handlePullRefresh = useCallback(async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: ['conversations', user?.id] });
+      await queryClient.invalidateQueries({ queryKey: ['projects', user?.id] });
+      if (currentConvIdState && user?.id) {
+        const res = await emyApi.entities.Conversation.list?.({
+          sort: '-updated_at',
+          userId: user.id,
+        });
+        const all = Array.isArray(res) ? res : [];
+        const localArchivedIds = getLocalArchivedConversationIds();
+        const currentConversation = all.find(
+          (conv) =>
+            conv.id === currentConvIdState &&
+            conversationBelongsToUser(conv, user) &&
+            !isConversationArchived(conv) &&
+            !localArchivedIds.has(String(conv.id))
+        );
+        if (currentConversation && Array.isArray(currentConversation.messages)) {
+          setMessages(currentConversation.messages);
+        }
+      }
+      try {
+        const freshUser = await emyApi.auth.me();
+        setUser((prev) => normalizeUserForState(freshUser, prev));
+      } catch (userErr) {}
+    } catch (err) {
+    } finally {
+      setTimeout(() => setIsRefreshing(false), 450);
+    }
+  }, [
+    isRefreshing,
+    queryClient,
+    user,
+    currentConvIdState,
+    conversationBelongsToUser,
+    isConversationArchived,
+    getLocalArchivedConversationIds,
+    normalizeUserForState,
+  ]);
+
+  const handleChatTouchStart = useCallback(
+  (event) => {
+    const touch = event.touches?.[0];
+    const container = scrollContainerRef.current;
+
+    if (!touch || !container) return;
+
+    const startX = touch.clientX;
+    const startY = touch.clientY;
+
+    swipeStartXRef.current = startX;
+    swipeStartYRef.current = startY;
+
+    // Só permite abrir o menu se o gesto começar perto da borda esquerda.
+    // Isso evita conflito com scroll normal do chat.
+    swipeCanOpenMenuRef.current = startX <= 42 && !menuOpen;
+
+    if (container.scrollTop <= 0) {
+      pullStartYRef.current = startY;
+      pullDistanceRef.current = 0;
+    } else {
+      pullStartYRef.current = null;
+      pullDistanceRef.current = 0;
+    }
+  },
+  [menuOpen]
+);
+
+const handleChatTouchMove = useCallback(
+  (event) => {
+    const touch = event.touches?.[0];
+    const container = scrollContainerRef.current;
+
+    if (!touch || !container) return;
+
+    // Mantém o pull-to-refresh funcionando
+    if (pullStartYRef.current !== null && !isRefreshing) {
+      const currentY = touch.clientY;
+      const distance = currentY - pullStartYRef.current;
+
+      if (distance > 0 && container.scrollTop <= 0) {
+        pullDistanceRef.current = distance;
+      }
+    }
+  },
+  [isRefreshing]
+);
+
+const handleChatTouchEnd = useCallback((event) => {
+  const startX = swipeStartXRef.current;
+  const startY = swipeStartYRef.current;
+
+  if (startX !== null && startY !== null && swipeCanOpenMenuRef.current) {
+    const touchEnded = event.changedTouches?.[0];
+
+    if (touchEnded) {
+      const deltaX = touchEnded.clientX - startX;
+      const deltaY = touchEnded.clientY - startY;
+
+      const movedRight = deltaX > 72;
+      const mostlyHorizontal = Math.abs(deltaX) > Math.abs(deltaY) * 1.35;
+
+      if (movedRight && mostlyHorizontal) {
+        setMenuOpen(true);
+      }
+    }
+  }
+
+  if (pullDistanceRef.current >= 75) {
+    handlePullRefresh();
+  }
+
+  swipeStartXRef.current = null;
+  swipeStartYRef.current = null;
+  swipeCanOpenMenuRef.current = false;
+
+  pullStartYRef.current = null;
+  pullDistanceRef.current = 0;
+}, [handlePullRefresh]);
+
+  const isNearBottom = useCallback(() => {
+    const container = scrollContainerRef.current;
+
+    if (!container) return true;
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    return distanceFromBottom < 240;
+  }, []);
+
+  const scrollToBottom = useCallback((behavior = 'smooth') => {
+    requestAnimationFrame(() => {
+      const container = scrollContainerRef.current;
+
+      if (!container) return;
+
+      container.scrollTo({
+        top: container.scrollHeight + 9999,
+        behavior,
+      });
+    });
+  }, []);
+
+  const normalizeSparkOptions = useCallback((options = []) => {
+    if (!Array.isArray(options)) return [];
+
+    return options
+      .map((option, index) => {
+        if (typeof option === 'string') {
+          return {
+            text: option,
+            tag: index === 0 ? 'Melhor opção' : '',
+            tagType: index === 0 ? 'purple' : '',
+          };
+        }
+
+        return {
+          ...option,
+          text: String(option?.text || '').trim(),
+          tag: String(option?.tag || '').trim(),
+          tagType: String(option?.tagType || '').trim(),
+        };
+      })
+      .filter((option) => option.text);
+  }, []);
+
+  const normalizeAdaptiveSparksSuggestions = useCallback((items = []) => {
+    if (!Array.isArray(items)) return [];
+
+    return items
+      .map((item, index) => ({
+        id: String(item?.id || `adaptive_${index}`),
+        title: String(item?.title || 'Criar mensagem personalizada').trim(),
+        subtitle: String(item?.subtitle || '').trim(),
+        tag: String(item?.tag || '').trim(),
+        tagType: String(item?.tagType || '').trim(),
+        recommended: Boolean(item?.recommended || index === 0),
+        prompt: String(item?.prompt || item?.adaptivePrompt || '').trim(),
+        topicId: String(item?.topicId || 'default').trim(),
+        topicLabel: String(item?.topicLabel || '').trim(),
+        needsDetail: Boolean(item?.needsDetail),
+        detailQuestion: String(item?.detailQuestion || '').trim(),
+        baseMemoryText: String(item?.baseMemoryText || item?.memoryText || '').trim(),
+        memoryText: String(item?.memoryText || item?.baseMemoryText || '').trim(),
+      }))
+      .filter((item) => item.title);
+  }, []);
+
+  const buildFrontendSparkFallbackOptions = useCallback((text = '', options = {}) => buildSparkFallback(text, options), []);
+
+  const refreshAdaptiveSparksSuggestions = useCallback(
+    async ({ force = false } = {}) => {
+      const currentUser = await ensureCurrentUser();
+
+      if (!currentUser?.id) {
+        setAdaptiveSparksSuggestions(LOCAL_DEFAULT_ADAPTIVE_SPARKS);
+        return LOCAL_DEFAULT_ADAPTIVE_SPARKS;
+      }
+
+      const selectedMemoryText = sparksUseMemories ? String(sparksMemory || '').trim() : '';
+
+      if (!selectedMemoryText) {
+        setAdaptiveSparksSuggestions(LOCAL_DEFAULT_ADAPTIVE_SPARKS);
+        adaptiveSuggestionsLoadedForRef.current = `${currentUser.id}:${currentUser.plan || 'free'}:neutral`;
+        return LOCAL_DEFAULT_ADAPTIVE_SPARKS;
+      }
+
+      const cacheKey = `${currentUser.id}:${currentUser.plan || 'free'}:selected:${selectedMemoryText}`;
+
+      if (!force && adaptiveSuggestionsLoadedForRef.current === cacheKey) {
+        return adaptiveSparksSuggestions;
+      }
+
+      setAdaptiveSparksLoading(true);
+
+      try {
+        const res = await emyApi.functions.invoke('emyChat', {
+          userId: currentUser.id,
+          adaptiveAction: 'adaptive_sparks_suggestions',
+          action: 'adaptive_sparks_suggestions',
+          memoryMode: 'single',
+          ignoreMemories: false,
+          useMemories: true,
+          memoryEnabled: true,
+          memoryContext: selectedMemoryText,
+          selectedMemoryText,
+          selectedMemory: { text: selectedMemoryText, memory_text: selectedMemoryText },
+          selectedMemories: [{ text: selectedMemoryText, memory_text: selectedMemoryText }],
+          activeMemory: { text: selectedMemoryText, memory_text: selectedMemoryText },
+        });
+
+        const data =
+          typeof res.data === 'string'
+            ? JSON.parse(res.data)
+            : res.data;
+
+        const suggestions = normalizeAdaptiveSparksSuggestions(
+          data?.suggestions || data?.quickActions || []
+        );
+
+        const nextSuggestions =
+          suggestions.length > 0 ? suggestions : LOCAL_DEFAULT_ADAPTIVE_SPARKS;
+
+        setAdaptiveSparksSuggestions(nextSuggestions);
+        adaptiveSuggestionsLoadedForRef.current = cacheKey;
+
+        return nextSuggestions;
+      } catch (err) {
+        logDevError('[adaptiveSparks] erro ao buscar sugestões', err);
+        setAdaptiveSparksSuggestions(LOCAL_DEFAULT_ADAPTIVE_SPARKS);
+        return LOCAL_DEFAULT_ADAPTIVE_SPARKS;
+      } finally {
+        setAdaptiveSparksLoading(false);
+      }
+    },
+    [
+      ensureCurrentUser,
+      normalizeAdaptiveSparksSuggestions,
+      adaptiveSparksSuggestions,
+      sparksUseMemories,
+      sparksMemory,
+    ]
+  );
+
+  useEffect(() => {
+    if (emyMode !== 'sparks') return;
+    if (messages.length > 0) return;
+    if (!user?.id) return;
+
+    refreshAdaptiveSparksSuggestions();
+  }, [
+    emyMode,
+    messages.length,
+    user?.id,
+    user?.plan,
+    refreshAdaptiveSparksSuggestions,
+    sparksUseMemories,
+  ]);
+
+  useEffect(() => {
+    if (emyMode !== 'sparks') {
+      setPendingMemoryDetail(null);
+    }
+  }, [emyMode]);
+
+  useEffect(() => {
+  if (!currentConvIdState) {
+    return;
+  }
+
+  if (!Array.isArray(conversations) || conversations.length === 0) {
+    return;
+  }
+
+  // Enquanto a Emy está respondendo, NÃO sobrescreve o chat local.
+// Isso impede as opções da Sparks de aparecerem e sumirem.
+if (isTyping) {
+  return;
+}
+
+const selectedConversation = conversations.find((conv) => {
+  return String(conv.id) === String(currentConvIdState);
+});
+
+if (!selectedConversation) {
+  const localArchivedIds = getLocalArchivedConversationIds();
+
+  // Se a conversa atual foi arquivada, ela saiu da lista,
+  // mas não devemos limpar o chat da tela.
+  if (localArchivedIds.has(String(currentConvIdState))) {
+    setMenuOpen(false);
+    return;
+  }
+
+  // Só limpa se a conversa realmente foi apagada ou não pertence ao usuário.
+  invalidateEmyResponse('conversation_removed');
+  clearHomeReturnSnapshot();
+  setMessages([]);
+  setCurrentTitle('');
+  setTitleToast(null);
+  setIsEditingTitle(false);
+  setEditingTitleValue('');
+  setPendingMemoryDetail(null);
+  setTargetGender('neutral');
+  setRelationshipType('unknown');
+  loadedConvIdRef.current = null;
+  setCurrentConvId(null);
+  setSparksSessionActive(false);
+  setSparksInputActive(false);
+  setActiveMode(null);
+  setMenuOpen(false);
+
+  window.history.replaceState({}, '', window.location.pathname);
+
+  return;
+}
+
+  const savedMessages = Array.isArray(selectedConversation.messages)
+  ? selectedConversation.messages
+  : [];
+
+const isChangingConversation =
+  String(loadedConvIdRef.current || '') !== String(currentConvIdState || '');
+
+const selectedTitle = normalizeConversationTitle(selectedConversation.title, '');
+const currentTitleValue = normalizeConversationTitle(currentTitle, '');
+const selectedTargetGender = getConversationTargetFromRecord(selectedConversation);
+const selectedRelationshipType = getConversationRelationshipFromRecord(selectedConversation);
+
+// Importante:
+// Não ressincroniza Pessoa/Relação toda vez que targetGender/relationshipType mudam,
+// porque isso fazia a escolha voltar para Neutro / Não definido enquanto a conversa
+// ainda estava sendo salva no banco. Só carregamos esses campos ao abrir/trocar conversa.
+if (isChangingConversation) {
+  setTargetGender(selectedTargetGender);
+  setRelationshipType(selectedRelationshipType);
+}
+
+if (selectedTitle !== currentTitleValue) {
+  setCurrentTitle(selectedTitle);
+}
+
+if (isChangingConversation && selectedTitle) {
+  showConversationTitleToast(
+  'Conversa aberta',
+  `“${selectedTitle}”`
+);
+}
+
+// Se for a MESMA conversa e já existem mensagens locais iguais ou mais novas,
+// não sobrescreve.
+// Mas se o usuário clicou em OUTRA conversa antiga, precisa carregar.
+if (!isChangingConversation && messages.length >= savedMessages.length) {
+  return;
+}
+
+if (Array.isArray(selectedConversation.messages)) {
+  const fixedMessages = selectedConversation.messages.map((msg, index, arr) => {
+    const previousUserMessage = [...arr]
+      .slice(0, index)
+      .reverse()
+      .find((m) => m?.role === 'user');
+
+    const hasOptions = Array.isArray(msg?.options) && msg.options.length > 0;
+
+    if (msg?.role === 'assistant' && hasOptions) {
+      return {
+        ...msg,
+        mode: msg?.mode || 'sparks',
+        options: normalizeSparkOptions(msg.options),
+      };
+    }
+
+    const recoveredLegacySparks = buildLegacySparkMessageFromText(
+      msg,
+      previousUserMessage?.content || '',
+      currentPlan
+    );
+
+    if (recoveredLegacySparks) {
+      return recoveredLegacySparks;
+    }
+
+    const isAssistantSparks =
+      msg?.role === 'assistant' &&
+      (
+        msg?.mode === 'sparks' ||
+        String(msg?.content || '').toLowerCase().includes('escolhe a que combina')
+      );
+
+    if (!isAssistantSparks) {
+      return msg;
+    }
+
+    return {
+      ...msg,
+      mode: 'sparks',
+      content: msg?.content || 'Escolhe a que combina mais:',
+      options: buildFrontendSparkFallbackOptions(previousUserMessage?.content || '').slice(
+        0,
+        currentPlan === 'free' ? 3 : 5
+      ),
+    };
+  });
+
+  setMessages(fixedMessages);
+  loadedConvIdRef.current = currentConvIdState;
+
+  setTimeout(() => {
+    scrollToBottom('auto');
+  }, 150);
+} else {
+  setMessages([]);
+  loadedConvIdRef.current = currentConvIdState;
+}
+
+setMenuOpen(false);
+}, [
+  currentConvIdState,
+  conversations,
+  scrollToBottom,
+  isTyping,
+  messages.length,
+  buildFrontendSparkFallbackOptions,
+  currentTitle,
+  showConversationTitleToast,
+  getLocalArchivedConversationIds,
+]);
+
+  const keepAutoScrollAlive = useCallback(
+  (duration = 1400) => {
+    autoScrollUntilRef.current = Date.now() + duration;
+
+    const tick = () => {
+      if (!stickToBottomRef.current && !isTyping) return;
+
+      scrollToBottom('auto');
+
+      if (Date.now() < autoScrollUntilRef.current) {
+        requestAnimationFrame(tick);
+      }
+    };
+
+    requestAnimationFrame(tick);
+  },
+  [scrollToBottom, isTyping]
+);
+
+const startAutoScroll = useCallback(
+  () => {
+    stickToBottomRef.current = true;
+    keepAutoScrollAlive(1600);
+
+    setTimeout(() => scrollToBottom('smooth'), 40);
+    setTimeout(() => scrollToBottom('auto'), 180);
+    setTimeout(() => scrollToBottom('auto'), 420);
+    setTimeout(() => scrollToBottom('auto'), 760);
+    setTimeout(() => scrollToBottom('smooth'), 1200);
+  },
+  [scrollToBottom, keepAutoScrollAlive]
+);
+
+useEffect(() => {
+  const bottomBar = bottomBarRef.current;
+
+  if (!bottomBar) return;
+
+  const updateHeight = () => {
+    const rect = bottomBar.getBoundingClientRect();
+    const nextHeight = Math.ceil(rect.height || 96);
+
+    setBottomBarHeight((prev) => {
+      if (Math.abs(prev - nextHeight) < 2) return prev;
+      suppressContentAutoScrollUntilRef.current = Date.now() + 360;
+      return nextHeight;
+    });
+  };
+
+  updateHeight();
+
+  const observer = new ResizeObserver(updateHeight);
+  observer.observe(bottomBar);
+
+  return () => observer.disconnect();
+}, [emyMode, sparksSessionActive, sparksInputActive, chatInputResetKey]);
+
+useEffect(() => {
+  const handleInputResized = () => {
+    const bottomBar = bottomBarRef.current;
+
+    if (bottomBar) {
+      const rect = bottomBar.getBoundingClientRect();
+      const nextHeight = Math.ceil(rect.height || 96);
+
+      setBottomBarHeight((prev) => {
+        if (Math.abs(prev - nextHeight) < 2) return prev;
+        return nextHeight;
+      });
+    }
+
+    if (!sparksInputActive && (stickToBottomRef.current || isNearBottom())) {
+      requestAnimationFrame(() => scrollToBottom('auto'));
+    }
+  };
+
+  window.addEventListener('emy:input-resized', handleInputResized);
+
+  return () => {
+    window.removeEventListener('emy:input-resized', handleInputResized);
+  };
+}, [isNearBottom, scrollToBottom, sparksInputActive]);
+
+useEffect(() => {
+  if (messages.length === 0) return;
+
+  startAutoScroll();
+}, [messages.length, isTyping, startAutoScroll]);
+
+useEffect(() => {
+  const container = scrollContainerRef.current;
+  const content = scrollContentRef.current;
+
+  if (!container || !content) return;
+
+  const handleScroll = () => {
+    stickToBottomRef.current = isNearBottom();
+  };
+
+  container.addEventListener('scroll', handleScroll, { passive: true });
+
+  const observer = new ResizeObserver(() => {
+    if (Date.now() < suppressContentAutoScrollUntilRef.current) return;
+
+    const lastMessage = messages[messages.length - 1];
+    const latestIsAssistant = lastMessage?.role === 'assistant';
+    const shouldFollow =
+      messages.length > 0 &&
+      (isTyping || latestIsAssistant || Date.now() < autoScrollUntilRef.current) &&
+      stickToBottomRef.current;
+
+    if (shouldFollow) {
+      requestAnimationFrame(() => {
+        scrollToBottom('auto');
+      });
+    }
+  });
+
+  observer.observe(content);
+
+  const handleTypewriterResize = () => {
+    const lastMessage = messages[messages.length - 1];
+    const latestIsAssistant = lastMessage?.role === 'assistant';
+
+    if (
+      messages.length > 0 &&
+      (isTyping || latestIsAssistant || Date.now() < autoScrollUntilRef.current) &&
+      stickToBottomRef.current
+    ) {
+      scrollToBottom('auto');
+    }
+  };
+
+  window.addEventListener('emy:message-resized', handleTypewriterResize);
+
+  return () => {
+    container.removeEventListener('scroll', handleScroll);
+    observer.disconnect();
+    window.removeEventListener('emy:message-resized', handleTypewriterResize);
+  };
+}, [messages, isTyping, isNearBottom, scrollToBottom]);
+
+  const sendToEmy = createSendToEmy({ messages, setMessages, setIsTyping, setUser, setLimitModalOpen, emyMode, setEmyMode, setSparksSessionActive, setSparksInputActive, setChatInputResetKey, setPendingMemoryDetail, setActiveMode, triggerLimitHint, getDailyLimit, getLocalDateKey, isMemoryCommandText, scrollToBottom, startAutoScroll, normalizeSparkOptions, buildFrontendSparkFallbackOptions, buildConversationPayload, ensureCurrentUser, targetGender, relationshipType, currentTitle, showConversationTitleToast, setCurrentTitle, isGenericAutomaticTitle, currentConvIdState, saveMutation, queryClient, setCurrentConvId, loadedConvIdRef, pendingCreditMessageRef, refreshAdaptiveSparksSuggestions, user, sparksMemory, sparksUseMemories, emyPersonalization: emyPersonalizationPayload, getEmyRequestId, isEmyRequestActive, releaseEmyRequest });
+
+  useEffect(() => {
+    const key = 'emy_pending_situation_prompt';
+
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+
+      const data = JSON.parse(raw);
+      localStorage.removeItem(key);
+
+      const prompt = String(data?.prompt || '').trim();
+      const mode = data?.mode || 'mind';
+
+      if (!prompt) return;
+
+      setEmyMode(mode);
+      setActiveMode(null);
+
+      setTimeout(() => {
+        sendToEmy(prompt, null, {
+          overrideMode: mode,
+          payloadExtras: {
+            ...emyPersonalizationExtras,
+            featureAction: 'situation_library',
+            situationId: data?.id || null,
+            situationLabel: data?.label || null,
+          },
+        });
+      }, 180);
+    } catch {
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+    }
+  }, [sendToEmy, emyPersonalizationExtras]);
+
+
+  const { handleAdaptiveSparksSuggestionClick } = useAdaptiveSparksSend({ sendToEmy });
+
+  const handleAdaptiveSparksContextRequest = useCallback((suggestion, choice) => {
+    if (!suggestion || !choice) return;
+
+    setPendingContextRequest({ suggestion, choice });
+    setEmyMode('sparks');
+    setActiveMode(null);
+    setSparksSessionActive(true);
+    setSparksInputActive(true);
+    setForceOpenTextKey((value) => value + 1);
+
+    setTimeout(() => {
+      scrollToBottom('smooth');
+    }, 120);
+  }, [scrollToBottom]);
+
+  const handleCancelPendingContext = useCallback(() => {
+    setPendingContextRequest(null);
+    setSparksInputActive(false);
+  }, []);
+
+  const handleSend = (text, imageData) => {
+    const structuredInput =
+      text && typeof text === 'object' && !Array.isArray(text)
+        ? text
+        : null;
+
+    const visibleText = structuredInput
+      ? String(structuredInput.visibleText || structuredInput.label || structuredInput.title || structuredInput.prompt || '').trim()
+      : text;
+
+    const activeEmyMode = String(emyMode || 'mind').trim();
+
+    if (structuredInput) {
+      const internalPrompt = String(
+        structuredInput.internalPrompt ||
+        structuredInput.prompt ||
+        structuredInput.message ||
+        visibleText ||
+        ''
+      ).trim();
+
+      sendToEmy(visibleText, imageData, {
+        overrideMode: activeEmyMode,
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          source: structuredInput.source || 'empty_chat_action',
+          featureAction: `${activeEmyMode}_empty_chat_action`,
+          actionId: structuredInput.actionId || structuredInput.id || null,
+          actionType: structuredInput.actionId || structuredInput.id || null,
+          actionLabel: structuredInput.label || structuredInput.title || visibleText,
+          actionTitle: structuredInput.label || structuredInput.title || visibleText,
+          actionSubtitle: structuredInput.subtitle || structuredInput.description || '',
+          visibleText,
+          userVisibleText: visibleText,
+          userVisibleActionText: visibleText,
+          internalPrompt,
+          prompt: internalPrompt,
+          message: internalPrompt,
+          baseMessage: visibleText,
+          activeEmy: activeEmyMode,
+          selectedEmy: activeEmyMode,
+          currentPersona: activeEmyMode,
+          personaId: activeEmyMode,
+          forceResponseMode: activeEmyMode,
+        },
+      });
+
+      return;
+    }
+
+    const hasImage = !!(imageData && imageData.imageBase64);
+
+    if (pendingContextRequest && !hasImage) {
+      const contextText = String(text || '').trim();
+
+      if (contextText) {
+        const { suggestion, choice } = pendingContextRequest;
+        setPendingContextRequest(null);
+        setSparksSessionActive(true);
+        setSparksInputActive(false);
+        handleAdaptiveSparksSuggestionClick(suggestion, choice, contextText);
+      }
+
+      return;
+    }
+
+    const anxietyDetected = !hasImage && detectAnxietyText(text);
+
+    if (anxietyDetected) {
+      setAnxietyNudge({
+        text,
+        createdAt: Date.now(),
+      });
+    }
+
+    const latestMessage = messages[messages.length - 1];
+
+    if (latestMessage?.featurePrompt === 'before_send' && !hasImage) {
+      sendToEmy(text, imageData, {
+        overrideMode: 'mind',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          featureAction: 'before_send',
+          beforeSendText: text,
+          anxietyDetected,
+        },
+      });
+
+      return;
+    }
+
+    if (latestMessage?.sparksAutoFollowUp && !hasImage) {
+      appendFeatureItem(user, 'timeline_events', {
+        title: 'Você respondeu ao acompanhamento',
+        text,
+        mode: 'mind',
+        conversationId: currentConvIdState || null,
+        type: 'sparks_auto_followup_response',
+      }, 120);
+
+      sendToEmy(text, imageData, {
+        overrideMode: 'mind',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          featureAction: 'sparks_auto_followup_response',
+          previousSparksText: latestMessage.baseOptionText || '',
+          followUpReason: latestMessage.followUpReason || 'used_option',
+          anxietyDetected,
+        },
+      });
+
+      return;
+    }
+
+    if (pendingMemoryDetail && !hasImage) {
+      sendToEmy(text, imageData, {
+        overrideMode: 'sparks',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          adaptiveAction: 'complete_memory_detail',
+          action: 'complete_memory_detail',
+          pendingMemoryDetail,
+          topicId: pendingMemoryDetail.topicId,
+          topicLabel: pendingMemoryDetail.topicLabel,
+          baseMemoryText: pendingMemoryDetail.baseMemoryText,
+          prompt: pendingMemoryDetail.prompt,
+          detailAnswer: text,
+        },
+      });
+      return;
+    }
+
+    const focusedNextStepContext =
+      !hasImage && isNextStepRequestText(text) && lastFocusedSparksOption?.selectedOptionText
+        ? lastFocusedSparksOption
+        : null;
+
+    if (focusedNextStepContext) {
+      sendToEmy(text, imageData, {
+        overrideMode: 'sparks',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          ...focusedNextStepContext,
+          followUpIntent: 'next_step',
+          action: 'next_step',
+          adaptiveAction: 'next_step',
+          featureAction: 'next_step',
+          message: `O usuario perguntou pelo melhor proximo passo agora. Use como base principal esta opcao em foco: "${focusedNextStepContext.selectedOptionText}". Gere proximas mensagens coerentes com essa opcao, sem criar assunto aleatorio.`,
+          userVisibleActionText: text,
+        },
+      });
+      return;
+    }
+
+    const automaticMindActionPayload = _extGetMindAction(text, hasImage);
+
+    if (automaticMindActionPayload) {
+      sendToEmy(text, imageData, {
+        overrideMode: 'mind',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          ...automaticMindActionPayload,
+        },
+      });
+      return;
+    }
+
+    const detectedIntentMode = detectUserIntent(text, hasImage);
+    const wantsConversationPlan = isMindConversationPlanRequest(text, hasImage);
+
+    let selectedMode = emyMode || 'mind';
+
+    if (wantsConversationPlan) {
+      selectedMode = 'mind';
+    } else if (emyMode === 'mind') {
+      selectedMode = 'mind';
+    } else if (emyMode === 'sparks') {
+      selectedMode = 'sparks';
+    } else if (detectedIntentMode) {
+      selectedMode = detectedIntentMode;
+    }
+
+    sendToEmy(text, imageData, {
+      overrideMode: selectedMode,
+      payloadExtras: wantsConversationPlan
+        ? {
+            ...emyPersonalizationExtras,
+            ...buildMindConversationPlanPayload(text, hasImage),
+            anxietyDetected,
+          }
+        : {
+            ...emyPersonalizationExtras,
+            anxietyDetected,
+          },
+    });
+  };
+
+  const normalizeSparksActionType = useCallback((action = {}) => {
+    const source = String([
+      action.rootActionType,
+      action.originalActionType,
+      action.actionType,
+      action.id,
+      action.topicId,
+      action.label,
+      action.title,
+      action.prompt,
+    ].filter(Boolean).join(' '))
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    if (source.includes('reply') || source.includes('responder') || source.includes('resposta')) return 'reply_message';
+    if (source.includes('compliment') || source.includes('praise') || source.includes('elogio') || source.includes('elogiar')) return 'praise';
+    if (source.includes('instagram_story_reply') || (source.includes('instagram') && source.includes('story'))) return 'instagram_story_reply';
+    if (source.includes('instagram_highlight_reply') || source.includes('destaque')) return 'instagram_highlight_reply';
+    if (source.includes('instagram_post_comment') || source.includes('comentar foto') || source.includes('foto/post') || source.includes('post')) return 'instagram_post_comment';
+    if (source.includes('instagram_profile_hook') || source.includes('perfil')) return 'instagram_profile_hook';
+    if (source.includes('instagram_reaction_reply') || source.includes('reacao') || source.includes('reação') || source.includes('curtida')) return 'instagram_reaction_reply';
+    if (source.includes('ask_instagram') || source.includes('pedir_instagram') || source.includes('instagram') || source.includes('insta')) return 'ask_instagram';
+    if (source.includes('revive') || source.includes('rekindle') || source.includes('reacender') || source.includes('esfriou')) return 'rekindle';
+    if (source.includes('good_morning') || source.includes('bom_dia') || source.includes('bom dia')) return 'good_morning';
+    if (source.includes('post_date') || source.includes('after_date') || source.includes('pos_encontro') || source.includes('pos encontro') || source.includes('pós encontro') || source.includes('pós-encontro')) return 'post_date';
+    if (source.includes('apologize') || source.includes('apology') || source.includes('pedir_desculpa') || source.includes('desculpa')) return 'apologize';
+    if (source.includes('soft_flirt') || source.includes('light_flirt') || source.includes('flertar_leve') || source.includes('flerte leve')) return 'light_flirt';
+    if (source.includes('date_idea') || source.includes('ideia_de_encontro') || source.includes('ideia de encontro')) return 'date_idea';
+    if (source.includes('ask_out') || source.includes('convidar') || source.includes('chamar') || source.includes('sair') || source.includes('convite')) return 'ask_out';
+    if (source.includes('keep_interest') || source.includes('continuar') || source.includes('manter') || source.includes('interesse')) return 'keep_interest';
+    if (source.includes('more_bold') || source.includes('ousad') || source.includes('bold') || source.includes('atitude')) return 'more_bold';
+    if (source.includes('start_subject') || source.includes('puxar_assunto') || source.includes('comecar') || source.includes('começar') || source.includes('assunto')) return 'start_subject';
+
+    return String(action.id || action.actionType || 'custom_sparks_action').trim() || 'custom_sparks_action';
+  }, []);
+
+  const handleSparksQuickAction = useCallback(
+    (action) => {
+      if (!action) return;
+
+      const prompt = String(action.prompt || '').trim();
+      const label = String(action.label || action.title || 'Criar mensagem').trim();
+      const actionType = normalizeSparksActionType(action);
+      const styleLabel = String(action.styleLabel || action.style || action.selectedStyle?.label || 'Natural').trim();
+      const selectedStyle = action.selectedStyle || {
+        id: String(action.style || 'natural'),
+        label: styleLabel,
+      };
+      const memoryContext = activeSparksMemoryText;
+      const selectedMemory = memoryContext
+        ? { text: memoryContext, memory_text: memoryContext }
+        : null;
+
+      sendToEmy(prompt || label, null, {
+        overrideMode: 'sparks',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          adaptiveAction: 'generate_from_quick_action',
+          action: 'generate_from_quick_action',
+          quickActionId: action.id || null,
+          quickActionLabel: label,
+          actionType,
+          actionLabel: label,
+          originalActionType: actionType,
+          originalActionLabel: label,
+          originalMode: 'sparks',
+          originalStyle: styleLabel,
+          originalUserIntent: prompt || label,
+          rootActionType: actionType,
+          rootActionLabel: label,
+          rootStyleLabel: styleLabel,
+          selectedStyle,
+          styleLabel,
+          rootUserIntent: prompt || label,
+          rootSourceMessage: prompt || label,
+          actionPrompt: prompt || label,
+          sourceUserMessage: prompt || label,
+          prompt: prompt || label,
+          targetGender,
+          relationshipType,
+          memoryContext,
+          selectedMemoryText: memoryContext,
+          selectedMemory,
+          selectedMemories: selectedMemory ? [selectedMemory] : [],
+          activeMemory: selectedMemory,
+          memoryMode: memoryContext ? 'single' : 'none',
+          ignoreMemories: !memoryContext,
+          useMemories: Boolean(memoryContext),
+          memoryEnabled: Boolean(memoryContext),
+        },
+      });
+    },
+    [activeSparksMemoryText, targetGender, relationshipType, emyPersonalizationExtras, normalizeSparksActionType]
+  );
+
+  const handleManualSparksInput = useCallback(() => {
+  setEmyMode('sparks');
+  setActiveMode(null);
+  setPendingMemoryDetail(null);
+  setSparksSessionActive(false);
+  setSparksInputActive(true);
+  setForceOpenTextKey((prev) => prev + 1);
+
+  setTimeout(() => {
+    scrollToBottom('smooth');
+  }, 80);
+}, [scrollToBottom]);
+
+  const handleModeSelect = _useModeSelect({ messages, setMessages, setIsTyping, setActiveMode, startAutoScroll, buildConversationPayload, ensureCurrentUser, currentConvIdState, saveMutation, queryClient, setCurrentConvId, loadedConvIdRef, isMindConversationPlanRequest, buildMindConversationPlanPayload, sendToEmy, targetGender, currentTitle, showConversationTitleToast, setCurrentTitle });
+
+  const refineWithEmy = useRefineWithEmy({ sendToEmy, sparksMemory: activeSparksMemoryText });
+
+  const scheduleSparksFollowUp = useCallback(
+    ({ reason = 'used_option', text = '' } = {}) => {
+      if (emyMode !== 'sparks') return;
+
+      const conversationKey = currentConvIdState || currentTitle || 'new_chat';
+      const storageKey = `emy_sparks_followup_last_${user?.id || 'guest'}_${conversationKey}`;
+      const now = Date.now();
+
+      try {
+        const last = Number(localStorage.getItem(storageKey) || 0);
+
+        // Evita a Emy ficar insistente.
+        // No máximo 1 acompanhamento a cada 10 minutos por conversa.
+        if (last && now - last < 10 * 60 * 1000) return;
+      } catch {}
+
+      if (sparksFollowUpTimerRef.current) {
+        clearTimeout(sparksFollowUpTimerRef.current);
+        sparksFollowUpTimerRef.current = null;
+      }
+
+      sparksFollowUpScheduledRef.current = {
+        reason,
+        text,
+        conversationKey,
+        scheduledAt: now,
+      };
+
+      sparksFollowUpTimerRef.current = setTimeout(() => {
+        const scheduled = sparksFollowUpScheduledRef.current;
+        sparksFollowUpTimerRef.current = null;
+        sparksFollowUpScheduledRef.current = null;
+
+        if (!scheduled) return;
+
+        try {
+          localStorage.setItem(storageKey, String(Date.now()));
+        } catch {}
+
+        const followUpText =
+          reason === 'refine'
+            ? 'E aí, essa versão melhorou a conversa? Me conta o que ela respondeu.'
+            : 'E aí, o que ela disse? Me conta como ela respondeu que eu te ajudo no próximo passo.';
+
+        const followUpMessage = {
+          id: `emy_sparks_auto_followup_${Date.now()}`,
+          role: 'assistant',
+          mode: 'mind',
+          content: followUpText,
+          timestamp: new Date().toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          localOnly: true,
+          followUpPrompt: true,
+          sparksAutoFollowUp: true,
+          followUpReason: reason,
+          baseOptionText: text,
+        };
+
+        appendFeatureItem(user, 'timeline_events', {
+          title: 'A Emy acompanhou a estratégia',
+          text: 'A Emy perguntou o que aconteceu depois da mensagem sugerida.',
+          mode: 'sparks',
+          conversationId: currentConvIdState || null,
+          type: 'sparks_auto_followup',
+        }, 120);
+
+        setMessages((prev) => {
+          const alreadyHasRecent = prev
+            .slice(-4)
+            .some((msg) => msg?.sparksAutoFollowUp === true);
+
+          if (alreadyHasRecent) return prev;
+
+          return [...prev, followUpMessage];
+        });
+
+        try {
+          if (
+            typeof window !== 'undefined' &&
+            typeof Notification !== 'undefined' &&
+            document?.hidden &&
+            Notification.permission === 'granted'
+          ) {
+            new Notification('Emy', {
+              body: 'E aí, o que ela disse?',
+            });
+          }
+        } catch {}
+
+        if (!sparksInputActive) {
+          setTimeout(() => scrollToBottom('smooth'), 100);
+        }
+      }, 60 * 1000);
+    },
+    [
+      currentConvIdState,
+      currentTitle,
+      emyMode,
+      scrollToBottom,
+      setMessages,
+      sparksInputActive,
+      user,
+    ]
+  );
+
+  const handleBubbleAction = async (action) => {
+    const focusedOptionContext = buildFocusedSparksOptionContext(action);
+    if (focusedOptionContext) {
+      setLastFocusedSparksOption(focusedOptionContext);
+    }
+
+    if (action.type === 'welcome_quick_action') {
+      setWelcomeQuickActionsLocked(false);
+      setEmyMode('sparks');
+      setActiveMode(null);
+      setPendingMemoryDetail(null);
+      setSparksSessionActive(true);
+      setSparksInputActive(false);
+      handleSparksQuickAction(action.action);
+
+      setTimeout(() => {
+        scrollToBottom('smooth');
+      }, 90);
+
+      return;
+    }
+
+    if (action.type === 'refine') {
+      await refineWithEmy(action.baseMessage, action.style, action);
+
+      scheduleSparksFollowUp({
+        reason: 'refine',
+        text: action.baseMessage,
+      });
+
+      return;
+    }
+
+    if (
+      action.type === 'sparks_option_selected' ||
+      action.type === 'sparks_option_copied' ||
+      action.type === 'sparks_option_sent'
+    ) {
+      scheduleSparksFollowUp({
+        reason:
+          action.type === 'sparks_option_copied'
+            ? 'copy'
+            : action.type === 'sparks_option_sent'
+            ? 'sent'
+            : 'selected',
+        text: action.text,
+      });
+
+      return;
+    }
+
+    if (action.type === 'favorite_response') {
+      appendFeatureItem(user, 'favorite_responses', {
+        text: action.text,
+        mode: action.message?.mode || emyMode,
+        conversationId: currentConvIdState || null,
+        title: currentTitle || 'Conversa com a Emy',
+      }, 120);
+
+      showConversationTitleToast('Resposta salva', 'Ficou nas favoritas');
+      return;
+    }
+
+    if (action.type === 'strategy_result') {
+      appendFeatureItem(user, 'strategy_results', {
+        resultId: action.result?.id,
+        resultLabel: action.result?.label,
+        text: action.text,
+        mode: action.message?.mode || emyMode,
+        conversationId: currentConvIdState || null,
+      }, 120);
+
+      const resultLabel = String(action.result?.label || '').toLowerCase();
+      const visibleResultText = resultLabel.includes('seco')
+        ? 'Ela respondeu meio seca. O que eu faço agora?'
+        : resultLabel.includes('não') || resultLabel.includes('nao') || resultLabel.includes('sumiu')
+        ? 'Ela ainda não respondeu. Melhor esperar ou mandar algo?'
+        : resultLabel.includes('bem') || resultLabel.includes('puxou') || resultLabel.includes('certo')
+        ? 'Ela respondeu bem. Qual é o próximo passo?'
+        : resultLabel.includes('assunto')
+        ? 'Ela mudou de assunto. Como eu continuo?'
+        : 'Me ajuda a decidir o próximo passo.';
+
+      sendToEmy(
+        visibleResultText,
+        null,
+        {
+          overrideMode: 'mind',
+          payloadExtras: {
+            ...emyPersonalizationExtras,
+            message: `Resultado da estratégia: ${action.result?.label}. A mensagem usada foi: ${action.text}. Me ajude com o próximo melhor movimento.`,
+            featureAction: 'strategy_result',
+            strategyResult: action.result,
+            previousAssistantText: action.text,
+            userVisibleActionText: visibleResultText,
+          },
+        }
+      );
+
+      return;
+    }
+
+    if (action.type === 'what_happened_next') {
+      const followUpMessage = {
+        role: 'assistant',
+        mode: 'mind',
+        content: 'Me conta o que aconteceu depois: ela respondeu, sumiu ou mudou o clima? Com isso eu ajusto o próximo passo sem você agir no impulso.',
+        timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        localOnly: true,
+        followUpPrompt: true,
+      };
+
+      setMessages((prev) => [...prev, followUpMessage]);
+      setForceOpenTextKey((prev) => prev + 1);
+      setTimeout(() => scrollToBottom('smooth'), 90);
+      return;
+    }
+
+    if (action.type === 'next_movement') {
+      const safeMessages = Array.isArray(messages) ? messages : [];
+      const latestMessage = safeMessages[safeMessages.length - 1] || null;
+      const latestAssistantMessage = [...safeMessages].reverse().find((msg) => msg?.role === 'assistant') || null;
+      const clickedText = String(action.text || focusedOptionContext?.selectedOptionText || '').trim();
+
+      const lastNextMovementTexts = safeMessages
+        .filter((msg) => msg?.role === 'assistant' && msg?.featureAction === 'next_movement')
+        .map((msg) => String(msg.content || '').trim())
+        .filter(Boolean)
+        .slice(-3);
+
+      const alreadyAskedNextWithoutNewInfo =
+        latestMessage?.role === 'assistant' &&
+        latestAssistantMessage?.featureAction === 'next_movement';
+
+      if (alreadyAskedNextWithoutNewInfo) {
+        const guardMessage = {
+          role: 'assistant',
+          mode: 'mind',
+          content:
+            'Ainda não tenho uma informação nova pra mudar o próximo passo. Se nada aconteceu depois disso, mantém o plano anterior e não manda outra no impulso.\n\nMe conta: ela respondeu, visualizou ou ficou quieta?',
+          timestamp: new Date().toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          localOnly: true,
+          featureAction: 'next_movement_guard',
+        };
+
+        setMessages((prev) => [...prev, guardMessage]);
+        setForceOpenTextKey((prev) => prev + 1);
+        setTimeout(() => scrollToBottom('smooth'), 90);
+        return;
+      }
+
+      appendFeatureItem(user, 'timeline_events', {
+        title: 'Próximo movimento pedido',
+        text: clickedText || 'A Emy analisou o próximo passo.',
+        mode: action.message?.mode || emyMode,
+        conversationId: currentConvIdState || null,
+        type: 'next_movement',
+      }, 120);
+
+      const visibleNextMoveText = 'Qual é o melhor próximo passo agora?';
+
+      const previousNextBlock = lastNextMovementTexts.length
+        ? `\n\nVocê já respondeu antes com isso:\n${lastNextMovementTexts
+            .map((item, index) => `${index + 1}. ${item.slice(0, 420)}`)
+            .join('\n')}\n\nNão repita essas mesmas frases. Se não tiver informação nova suficiente, diga que precisa saber o que aconteceu depois.`
+        : '';
+
+      sendToEmy(
+        visibleNextMoveText,
+        null,
+        {
+          overrideMode: focusedOptionContext?.selectedOptionText ? 'sparks' : 'mind',
+          payloadExtras: {
+            ...emyPersonalizationExtras,
+            ...(focusedOptionContext || {}),
+            followUpIntent: focusedOptionContext?.selectedOptionText ? 'next_step' : 'next_movement',
+            action: focusedOptionContext?.selectedOptionText ? 'next_step' : 'next_movement',
+            adaptiveAction: focusedOptionContext?.selectedOptionText ? 'next_step' : 'next_movement',
+            message: focusedOptionContext?.selectedOptionText
+              ? `O usuario pediu o melhor proximo passo usando esta opcao em foco: "${focusedOptionContext.selectedOptionText}". Gere proximas mensagens coerentes com essa opcao. Nao crie assunto aleatorio.${previousNextBlock}`
+              : `Me diga o próximo movimento mais inteligente para esta conversa. Seja direto, humano e sem parecer relatório. Use a última situação real da conversa, não apenas a última resposta da Emy.${previousNextBlock}`,
+            featureAction: 'next_movement',
+            previousAssistantText: clickedText,
+            previousNextMovementTexts: lastNextMovementTexts,
+            userVisibleActionText: visibleNextMoveText,
+          },
+        }
+      );
+
+      return;
+    }
+
+    if (action.type === 'action') {
+      const actionText =
+        action.action === 'more_ideas'
+          ? 'Gere mais 5 ideias criativas de mensagens.'
+          : 'Crie a resposta perfeita para enviar.';
+
+      sendToEmy(action.label || actionText);
+    }
+  };
+
+  const handleNewChat = () => {
+    invalidateEmyResponse('new_chat');
+    clearHomeReturnSnapshot();
+    setMessages([]);
+    setCurrentTitle('');
+    setTitleToast(null);
+    setIsEditingTitle(false);
+    setEditingTitleValue('');
+    setPendingMemoryDetail(null);
+    setTargetGender('neutral');
+    setRelationshipType('unknown');
+    loadedConvIdRef.current = null;
+    setCurrentConvId(null);
+    setSparksSessionActive(false);
+    setSparksInputActive(false);
+    setActiveMode(null);
+    setAdaptiveSparksSuggestions([]);
+    setSparksMemory('');
+    setLastFocusedSparksOption(null);
+    setMemoryNudgeIndex(0);
+    setMenuOpen(false);
+
+    navigate(createPageUrl('Home'), { replace: true });
+
+    queryClient.invalidateQueries({
+      queryKey: ['conversations', user?.id],
+    });
+  };
+
+  const handleExitSparks = () => {
+    invalidateEmyResponse('exit_sparks');
+    clearHomeReturnSnapshot();
+    setMessages([]);
+    setCurrentTitle('');
+    setTitleToast(null);
+    setIsEditingTitle(false);
+    setEditingTitleValue('');
+    setPendingMemoryDetail(null);
+    setTargetGender('neutral');
+  setRelationshipType('unknown');
+          loadedConvIdRef.current = null;
+    setCurrentConvId(null);
+    setSparksSessionActive(false);
+    setSparksInputActive(false);
+    setActiveMode(null);
+
+    window.history.replaceState({}, '', window.location.pathname);
+  };
+
+  useEffect(() => {
+  const syncUser = async () => {
+    try {
+      const fresh = await emyApi.auth.me();
+
+      const today = getLocalDateKey(new Date());
+      const lastReset = getLocalDateKey(fresh?.last_reset_at);
+
+      let fixedUser = normalizeUserForState(fresh, {});
+
+      if (lastReset !== today) {
+        const resetAt = new Date().toISOString();
+
+        try {
+          await emyApi.auth.updateMe({
+            messages_today: 0,
+            last_reset_at: resetAt,
+          });
+
+          fixedUser = {
+            ...fixedUser,
+            messages_today: 0,
+            last_reset_at: resetAt,
+          };
+
+        } catch (resetErr) {
+        }
+      }
+
+      setUser((prev) => normalizeUserForState(fixedUser, prev));
+
+      window.dispatchEvent(
+        new CustomEvent('emy:user-updated', {
+          detail: fixedUser,
+        })
+      );
+    } catch (err) {
+    }
+  };
+
+  syncUser();
+
+  const handleFocus = () => {
+    syncUser();
+  };
+
+  const handleUserUpdated = (event) => {
+    if (event?.detail) {
+      setUser((prev) => ({
+        ...prev,
+        ...event.detail,
+        credits: Number(event.detail.credits ?? prev?.credits ?? 0),
+        plan: event.detail.plan || prev?.plan || 'free',
+        messages_today: Number(event.detail.messages_today ?? prev?.messages_today ?? 0),
+        last_reset_at: event.detail.last_reset_at ?? prev?.last_reset_at ?? null,
+      }));
+    } else {
+      syncUser();
+    }
+  };
+
+  window.addEventListener('focus', handleFocus);
+  window.addEventListener('emy:user-updated', handleUserUpdated);
+
+  return () => {
+    window.removeEventListener('focus', handleFocus);
+    window.removeEventListener('emy:user-updated', handleUserUpdated);
+  };
+}, [getLocalDateKey, normalizeUserForState]);
+
+  useEffect(() => {
+  const handleConversationArchived = (event) => {
+    const detail = event?.detail || {};
+    const archivedId = detail?.id;
+
+    if (!archivedId) return;
+
+    try {
+      const key = 'emy_archived_conversation_ids';
+      const raw = localStorage.getItem(key);
+      const ids = raw ? JSON.parse(raw) : [];
+
+      const nextIds = Array.from(
+        new Set([...ids.map(String), String(archivedId)])
+      );
+
+      localStorage.setItem(key, JSON.stringify(nextIds));
+    } catch (err) {
+      logDevError('[Home] erro ao salvar conversa arquivada localmente', err);
+    }
+
+    queryClient.setQueriesData(
+      { queryKey: ['conversations'] },
+      (old = []) => {
+        if (!Array.isArray(old)) return old;
+
+        return old.filter((conv) => String(conv.id) !== String(archivedId));
+      }
+    );
+
+    // Se a conversa arquivada é a conversa aberta,
+    // mantém o chat visível e apenas fecha o menu.
+    if (String(currentConvIdState) === String(archivedId)) {
+      setMenuOpen(false);
+      showConversationTitleToast('Conversa arquivada', 'Saiu das conversas recentes');
+    }
+  };
+
+  window.addEventListener('emy:conversation-archived', handleConversationArchived);
+
+  return () => {
+    window.removeEventListener(
+      'emy:conversation-archived',
+      handleConversationArchived
+    );
+  };
+}, [currentConvIdState, queryClient, showConversationTitleToast]);
+
+
+  const currentPlan = String(user?.plan || 'free').toLowerCase();
+  const currentDailyLimit = getDailyLimit(currentPlan);
+  const usedToday = Number(user?.messages_today || 0);
+
+  const isFreePlan = currentPlan === 'free';
+  const safeUsedToday = isFreePlan ? Math.min(usedToday, currentDailyLimit) : usedToday;
+  const dailyResetCountdown = formatResetCountdown(getNextDailyReset(), clockNow);
+
+  const handleBeforeSendSubmit = useCallback(() => {
+    const text = String(beforeSendText || '').trim();
+
+    if (!text) return;
+
+    setBeforeSendOpen(false);
+    setBeforeSendText('');
+
+    sendToEmy(text, null, {
+      overrideMode: 'mind',
+      payloadExtras: {
+        ...emyPersonalizationExtras,
+        featureAction: 'before_send',
+        beforeSendText: text,
+      },
+    });
+  }, [beforeSendText, emyPersonalizationExtras, sendToEmy]);
+
+  const handleSituationSelect = useCallback(
+    (situation) => {
+      if (!situation?.prompt) return;
+
+      setSituationsOpen(false);
+      setEmyMode(situation.mode || 'mind');
+      setActiveMode(null);
+
+      if (situation.mode === 'sparks') {
+        setSparksSessionActive(true);
+        setSparksInputActive(false);
+      } else {
+        setSparksSessionActive(false);
+        setSparksInputActive(false);
+      }
+
+      setTimeout(() => {
+        sendToEmy(situation.prompt, null, {
+          overrideMode: situation.mode || 'mind',
+          payloadExtras: {
+            ...emyPersonalizationExtras,
+            featureAction: 'situation_library',
+            situationId: situation.id || null,
+            situationLabel: situation.label || null,
+          },
+        });
+      }, 160);
+    },
+    [emyPersonalizationExtras, sendToEmy]
+  );
+
+  const handleDeluxePlanGenerate = useCallback(() => {
+    if (currentPlan !== 'deluxe') {
+      showConversationTitleToast('Plano Deluxe', 'Disponível no Deluxe');
+      setDeluxePlanOpen(false);
+      return;
+    }
+
+    setDeluxePlanOpen(false);
+
+    appendFeatureItem(user, 'timeline_events', {
+      title: 'Plano Deluxe pedido',
+      text: currentTitle || 'Plano criado para a conversa atual.',
+      type: 'deluxe_action_plan',
+      conversationId: currentConvIdState || null,
+    }, 120);
+
+    sendToEmy(
+      'Crie um plano Deluxe para esta conversa. Quero: agora, evita, mensagem ideal, se responder, se sumir. Seja humano, direto e sem parecer relatório.',
+      null,
+      {
+        overrideMode: 'mind',
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          featureAction: 'deluxe_action_plan',
+        },
+      }
+    );
+  }, [
+    currentConvIdState,
+    currentPlan,
+    currentTitle,
+    emyPersonalizationExtras,
+    sendToEmy,
+    showConversationTitleToast,
+    user,
+  ]);
+
+  const handleFeatureAction = useCallback(
+    (feature) => {
+      if (feature === 'before_send') {
+        setBeforeSendOpen(true);
+        return;
+      }
+
+      if (feature === 'next_movement') {
+        appendFeatureItem(user, 'next_movements', {
+          title: 'Próximo passo pedido',
+          text: currentTitle || 'A Emy analisou o próximo movimento da conversa.',
+          type: 'next_movement',
+          conversationId: currentConvIdState || null,
+        }, 120);
+
+        const latestAssistant = [...messages]
+          .reverse()
+          .find((msg) => msg?.role === 'assistant' && !msg?.localOnly);
+
+        const contextText = String(latestAssistant?.content || '').trim();
+
+        sendToEmy(
+          'Me diga o próximo movimento mais inteligente para esta conversa. Seja direto e natural.',
+          null,
+          {
+            overrideMode: 'mind',
+            payloadExtras: {
+              ...emyPersonalizationExtras,
+              featureAction: 'next_movement',
+              previousAssistantText: contextText,
+            },
+          }
+        );
+
+        return;
+      }
+
+      if (feature === 'checkin') {
+        setCheckInOpen(true);
+        return;
+      }
+
+      if (feature === 'situations') {
+        setSituationsOpen(true);
+        return;
+      }
+
+      if (feature === 'timeline') {
+        setTimelineOpen(true);
+        return;
+      }
+
+      if (feature === 'evolution') {
+        saveHomeReturnSnapshot('evolution');
+        navigate(createPageUrl('MyEvolution'));
+        return;
+      }
+
+      if (feature === 'deluxe_plan') {
+        setDeluxePlanOpen(true);
+        return;
+      }
+    },
+    [
+      currentConvIdState,
+      currentPlan,
+      currentTitle,
+      emyPersonalizationExtras,
+      messages,
+      navigate,
+      saveHomeReturnSnapshot,
+      scrollToBottom,
+      sendToEmy,
+      showConversationTitleToast,
+    ]
+  );
+
+  const handleCheckInSelect = useCallback(
+    (mood) => {
+      appendFeatureItem(user, 'daily_checkins', {
+        mood,
+        date: getLocalDateKey(new Date()),
+      }, 80);
+
+      setCheckInOpen(false);
+
+      sendToEmy(
+        `Check-in diário: hoje estou ${String(mood || '').toLowerCase()}. Me ajude a agir melhor nas conversas hoje.`,
+        null,
+        {
+          overrideMode: 'mind',
+          payloadExtras: {
+            ...emyPersonalizationExtras,
+            featureAction: 'daily_checkin',
+            checkInMood: mood,
+          },
+        }
+      );
+    },
+    [emyPersonalizationExtras, getLocalDateKey, sendToEmy, user]
+  );
+
+
+const displayMessages = messages.map((msg, index, arr) => {
+  const previousUserMessage = [...arr]
+    .slice(0, index)
+    .reverse()
+    .find((item) => item?.role === 'user');
+
+  const hasOptions = Array.isArray(msg?.options) && msg.options.length > 0;
+
+  if (msg?.role === 'assistant' && hasOptions) {
+    return {
+      ...msg,
+      mode: msg?.mode || 'sparks',
+      content: msg?.content || 'Escolhe a que combina mais:',
+      options: normalizeSparkOptions(msg.options),
+    };
+  }
+
+  const recoveredLegacySparks = buildLegacySparkMessageFromText(
+    msg,
+    previousUserMessage?.content || '',
+    currentPlan
+  );
+
+  if (recoveredLegacySparks) {
+    return {
+      ...recoveredLegacySparks,
+      options: normalizeSparkOptions(recoveredLegacySparks.options),
+    };
+  }
+
+  return msg;
+});
+
+const hasVisibleSparksOptions = displayMessages.some(
+  (msg) => msg?.role === 'assistant' && Array.isArray(msg?.options) && msg.options.length > 0
+);
+const currentTitleIsGeneric = isGenericAutomaticTitle(currentTitle);
+
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    setSeenMemoryNudgeKeys(readSeenMemoryNudges(user));
+  }, [user?.id]);
+
+
+const smartMemoryCandidate = useMemo(() => {
+  const list = Array.isArray(userMemories)
+    ? userMemories
+    : Array.isArray(userMemories?.memories)
+    ? userMemories.memories
+    : [];
+
+  const valid = list
+    .map((memory) => {
+      if (typeof memory === 'string') {
+        const text = memory.trim();
+        return text ? { id: text, label: text, text } : null;
+      }
+
+      const text = String(
+        memory?.text ||
+          memory?.content ||
+          memory?.label ||
+          memory?.title ||
+          ''
+      ).trim();
+
+      if (!text) return null;
+
+      return {
+        ...memory,
+        id: memory?.id || text,
+        label: String(memory?.label || text).trim(),
+        text,
+      };
+    })
+    .filter(Boolean)
+    .filter((memory) => {
+      const key = getMemoryNudgeFingerprint(memory);
+      return key && !seenMemoryNudgeKeys.has(key);
+    });
+
+  if (valid.length === 0) return null;
+
+  return valid[Math.abs(memoryNudgeIndex) % valid.length];
+}, [userMemories, memoryNudgeIndex, seenMemoryNudgeKeys]);
+
+const shouldShowSmartMemoryNudge =
+  Boolean(smartMemoryCandidate?.text) &&
+  emyMode === 'sparks' &&
+  !hasSparksMemory &&
+  !dismissedMemoryNudge &&
+  !isTyping &&
+  !sparksInputActive &&
+  displayMessages.length === 0;
+
+const markMemoryNudgeSeen = useCallback((memory) => {
+  if (!memory?.text && !memory?.label) return;
+
+  writeSeenMemoryNudge(user, memory);
+
+  const key = getMemoryNudgeFingerprint(memory);
+  if (key) {
+    setSeenMemoryNudgeKeys((current) => {
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
+  }
+}, [user]);
+
+
+const activateSuggestedMemory = useCallback(() => {
+  if (!smartMemoryCandidate?.text) return;
+
+  setSparksMemory(smartMemoryCandidate.text);
+  setSparksUseMemories(true);
+  setDismissedMemoryNudge(true);
+  markMemoryNudgeSeen(smartMemoryCandidate);
+
+  try {
+    localStorage.setItem('emy_sparks_use_memories', 'true');
+  } catch {}
+
+  showConversationTitleToast('Memória ativada', 'A Emy vai usar isso nas próximas ideias');
+}, [
+  smartMemoryCandidate,
+  setSparksMemory,
+  setSparksUseMemories,
+  showConversationTitleToast,
+  markMemoryNudgeSeen,
+]);
+
+
+useEffect(() => {
+  if (!shouldShowSmartMemoryNudge || !smartMemoryCandidate) return undefined;
+
+  const timer = setTimeout(() => {
+    markMemoryNudgeSeen(smartMemoryCandidate);
+    setDismissedMemoryNudge(true);
+  }, 4200);
+
+  return () => clearTimeout(timer);
+}, [
+  shouldShowSmartMemoryNudge,
+  smartMemoryCandidate,
+  markMemoryNudgeSeen,
+]);
+
+
+const latestMessage = displayMessages[displayMessages.length - 1];
+const latestAssistantMessage = [...displayMessages].reverse().find((msg) => msg?.role === 'assistant');
+
+const showTopFeatureDock =
+  messages.length > 0 ||
+  emyMode !== 'sparks' ||
+  sparksSessionActive ||
+  activeMode;
+const followUpKey = `${messages.length}_${latestAssistantMessage?.content || ''}`.slice(0, 140);
+const shouldShowFollowUpPrompt =
+  Boolean(latestAssistantMessage) &&
+  !isTyping &&
+  messages.length > 1 &&
+  dismissedFollowUpKey !== followUpKey &&
+  !latestAssistantMessage?.followUpPrompt;
+
+const conversationTimeline = buildConversationTimeline(messages);
+
+const evolutionInsight = buildEvolutionInsight({
+  user,
+  messages,
+  emyMode,
+});
+
+const evolutionNudgeKey = evolutionInsight
+  ? `${currentConvIdState || 'new'}_${evolutionInsight.type}`
+  : '';
+
+const shouldShowEvolutionNudge =
+  Boolean(evolutionInsight) &&
+  !isTyping &&
+  messages.length >= 5 &&
+  dismissedEvolutionKey !== evolutionNudgeKey &&
+  !timelineOpen &&
+  !checkInOpen &&
+  !projectPickerOpen;
+
+const hasAssistantMessage = displayMessages.some((msg) => msg?.role === 'assistant');
+
+const isWaitingFirstSparksReply =
+  isTyping &&
+  emyMode === 'sparks' &&
+  messages.length > 0 &&
+  !hasAssistantMessage;
+
+const latestIsSparks =
+  latestMessage?.role === 'assistant' &&
+  (
+    latestMessage?.mode === 'sparks' ||
+    (Array.isArray(latestMessage?.options) && latestMessage.options.length > 0)
+  );
+
+const chatBottomSpace = latestIsSparks
+  ? CHAT_BOTTOM_SPACE_SPARKS
+  : CHAT_BOTTOM_SPACE;
+
+const isEmptyChatState = messages.length === 0;
+const scrollTopSpacer = isEmptyChatState ? CHAT_EMPTY_TOP_SPACE : CHAT_TOP_SPACE;
+
+/*
+  O espaço inferior precisa compensar a barra fixa de digitação.
+  Ele fica no fim real do conteúdo, não no scrollContainer inteiro.
+  Assim a tela vazia não cria um scroll enorme e a última linha não fica atrás do input.
+*/
+const bottomSpacerHeight = isEmptyChatState
+  ? 8
+  : Math.max(chatBottomSpace, bottomBarHeight + 10);
+
+return (
+    <div
+      className="relative h-[100dvh] w-full flex flex-col overflow-hidden"
+      style={{ backgroundColor: 'var(--emy-bg)' }}
+    >
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(ellipse at 28% 0%, rgba(122,62,255,0.045) 0%, transparent 46%), radial-gradient(ellipse at 84% 92%, rgba(212,175,55,0.026) 0%, transparent 42%), linear-gradient(180deg, #0B0D12 0%, #0F1115 48%, #0B0D12 100%)',
+          zIndex: 0,
+        }}
+      />
+
+      <div
+        className="relative z-10 h-full w-full max-w-[760px] mx-auto overflow-hidden"
+        style={{
+          background: 'transparent',
+          boxShadow: 'none',
+        }}
+      >
+
+        <AnimatePresence>
+  {titleToast && (
+    <motion.div
+      initial={{ opacity: 0, y: -8, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -8, scale: 0.98 }}
+      transition={{
+        duration: 0.22,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      className="absolute left-0 right-0 z-40 flex justify-center px-4"
+      style={{
+        top: 'calc(var(--emy-safe-top) + 88px)',
+        pointerEvents: 'none',
+      }}
+    >
+      <div
+        className="inline-flex max-w-[92vw] items-center gap-1.5 rounded-full px-3 py-1.5"
+        style={{
+          background: 'rgba(11,13,18,0.74)',
+          border: '1px solid rgba(255,255,255,0.075)',
+          boxShadow: '0 10px 26px rgba(0,0,0,0.26)',
+          backdropFilter: 'blur(14px)',
+        }}
+      >
+        <span
+          className="text-[10.5px] font-semibold whitespace-nowrap"
+          style={{ color: 'rgba(196,181,253,0.78)' }}
+        >
+          {titleToast.label}
+        </span>
+
+        <span
+          className="text-[10px]"
+          style={{ color: 'rgba(212,175,55,0.65)' }}
+        >
+          ·
+        </span>
+
+        <span
+          className="truncate text-[11px] font-semibold"
+          style={{
+            maxWidth: '210px',
+            color: 'rgba(245,247,251,0.88)',
+          }}
+        >
+          {titleToast.title}
+        </span>
+      </div>
+    </motion.div>
+  )}
+</AnimatePresence>
+
+      <AnimatePresence>
+        {memoryLearnedToast && <MemoryLearnedToast data={memoryLearnedToast} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isRefreshing && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="absolute left-1/2 z-30 px-4 py-2 rounded-full text-[12px] font-semibold"
+            style={{
+              top: 'calc(var(--emy-safe-top) + 78px)',
+              transform: 'translateX(-50%)',
+              background: 'rgba(17,19,26,0.94)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              color: '#C4B5FD',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+              backdropFilter: 'blur(12px)',
+            }}
+          >
+            Atualizando...
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <SideMenu
+        isOpen={menuOpen}
+        onOpen={() => setMenuOpen(true)}
+        onClose={() => setMenuOpen(false)}
+        onNewChat={handleNewChat}
+        onChangePassword={() => {}}
+        conversations={conversations}
+        projects={projects}
+        activeProjectId={null}
+        currentConvId={currentConvIdState}
+        messagesToday={safeUsedToday}
+        dailyLimit={currentDailyLimit}
+        resetCountdown={dailyResetCountdown}
+      />
+
+      <div
+  ref={scrollContainerRef}
+  onTouchStart={handleChatTouchStart}
+  onTouchMove={handleChatTouchMove}
+  onTouchEnd={handleChatTouchEnd}
+  className="absolute inset-0 overflow-y-auto hide-scrollbar"
+  style={{
+    zIndex: 1,
+    paddingBottom: 0,
+  }}
+>
+        <div style={{ height: `calc(${scrollTopSpacer}px + var(--emy-safe-top))` }} />
+
+        <div ref={scrollContentRef} className="mx-auto w-full max-w-[680px] px-4 pb-4" style={{ paddingBottom: 0 }}>
+        {messages.length > 0 && (
+          <ConversationTitleHeader
+            currentTitle={currentTitle}
+            onEditClick={openTitleEditor}
+            targetGender={targetGender}
+            relationshipType={relationshipType}
+            messageCount={messages.length}
+            hasVisibleOptions={hasVisibleSparksOptions}
+            titleIsGeneric={currentTitleIsGeneric}
+            usageChip={
+              <DailyUsageChip
+                plan={currentPlan}
+                usedToday={safeUsedToday}
+                dailyLimit={currentDailyLimit}
+                resetCountdown={dailyResetCountdown}
+                credits={user?.credits || 0}
+              />
+            }
+            onProfileClick={() => {
+              window.dispatchEvent(new CustomEvent('emy:open-conversation-profile'));
+            }}
+          />
+        )}
+          {messages.length === 0 ? (
+            emyMode === 'sparks' ? (
+              <div className="w-full lg:max-w-[560px] lg:mx-auto">
+                <AdaptiveSparksEmptyState
+  suggestions={adaptiveSparksSuggestions}
+  loading={adaptiveSparksLoading}
+  onSuggestionClick={handleAdaptiveSparksSuggestionClick}
+  onContextRequest={handleAdaptiveSparksContextRequest}
+  onManualInput={handleManualSparksInput}
+  plan={currentPlan}
+  memories={userMemories}
+  sparksMemory={sparksMemory}
+  onRequestScrollToBottom={() => {
+    setTimeout(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      container.scrollBy({ top: 90, behavior: 'smooth' });
+    }, 180);
+  }}
+/>
+              </div>
+            ) : (
+              <div className="w-full lg:max-w-[560px] lg:mx-auto">
+                <EmptyChat
+                  onSuggestionClick={handleSend}
+                  onModeSelect={handleModeSelect}
+                  emyMode={emyMode}
+                />
+              </div>
+            )
+          ) : (
+            <>
+              {displayMessages.map((msg, i) => (
+  <ChatBubble
+    key={msg?.id || i}
+    message={msg}
+    index={i}
+    onAction={handleBubbleAction}
+    isLatest={i === displayMessages.length - 1}
+  />
+))}
+
+{/* Acompanhamento agora fica manual no botão "Acompanhar" da última resposta.
+    Isso evita um card extra aparecendo solto no meio do chat. */}
+
+<AnimatePresence>
+  {isWaitingFirstSparksReply && <SparksFirstThinkingIndicator />}
+</AnimatePresence>
+
+<AnimatePresence>
+  {isTyping && emyMode !== 'sparks' && !sparksSessionActive && (
+    <PremiumThinkingIndicator mode={emyMode} />
+  )}
+</AnimatePresence>
+            </>
+          )}
+
+          <div style={{ height: bottomSpacerHeight, flexShrink: 0 }} />
+
+<div ref={scrollAnchorRef} style={{ height: 1, flexShrink: 0 }} />
+        </div>
+      </div>
+
+
+
+
+      {!isEditingTitle ? null : (
+        <TitleEditModal isOpen={isEditingTitle} currentValue={editingTitleValue} onValueChange={setEditingTitleValue} onSave={saveEditedTitle} onClose={() => { setIsEditingTitle(false); setEditingTitleValue(''); }} />
+      )}
+
+      <ProjectPickerSheet
+        open={projectPickerOpen}
+        projects={projects}
+        currentConversationId={currentConvIdState}
+        currentTitle={currentTitle}
+        draftName={projectDraftName}
+        onDraftNameChange={setProjectDraftName}
+        loading={projectActionLoading}
+        onClose={() => {
+          if (projectActionLoading) return;
+          setProjectPickerOpen(false);
+          setProjectDraftName('');
+        }}
+        onAddToProject={handleAddConversationToProject}
+        onCreateProject={handleCreateProjectWithConversation}
+      />
+
+      <CheckInSheet
+        open={checkInOpen}
+        onClose={() => setCheckInOpen(false)}
+        onSelect={handleCheckInSelect}
+      />
+
+      <TimelineSheet
+        open={timelineOpen}
+        onClose={() => setTimelineOpen(false)}
+        items={conversationTimeline}
+      />
+
+      <BeforeSendSheet
+        open={beforeSendOpen}
+        value={beforeSendText}
+        onChange={setBeforeSendText}
+        onClose={() => {
+          setBeforeSendOpen(false);
+          setBeforeSendText('');
+        }}
+        onSubmit={handleBeforeSendSubmit}
+      />
+
+      <SituationsSheet
+        open={situationsOpen}
+        onClose={() => setSituationsOpen(false)}
+        onSelect={handleSituationSelect}
+      />
+
+      <DeluxePlanSheet
+        open={deluxePlanOpen}
+        currentPlan={currentPlan}
+        onClose={() => setDeluxePlanOpen(false)}
+        onGenerate={handleDeluxePlanGenerate}
+      />
+
+      <LimitReachedModal
+        isOpen={currentPlan !== 'deluxe' && limitModalOpen}
+        onClose={() => setLimitModalOpen(false)}
+        credits={user?.credits || 0}
+        plan={currentPlan}
+        messagesToday={safeUsedToday}
+        dailyLimit={currentDailyLimit}
+        resetCountdown={dailyResetCountdown}
+        onUseCredits={() => {
+          const pending = pendingCreditMessageRef.current;
+
+          setLimitModalOpen(false);
+
+          if (!pending) return;
+
+          pendingCreditMessageRef.current = null;
+
+          setTimeout(() => {
+            sendToEmy(pending.userText, pending.imageData, {
+              ...pending.extraOptions,
+              forceUseCredits: true,
+            });
+          }, 80);
+        }}
+      />
+
+      <div
+        className="absolute left-0 right-0 z-20 pointer-events-none"
+        style={{ top: 'calc(var(--emy-safe-top) + 58px)' }}
+      >
+        <AnimatePresence>
+          {showLimitHint && user && (
+            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
+              <UsageLimitHint messagesRemaining={0} dailyLimit={getDailyLimit(user.plan)} plan={user.plan || 'free'} credits={user.credits || 0} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div
+        className="absolute top-0 left-0 right-0 z-20 px-4 pb-0 overflow-visible"
+        style={{
+          // Mantém o blur só na faixa do topo.
+          // O ChatHeader pode passar da área, mas o degradê não desce junto.
+          height: 'calc(var(--emy-safe-top) + 42px)',
+          paddingTop: 'calc(var(--emy-safe-top) + 8px)',
+          background:
+            'linear-gradient(180deg, rgba(11,13,18,0.62) 0%, rgba(11,13,18,0.34) 52%, rgba(11,13,18,0.00) 100%)',
+          backdropFilter: 'blur(1px)',
+          WebkitBackdropFilter: 'blur(1px)',
+        }}
+      >
+        <div className="mx-auto w-full max-w-[680px] lg:max-w-none">
+        <ChatHeader
+          onMenuOpen={() => setMenuOpen(true)}
+          onAction={handleHeaderAction}
+          messages={messages}
+          isTyping={isTyping}
+          emyMode={emyMode}
+          onFeatureAction={handleFeatureAction}
+          currentPlan={currentPlan}
+          onEmyModeChange={(mode) => {
+            setEmyMode(mode);
+            setActiveMode(null);
+
+            if (mode === 'sparks') {
+              setSparksSessionActive(true);
+              setSparksInputActive(false);
+            } else {
+              setSparksSessionActive(false);
+              setSparksInputActive(false);
+            }
+          }}
+          targetGender={targetGender}
+          onTargetGenderChange={handleTargetGenderChange}
+          relationshipType={relationshipType}
+          onRelationshipTypeChange={handleRelationshipTypeChange}
+        />
+        </div>
+      </div>
+
+      <div
+        className="absolute left-0 right-0 z-30 pointer-events-none"
+        style={{ top: 'calc(var(--emy-safe-top) + 104px)' }}
+      >
+        <AnimatePresence>
+          {anxietyNudge && (
+            <AnxietyNudge
+              onUse={() => {
+                appendFeatureItem(user, 'anxiety_guards', {
+                  title: 'Impulso evitado',
+                  text: anxietyNudge.text,
+                  type: 'anxiety_guard',
+                  conversationId: currentConvIdState || null,
+                }, 120);
+                setAnxietyNudge(null);
+                sendToEmy(
+                  `Estou ansioso com isso: ${anxietyNudge.text}. Me ajuda a não agir por impulso e a escolher o melhor próximo passo.`,
+                  null,
+                  {
+                    overrideMode: 'mind',
+                    payloadExtras: {
+                      ...emyPersonalizationExtras,
+                      featureAction: 'anxiety_guard',
+                      anxietyDetected: true,
+                    },
+                  }
+                );
+              }}
+              onClose={() => setAnxietyNudge(null)}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+
+
+      <AnimatePresence>
+        {shouldShowSmartMemoryNudge && (
+          <MemorySmartNudge
+            memory={smartMemoryCandidate}
+            onUse={activateSuggestedMemory}
+            onSkip={() => {
+              markMemoryNudgeSeen(smartMemoryCandidate);
+              setDismissedMemoryNudge(true);
+            }}
+            onNext={() => {
+              markMemoryNudgeSeen(smartMemoryCandidate);
+              setDismissedMemoryNudge(false);
+              setMemoryNudgeIndex((value) => value + 1);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shouldShowEvolutionNudge && (
+          <EvolutionNudge
+            insight={evolutionInsight}
+            onOpen={() => {
+              setDismissedEvolutionKey(evolutionNudgeKey);
+              handleFeatureAction('evolution');
+            }}
+            onClose={() => setDismissedEvolutionKey(evolutionNudgeKey)}
+          />
+        )}
+      </AnimatePresence>
+
+      <ChatBottomOverlay showCreditWarning={showCreditWarning} creditWarning={getCreditWarning(user?.credits)} emyMode={emyMode} sparksInputActive={sparksInputActive} sparksSessionActive={sparksSessionActive} />
+
+      <div
+        ref={bottomBarRef}
+        className="absolute bottom-0 left-0 right-0 z-20"
+        style={{
+          background: 'transparent',
+          paddingBottom: 'var(--emy-safe-bottom)',
+        }}
+      >
+        <div className="mx-auto w-full max-w-[680px] lg:max-w-[760px]">
+        <ChatInput
+  key={chatInputResetKey}
+  onSend={handleSend}
+  onModeSelect={handleModeSelect}
+  disabled={false}
+  isResponding={isTyping}
+  onCancelResponse={handleCancelEmyResponse}
+  activeMode={activeMode}
+  emyMode={emyMode}
+  sparksSessionActive={sparksSessionActive}
+  hideSparksQuickActions={welcomeQuickActionsLocked}
+  onExitSparks={handleExitSparks}
+  onSparksInputChange={setSparksInputActive}
+  forceOpenTextKey={forceOpenTextKey}
+  onSparksQuickAction={handleSparksQuickAction}
+  pendingContextMode={Boolean(pendingContextRequest)}
+  pendingContextLabel={
+    pendingContextRequest
+      ? `${pendingContextRequest.suggestion?.categoryLabel ? `${pendingContextRequest.suggestion.categoryLabel} · ` : ''}${pendingContextRequest.suggestion?.title || 'Ação'}`
+      : ''
+  }
+  pendingContextPlaceholder="Digite o contexto para a Emy usar"
+  onCancelPendingContext={handleCancelPendingContext}
+  sparksUseMemories={sparksUseMemories}
+  onToggleSparksMemories={() => {
+    setSparksUseMemories((prev) => !prev);
+    setAdaptiveSparksSuggestions(LOCAL_DEFAULT_ADAPTIVE_SPARKS);
+    adaptiveSuggestionsLoadedForRef.current = '';
+  }}
+  hasSparksMemory={hasSparksMemory}
+  sparksMemory={sparksMemory}
+  onFeatureAction={handleFeatureAction}
+  onSparksMemoryChange={(val) => {
+    const hadMemory = hasSparksMemory;
+    const nextMemory = String(val || '').trim();
+    setSparksMemory(nextMemory);
+    setSparksUseMemories(Boolean(nextMemory));
+    // Só mostra aviso se já existir uma conversa em andamento
+    if (!hadMemory && nextMemory && messages.length > 0) {
+      showConversationTitleToast('Memória ativada', 'Próximas respostas usarão esse contexto');
+    }
+  }}
+  memories={userMemories}
+  targetGender={targetGender}
+  onTargetGenderChange={handleTargetGenderChange}
+  relationshipType={relationshipType}
+  onRelationshipTypeChange={handleRelationshipTypeChange}
+/>
+        </div>
+      </div>
+    </div>
+    </div>
+  );
+}
+
+
+function ProjectPickerSheet({
+  open,
+  projects = [],
+  currentConversationId,
+  currentTitle = '',
+  draftName = '',
+  onDraftNameChange,
+  loading = false,
+  onClose,
+  onAddToProject,
+  onCreateProject,
+}) {
+  const safeProjects = Array.isArray(projects) ? projects : [];
+
+  const availableProjects = safeProjects.filter((project) => {
+    const ids = Array.isArray(project?.conversation_ids)
+      ? project.conversation_ids.map(String)
+      : [];
+
+    return !ids.includes(String(currentConversationId || ''));
+  });
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            className="fixed inset-0 z-[80]"
+            style={{
+              background: 'rgba(0,0,0,0.54)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+          />
+
+          <motion.div
+            className="fixed left-0 right-0 bottom-0 z-[81] px-4 pt-3"
+            style={{
+              paddingBottom: 'calc(18px + var(--emy-safe-bottom))',
+            }}
+            initial={{ y: 320, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 320, opacity: 0 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div
+              className="mx-auto max-w-md rounded-[28px] overflow-hidden"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(21,24,33,0.98), rgba(11,13,18,0.98))',
+                border: '1px solid rgba(255,255,255,0.075)',
+                boxShadow:
+                  '0 -22px 64px rgba(0,0,0,0.58), 0 0 24px rgba(122,62,255,0.06)',
+                backdropFilter: 'blur(22px)',
+                WebkitBackdropFilter: 'blur(22px)',
+              }}
+            >
+              <div className="flex justify-center pt-2.5">
+                <div
+                  className="w-10 h-1 rounded-full"
+                  style={{ background: 'rgba(255,255,255,0.12)' }}
+                />
+              </div>
+
+              <div className="px-4 pt-4 pb-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[16px] font-bold" style={{ color: '#F5F7FB' }}>
+                    Colocar em projeto
+                  </p>
+                  <p className="text-[12px] mt-1 truncate" style={{ color: '#8E95A8' }}>
+                    {currentTitle || 'Conversa atual'}
+                  </p>
+                </div>
+
+                <motion.button
+                  whileTap={{ scale: 0.92 }}
+                  type="button"
+                  onClick={onClose}
+                  disabled={loading}
+                  className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
+                  style={{
+                    background: 'rgba(255,255,255,0.045)',
+                    border: '1px solid rgba(255,255,255,0.07)',
+                    color: '#8E95A8',
+                    opacity: loading ? 0.6 : 1,
+                  }}
+                  aria-label="Fechar"
+                >
+                  <X size={16} />
+                </motion.button>
+              </div>
+
+              <div className="px-3 pb-3">
+                <div
+                  className="rounded-[20px] p-3 mb-3"
+                  style={{
+                    background: 'rgba(255,255,255,0.025)',
+                    border: '1px solid rgba(255,255,255,0.055)',
+                  }}
+                >
+                  <p
+                    className="text-[11px] font-bold uppercase tracking-[0.14em] mb-2"
+                    style={{ color: '#8E95A8' }}
+                  >
+                    Criar novo projeto
+                  </p>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={draftName}
+                      onChange={(event) => onDraftNameChange?.(event.target.value)}
+                      placeholder="Nome do projeto"
+                      disabled={loading}
+                      className="flex-1 h-10 rounded-[14px] px-3 text-[13px] outline-none"
+                      style={{
+                        background: 'rgba(17,19,26,0.82)',
+                        border: '1px solid rgba(255,255,255,0.06)',
+                        color: '#F5F7FB',
+                      }}
+                    />
+
+                    <motion.button
+                      whileTap={{ scale: 0.94 }}
+                      type="button"
+                      onClick={onCreateProject}
+                      disabled={loading || !String(draftName || '').trim()}
+                      className="w-10 h-10 rounded-[14px] flex items-center justify-center flex-shrink-0"
+                      style={{
+                        background: String(draftName || '').trim()
+                          ? 'rgba(122,62,255,0.12)'
+                          : 'rgba(255,255,255,0.04)',
+                        border: String(draftName || '').trim()
+                          ? '1px solid rgba(167,139,250,0.18)'
+                          : '1px solid rgba(255,255,255,0.055)',
+                        color: String(draftName || '').trim() ? '#A78BFA' : '#5F6678',
+                        opacity: loading ? 0.7 : 1,
+                      }}
+                    >
+                      <Plus size={16} />
+                    </motion.button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 max-h-[42dvh] overflow-y-auto hide-scrollbar">
+                  {availableProjects.length === 0 ? (
+                    <div
+                      className="rounded-[18px] px-3 py-4 text-center"
+                      style={{
+                        background: 'rgba(255,255,255,0.022)',
+                        border: '1px solid rgba(255,255,255,0.05)',
+                      }}
+                    >
+                      <FolderOpen size={18} style={{ color: '#8E95A8', margin: '0 auto 8px' }} />
+                      <p className="text-[12px]" style={{ color: '#8E95A8' }}>
+                        Nenhum projeto disponível. Crie um novo acima.
+                      </p>
+                    </div>
+                  ) : (
+                    availableProjects.map((project) => (
+                      <motion.button
+                        key={project.id}
+                        whileTap={{ scale: 0.982 }}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => onAddToProject?.(project)}
+                        className="w-full rounded-[18px] px-3 py-3 flex items-center gap-3 text-left"
+                        style={{
+                          background: 'rgba(255,255,255,0.025)',
+                          border: '1px solid rgba(255,255,255,0.055)',
+                          opacity: loading ? 0.72 : 1,
+                        }}
+                      >
+                        <span
+                          className="w-9 h-9 rounded-[14px] flex items-center justify-center flex-shrink-0"
+                          style={{
+                            background: 'rgba(255,255,255,0.035)',
+                            border: '1px solid rgba(255,255,255,0.06)',
+                          }}
+                        >
+                          {project.icon_emoji || <FolderOpen size={16} style={{ color: '#8E95A8' }} />}
+                        </span>
+
+                        <span className="flex flex-col flex-1 min-w-0">
+                          <span
+                            className="text-[13.5px] font-semibold truncate"
+                            style={{ color: '#F5F7FB' }}
+                          >
+                            {project.name || 'Projeto'}
+                          </span>
+
+                          <span className="text-[11px]" style={{ color: '#6F7788' }}>
+                            {(project.conversation_ids || []).length} conversa{(project.conversation_ids || []).length === 1 ? '' : 's'}
+                          </span>
+                        </span>
+
+                        <Check size={15} style={{ color: '#8E95A8' }} />
+                      </motion.button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}
+
+
+
+
+
+

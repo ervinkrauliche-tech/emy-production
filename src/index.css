@@ -1,0 +1,335 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /*
+      EMY DARK
+      Base: preto/grafite
+      Roxo: detalhe de IA/identidade
+      Dourado: destaque premium
+    */
+
+    --background: 225 24% 6%;
+    --foreground: 220 40% 98%;
+
+    --card: 225 18% 9%;
+    --card-foreground: 220 40% 98%;
+
+    --popover: 225 18% 9%;
+    --popover-foreground: 220 40% 98%;
+
+    --primary: 259 100% 62%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 225 15% 13%;
+    --secondary-foreground: 220 40% 98%;
+
+    --muted: 225 15% 13%;
+    --muted-foreground: 222 10% 62%;
+
+    --accent: 259 62% 20%;
+    --accent-foreground: 220 40% 98%;
+
+    --destructive: 0 74% 56%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 225 12% 18%;
+    --input: 225 12% 18%;
+    --ring: 259 100% 72%;
+
+    --chart-1: 259 80% 62%;
+    --chart-2: 43 74% 66%;
+    --chart-3: 173 58% 39%;
+    --chart-4: 340 75% 55%;
+    --chart-5: 27 87% 67%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 225 24% 6%;
+    --sidebar-foreground: 220 40% 98%;
+    --sidebar-primary: 259 100% 62%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 225 15% 13%;
+    --sidebar-accent-foreground: 220 40% 98%;
+    --sidebar-border: 225 12% 18%;
+    --sidebar-ring: 259 100% 72%;
+
+    /* Tokens diretos da Emy para componentes manuais */
+    --emy-bg: #0B0D12;
+    --emy-bg-soft: #0F1115;
+    --emy-surface: #151821;
+    --emy-surface-soft: #11131A;
+    --emy-surface-strong: #1A1D27;
+
+    --emy-border: rgba(255,255,255,0.07);
+    --emy-border-soft: rgba(255,255,255,0.045);
+
+    --emy-text: #F5F7FB;
+    --emy-text-muted: #8E95A8;
+    --emy-text-soft: #5F6678;
+
+    --emy-purple: #7A3EFF;
+    --emy-purple-soft: rgba(122,62,255,0.16);
+    --emy-purple-border: rgba(167,139,250,0.22);
+
+    --emy-gold: #D4AF37;
+    --emy-gold-soft: rgba(212,175,55,0.14);
+    --emy-gold-border: rgba(212,175,55,0.24);
+    --emy-native-safe-top: 0px;
+    --emy-native-safe-bottom: 0px;
+    --emy-safe-top: max(env(safe-area-inset-top, 0px), var(--emy-native-safe-top));
+    --emy-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--emy-native-safe-bottom));
+  }
+
+  html.is-capacitor.is-android {
+    /* Used only until MainActivity publishes the measured Android insets. */
+    --emy-native-safe-top: 24px;
+    --emy-native-safe-bottom: 16px;
+  }
+
+  .dark {
+    --background: 225 24% 6%;
+    --foreground: 220 40% 98%;
+
+    --card: 225 18% 9%;
+    --card-foreground: 220 40% 98%;
+
+    --popover: 225 18% 9%;
+    --popover-foreground: 220 40% 98%;
+
+    --primary: 259 100% 62%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 225 15% 13%;
+    --secondary-foreground: 220 40% 98%;
+
+    --muted: 225 15% 13%;
+    --muted-foreground: 222 10% 62%;
+
+    --accent: 259 62% 20%;
+    --accent-foreground: 220 40% 98%;
+
+    --destructive: 0 62.8% 40%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 225 12% 18%;
+    --input: 225 12% 18%;
+    --ring: 259 100% 72%;
+
+    --chart-1: 259 80% 62%;
+    --chart-2: 43 74% 66%;
+    --chart-3: 173 58% 39%;
+    --chart-4: 340 75% 55%;
+    --chart-5: 27 87% 67%;
+
+    --sidebar-background: 225 24% 6%;
+    --sidebar-foreground: 220 40% 98%;
+    --sidebar-primary: 259 100% 62%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 225 15% 13%;
+    --sidebar-accent-foreground: 220 40% 98%;
+    --sidebar-border: 225 12% 18%;
+    --sidebar-ring: 259 100% 72%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background: var(--emy-bg) !important;
+    color: var(--emy-text);
+  }
+
+  html {
+    background-color: var(--emy-bg) !important;
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    background:
+      radial-gradient(ellipse at 30% 0%, rgba(122,62,255,0.055) 0%, transparent 48%),
+      radial-gradient(ellipse at 86% 92%, rgba(212,175,55,0.035) 0%, transparent 42%),
+      var(--emy-bg) !important;
+    color: var(--emy-text);
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  #root {
+    background-color: transparent !important;
+    min-height: 100dvh;
+  }
+
+  html.is-capacitor,
+  body.is-capacitor,
+  html.is-capacitor #root {
+    min-height: 100dvh;
+    height: 100%;
+  }
+
+  ::selection {
+    background: rgba(122,62,255,0.34);
+    color: #FFFFFF;
+  }
+
+  input,
+  textarea,
+  button,
+  select {
+    font: inherit;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer utilities {
+  .safe-top {
+    padding-top: calc(16px + var(--emy-safe-top));
+  }
+
+  .safe-top-small {
+    padding-top: calc(12px + var(--emy-safe-top));
+  }
+
+  .safe-bottom {
+    padding-bottom: calc(16px + var(--emy-safe-bottom));
+  }
+
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .emy-dark-bg {
+    background:
+      radial-gradient(ellipse at 30% 0%, rgba(122,62,255,0.055) 0%, transparent 48%),
+      radial-gradient(ellipse at 86% 92%, rgba(212,175,55,0.035) 0%, transparent 42%),
+      var(--emy-bg);
+  }
+
+  .emy-glass {
+    background: rgba(17,19,26,0.72);
+    border: 1px solid var(--emy-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .emy-glass-strong {
+    background: rgba(21,24,33,0.86);
+    border: 1px solid var(--emy-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  html.is-capacitor.is-android .emy-glass {
+    background: rgba(17,19,26,0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  html.is-capacitor.is-android .emy-glass-strong {
+    background: rgba(21,24,33,0.90);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .emy-purple-detail {
+    color: var(--emy-purple);
+  }
+
+  .emy-gold-detail {
+    color: var(--emy-gold);
+  }
+}
+
+/* Navigation chrome: clean icon-only back/close controls with a full touch target. */
+:where([aria-label="Voltar"], [aria-label^="Fechar"]) {
+  min-width: 40px;
+  min-height: 40px;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 10px !important;
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+@media (hover: hover) {
+  :where([aria-label="Voltar"], [aria-label^="Fechar"]):hover {
+    background: rgba(255,255,255,0.025) !important;
+  }
+}
+
+:where([aria-label="Voltar"], [aria-label^="Fechar"]):active {
+  background: rgba(255,255,255,0.04) !important;
+}
+
+:where([aria-label="Voltar"], [aria-label^="Fechar"]):focus-visible {
+  outline: 2px solid rgba(167,139,250,0.42);
+  outline-offset: 2px;
+}
+
+/* Android WebView is noticeably more sensitive to fullscreen blur/backdrop
+   than Chrome. Keep the same dark/glass language, but cap expensive effects
+   inside the installed Capacitor app. */
+html.is-capacitor.is-android [style*="backdrop-filter"],
+body.is-capacitor.is-android [style*="backdrop-filter"] {
+  backdrop-filter: blur(7px) saturate(1.02) !important;
+  -webkit-backdrop-filter: blur(7px) saturate(1.02) !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-page-light {
+  filter: blur(34px) !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-top-light {
+  opacity: 0.34 !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-icon-light {
+  filter: blur(42px) !important;
+  opacity: 0.42 !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-card-light {
+  filter: blur(38px) !important;
+  opacity: 0.34 !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-glow-primary {
+  filter: blur(44px) !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-glow-gold {
+  filter: blur(28px) !important;
+}
+
+html.is-capacitor.is-android .emy-login-screen .emy-login-logo-mark {
+  filter:
+    drop-shadow(0 14px 26px rgba(0,0,0,0.30))
+    drop-shadow(0 0 18px rgba(212,175,55,0.14))
+    drop-shadow(0 0 22px rgba(122,62,255,0.12)) !important;
+  will-change: transform, opacity;
+}

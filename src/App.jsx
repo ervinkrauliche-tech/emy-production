@@ -1,0 +1,612 @@
+import React from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Toaster } from '@/components/ui/toaster';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { queryClientInstance } from '@/lib/query-client';
+import { pagesConfig } from './pages.config';
+import { BrowserRouter as Router, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import PageNotFound from './lib/PageNotFound';
+import { AuthProvider, useAuth } from '@/lib/AuthContext';
+import { getSupabaseClient } from '@/api/supabaseClient';
+import UserNotRegisteredError from '@/components/UserNotRegisteredError';
+import ProtectedRoute from '@/components/ProtectedRoute';
+import LoginScreen from '@/components/emy/LoginScreen';
+import OnboardingFlow from '@/components/emy/OnboardingFlow';
+import TermosDeUso from '@/pages/TermosDeUso';
+import DeleteAccount from '@/pages/DeleteAccount';
+import Projects from '@/pages/Projects';
+import Settings from '@/pages/Settings';
+import Memories from '@/pages/Memories';
+import Situations from '@/pages/Situations';
+import MyEvolution from '@/pages/MyEvolution';
+import ResetPasswordScreen from '@/components/emy/ResetPasswordScreen';
+
+const CapacitorApp = registerPlugin('App');
+const { Pages, Layout, mainPage } = pagesConfig;
+const mainPageKey = mainPage ?? Object.keys(Pages)[0];
+const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
+const EMY_LOGIN_CHAT_ENTRY_KEY = 'emy_login_chat_entry';
+const EMY_AUTH_LINK_ERROR_KEY = 'emy_auth_link_error';
+
+function isRecoveryAuthUrl(sourceUrl = null) {
+  if (typeof window === 'undefined' && !sourceUrl) return false;
+  const pathname = String(
+    sourceUrl?.pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '')
+  ).toLowerCase();
+  const query = new URLSearchParams(
+    sourceUrl?.search ?? (typeof window !== 'undefined' ? window.location.search : '')
+  );
+  const hash = new URLSearchParams(
+    String(sourceUrl?.hash ?? (typeof window !== 'undefined' ? window.location.hash : '')).replace(/^#/, '')
+  );
+  return (
+    pathname === '/reset-password' ||
+    query.get('type') === 'recovery' ||
+    hash.get('type') === 'recovery' ||
+    query.get('reset-password') === 'true'
+  );
+}
+
+function getRecoveryRouteTarget(sourceUrl = null) {
+  const search = sourceUrl?.search ?? (typeof window !== 'undefined' ? window.location.search : '');
+  const hash = sourceUrl?.hash ?? (typeof window !== 'undefined' ? window.location.hash : '');
+  return '/reset-password' + search + hash;
+}
+
+function getSafeAuthCallbackError(error) {
+  return {
+    message: error?.message || String(error || 'Erro de autenticação'),
+    code: error?.code || error?.error_code || undefined,
+    status: error?.status || error?.statusCode || undefined,
+  };
+}
+
+function parseEmyAuthCallbackUrl(rawUrl) {
+  if (!rawUrl) return null;
+
+  try {
+    const parsedUrl = new URL(rawUrl);
+    const isEmyAuthCallback =
+      parsedUrl.protocol === 'emy:' &&
+      parsedUrl.hostname === 'auth' &&
+      parsedUrl.pathname === '/callback';
+
+    return isEmyAuthCallback ? parsedUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+function parsePasswordRecoveryUrl(rawUrl) {
+  if (!rawUrl) return null;
+
+  try {
+    const parsedUrl = new URL(rawUrl);
+    const isEmyResetPassword =
+      parsedUrl.protocol === 'emy:' &&
+      parsedUrl.hostname === 'reset-password';
+    const isWebResetPassword =
+      /^https?:$/.test(parsedUrl.protocol) &&
+      parsedUrl.hostname === 'useemy.com' &&
+      parsedUrl.pathname.toLowerCase().startsWith('/reset-password');
+
+    return isEmyResetPassword || isWebResetPassword ? parsedUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+function getAuthCallbackParams(sourceUrl = null) {
+  const searchParams = new URLSearchParams(
+    sourceUrl?.search ?? (typeof window !== 'undefined' ? window.location.search : '')
+  );
+  const hashParams = new URLSearchParams(
+    String(sourceUrl?.hash ?? (typeof window !== 'undefined' ? window.location.hash : '')).replace(/^#/, '')
+  );
+  const getParam = (name) => searchParams.get(name) || hashParams.get(name);
+
+  return {
+    callbackError: getParam('error_description') || getParam('error'),
+    code: getParam('code'),
+    accessToken: getParam('access_token'),
+    refreshToken: getParam('refresh_token'),
+  };
+}
+
+async function completeSupabaseAuthCallback(params) {
+  const supabase = getSupabaseClient();
+
+  if (params.callbackError) {
+    throw new Error(params.callbackError.replace(/\+/g, ' '));
+  }
+
+  if (params.code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(params.code);
+    if (error) throw error;
+  } else if (params.accessToken && params.refreshToken) {
+    const { error } = await supabase.auth.setSession({
+      access_token: params.accessToken,
+      refresh_token: params.refreshToken,
+    });
+    if (error) throw error;
+  }
+
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) throw error;
+  if (!data?.session) {
+    throw new Error('Link inválido ou expirado.');
+  }
+
+  return data.session;
+}
+
+const LayoutWrapper = ({ children, currentPageName }) =>
+  Layout ? (
+    <Layout currentPageName={currentPageName}>{children}</Layout>
+  ) : (
+    <>{children}</>
+  );
+
+function AnimatedPage({ children }) {
+  const shouldReduceMotion = useReducedMotion();
+  const [useLoginEntryAnimation] = React.useState(() => {
+    if (typeof window === 'undefined') return false;
+
+    const shouldAnimate = sessionStorage.getItem(EMY_LOGIN_CHAT_ENTRY_KEY) === '1';
+
+    if (shouldAnimate) {
+      sessionStorage.removeItem(EMY_LOGIN_CHAT_ENTRY_KEY);
+    }
+
+    return shouldAnimate;
+  });
+
+  if (shouldReduceMotion) {
+    return <>{children}</>;
+  }
+
+  const isNativeAndroid =
+    Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+  const transitionDuration = isNativeAndroid
+    ? useLoginEntryAnimation
+      ? 0.26
+      : 0.18
+    : useLoginEntryAnimation
+      ? 0.36
+      : 0.22;
+
+  return (
+    <motion.div
+      initial={useLoginEntryAnimation ? { opacity: 0, x: -22 } : { opacity: 0, y: 8 }}
+      animate={useLoginEntryAnimation ? { opacity: 1, x: 0 } : { opacity: 1, y: 0 }}
+      exit={useLoginEntryAnimation ? { opacity: 0, x: 10 } : { opacity: 0, y: -6 }}
+      transition={{
+        duration: transitionDuration,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      style={{ minHeight: '100%', willChange: 'transform, opacity' }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function EmyLoadingScreen() {
+  return (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center"
+      style={{
+        minHeight: '100dvh',
+        paddingTop: 'var(--emy-safe-top)',
+        paddingBottom: 'var(--emy-safe-bottom)',
+        background:
+          'radial-gradient(circle at 50% 42%, rgba(122,62,255,0.10), transparent 26%), linear-gradient(180deg, #0B0D12 0%, #0F1115 100%)',
+      }}
+    >
+      <div
+        className="relative flex items-center justify-center"
+        style={{ width: 44, height: 44 }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            width: 58,
+            height: 58,
+            borderRadius: '999px',
+            background:
+              'radial-gradient(circle, rgba(122,62,255,0.16) 0%, rgba(122,62,255,0.06) 42%, transparent 72%)',
+            filter: 'blur(8px)',
+            opacity: 0.95,
+          }}
+        />
+
+        <div
+          className="animate-spin"
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: '999px',
+            background:
+              'conic-gradient(from 0deg, rgba(212,175,55,0.98) 0deg, rgba(190,155,120,0.95) 40deg, rgba(167,139,250,0.92) 120deg, rgba(122,62,255,0.30) 210deg, rgba(255,255,255,0.05) 300deg, rgba(212,175,55,0.98) 360deg)',
+            WebkitMask:
+              'radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px))',
+            mask:
+              'radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px))',
+            boxShadow:
+              '0 0 14px rgba(122,62,255,0.10), 0 0 10px rgba(212,175,55,0.08)',
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function LoginRoute() {
+  const { checkUserAuth, isAuthenticated, isLoadingAuth, isPasswordRecovery, session, user } = useAuth();
+  const navigate = useNavigate();
+
+  if (isLoadingAuth) {
+    return <EmyLoadingScreen />;
+  }
+
+  if (isPasswordRecovery || isRecoveryAuthUrl()) {
+    const suffix = isRecoveryAuthUrl() ? window.location.search + window.location.hash : '';
+    return <Navigate to={'/reset-password' + suffix} replace />;
+  }
+
+  if (isAuthenticated && (user?.id || session?.user?.id)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <LoginScreen
+      onAuthSuccess={async () => {
+        await checkUserAuth();
+        sessionStorage.setItem(EMY_LOGIN_CHAT_ENTRY_KEY, '1');
+        navigate('/', { replace: true });
+      }}
+    />
+  );
+}
+
+function AuthCallbackRoute() {
+  const { checkUserAuth } = useAuth();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    let isActive = true;
+
+    const handleAuthCallback = async () => {
+      try {
+        if (isRecoveryAuthUrl()) {
+          navigate(getRecoveryRouteTarget(), { replace: true });
+          return;
+        }
+
+        await completeSupabaseAuthCallback(getAuthCallbackParams());
+
+        const confirmedUser = await checkUserAuth();
+
+        if (isActive) {
+          if (confirmedUser) {
+            try {
+              sessionStorage.setItem('emy_signup_welcome_pending', '1');
+              sessionStorage.setItem(EMY_LOGIN_CHAT_ENTRY_KEY, '1');
+            } catch {}
+          }
+
+          navigate(confirmedUser ? '/' : '/login', { replace: true });
+        }
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.error('Supabase auth callback failed:', getSafeAuthCallbackError(error));
+        }
+
+        if (isActive) {
+          try {
+            sessionStorage.setItem(EMY_AUTH_LINK_ERROR_KEY, 'invalid_or_expired');
+          } catch {}
+
+          navigate('/login', { replace: true });
+        }
+      }
+    };
+
+    handleAuthCallback();
+
+    return () => {
+      isActive = false;
+    };
+  }, [checkUserAuth, navigate]);
+
+  return <EmyLoadingScreen />;
+}
+
+function NativeAuthDeepLinkHandler() {
+  const { checkUserAuth } = useAuth();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (
+      !Capacitor.isNativePlatform() ||
+      typeof CapacitorApp?.addListener !== 'function'
+    ) {
+      return undefined;
+    }
+
+    let isActive = true;
+    let listener = null;
+
+    const handleAuthDeepLink = async ({ url } = {}) => {
+      const recoveryUrl = parsePasswordRecoveryUrl(url);
+      if (recoveryUrl) {
+        const recoveryTarget = '/reset-password' + recoveryUrl.search + recoveryUrl.hash;
+        navigate(recoveryTarget, { replace: true });
+        return;
+      }
+
+      const callbackUrl = parseEmyAuthCallbackUrl(url);
+      if (!callbackUrl) return;
+
+      try {
+        if (isRecoveryAuthUrl(callbackUrl)) {
+          navigate(getRecoveryRouteTarget(callbackUrl), { replace: true });
+          return;
+        }
+
+        await completeSupabaseAuthCallback(getAuthCallbackParams(callbackUrl));
+
+        const confirmedUser = await checkUserAuth();
+
+        if (!isActive) return;
+
+        if (confirmedUser) {
+          try {
+            sessionStorage.setItem('emy_signup_welcome_pending', '1');
+            sessionStorage.setItem(EMY_LOGIN_CHAT_ENTRY_KEY, '1');
+          } catch {}
+
+          navigate('/', { replace: true });
+        } else {
+          navigate('/login', { replace: true });
+        }
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.error('Supabase native auth callback failed:', getSafeAuthCallbackError(error));
+        }
+
+        if (isActive) {
+          try {
+            sessionStorage.setItem(EMY_AUTH_LINK_ERROR_KEY, 'invalid_or_expired');
+          } catch {}
+
+          navigate('/login', { replace: true });
+        }
+      }
+    };
+
+    const registerUrlListener = async () => {
+      try {
+        const handle = await CapacitorApp.addListener('appUrlOpen', handleAuthDeepLink);
+
+        if (isActive) {
+          listener = handle;
+        } else {
+          handle?.remove?.();
+        }
+      } catch {
+        // If the native App plugin is unavailable, keep normal routing untouched.
+      }
+    };
+
+    registerUrlListener();
+
+    return () => {
+      isActive = false;
+      listener?.remove?.();
+    };
+  }, [checkUserAuth, navigate]);
+
+  return null;
+}
+
+const AuthenticatedApp = () => {
+  const { isLoadingAuth, isLoadingPublicSettings, isPasswordRecovery, authError, session, user } = useAuth();
+  const location = useLocation();
+
+  if (isPasswordRecovery) {
+    return <Navigate to="/reset-password" replace />;
+  }
+
+  if (isLoadingPublicSettings || isLoadingAuth) {
+    return <EmyLoadingScreen />;
+  }
+
+  if (authError) {
+    if (authError.type === 'user_not_registered') {
+      return <UserNotRegisteredError />;
+    }
+
+    if (authError.type === 'auth_required') {
+      return <Navigate to="/login" replace />;
+    }
+  }
+
+  if (!user?.id && !session?.user?.id) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const activeUser = user || session?.user;
+  const needsOnboarding = activeUser && !localStorage.getItem('emy_target_gender');
+
+  if (needsOnboarding) {
+    return <OnboardingFlow onFinish={() => window.location.reload()} />;
+  }
+
+  return (
+    <AnimatePresence initial={false}>
+    <Routes location={location} key={location.pathname}>
+      <Route
+        path="/"
+        element={
+          <AnimatedPage>
+            <LayoutWrapper currentPageName={mainPageKey}>
+              <MainPage />
+            </LayoutWrapper>
+          </AnimatedPage>
+        }
+      />
+
+      {Object.entries(Pages).map(([path, Page]) => (
+        <Route
+          key={path}
+          path={`/${path}`}
+          element={
+            path === 'ChatHistory' ? (
+              <LayoutWrapper currentPageName={path}>
+                <Page />
+              </LayoutWrapper>
+            ) : (
+              <AnimatedPage>
+                <LayoutWrapper currentPageName={path}>
+                  <Page />
+                </LayoutWrapper>
+              </AnimatedPage>
+            )
+          }
+        />
+      ))}
+
+      <Route path="/Projects" element={<AnimatedPage><Projects /></AnimatedPage>} />
+      <Route path="/Settings" element={<AnimatedPage><Settings /></AnimatedPage>} />
+      <Route path="/Memories" element={<AnimatedPage><Memories /></AnimatedPage>} />
+      <Route path="/Situations" element={<AnimatedPage><LayoutWrapper currentPageName="Situations"><Situations /></LayoutWrapper></AnimatedPage>} />
+      <Route path="/MyEvolution" element={<AnimatedPage><LayoutWrapper currentPageName="MyEvolution"><MyEvolution /></LayoutWrapper></AnimatedPage>} />
+
+      <Route path="*" element={<AnimatedPage><PageNotFound /></AnimatedPage>} />
+    </Routes>
+    </AnimatePresence>
+  );
+};
+
+function PasswordRecoveryNavigation() {
+  const { isPasswordRecovery } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  React.useEffect(() => {
+    if (!isPasswordRecovery || location.pathname === '/reset-password') return;
+    const suffix = isRecoveryAuthUrl() ? window.location.search + window.location.hash : '';
+    navigate('/reset-password' + suffix, { replace: true });
+  }, [isPasswordRecovery, location.pathname, navigate]);
+
+  return null;
+}
+
+function AndroidBackButtonHandler() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  React.useEffect(() => {
+    if (
+      !Capacitor.isNativePlatform() ||
+      Capacitor.getPlatform() !== 'android' ||
+      typeof CapacitorApp?.addListener !== 'function'
+    ) {
+      return undefined;
+    }
+
+    let isActive = true;
+    let listener = null;
+    const rootPaths = new Set(['/', '/Home']);
+
+    const hasRouteHistory = () =>
+      Number(window.history.state?.idx || 0) > 0;
+
+    const handleBackButton = () => {
+      const currentPath = window.location.pathname;
+      const isRoot = rootPaths.has(currentPath);
+
+      if (hasRouteHistory()) {
+        navigate(-1);
+        return;
+      }
+
+      if (!isRoot) {
+        navigate('/', { replace: true });
+        return;
+      }
+
+      if (typeof CapacitorApp.exitApp === 'function') {
+        CapacitorApp.exitApp();
+      }
+    };
+
+    const registerBackButton = async () => {
+      try {
+        const handle = await CapacitorApp.addListener('backButton', handleBackButton);
+
+        if (isActive) {
+          listener = handle;
+        } else {
+          handle?.remove?.();
+        }
+      } catch {
+        // If the native App plugin is unavailable, keep the browser history behavior untouched.
+      }
+    };
+
+    registerBackButton();
+
+    return () => {
+      isActive = false;
+      listener?.remove?.();
+    };
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
+function App() {
+  React.useEffect(() => {
+    document.documentElement.style.backgroundColor = '#0F1115';
+    document.body.style.backgroundColor = '#0F1115';
+    document.body.style.margin = '0';
+
+    const root = document.getElementById('root');
+    if (root) {
+      root.style.backgroundColor = '#0F1115';
+      root.style.minHeight = '100dvh';
+    }
+  }, []);
+
+  return (
+    <AuthProvider>
+      <QueryClientProvider client={queryClientInstance}>
+        <Router>
+          <AndroidBackButtonHandler />
+          <NativeAuthDeepLinkHandler />
+          <PasswordRecoveryNavigation />
+          <Routes>
+            <Route path="/login" element={<LoginRoute />} />
+            <Route path="/Login" element={<Navigate to="/login" replace />} />
+            <Route path="/auth/callback" element={<AuthCallbackRoute />} />
+            <Route path="/reset-password" element={<ResetPasswordScreen />} />
+            <Route path="/privacy" element={<TermosDeUso />} />
+            <Route path="/terms" element={<TermosDeUso />} />
+            <Route path="/delete-account" element={<DeleteAccount />} />
+            <Route element={<ProtectedRoute fallback={<EmyLoadingScreen />} />}>
+              <Route path="/*" element={<AuthenticatedApp />} />
+            </Route>
+          </Routes>
+        </Router>
+
+        <Toaster />
+      </QueryClientProvider>
+    </AuthProvider>
+  );
+}
+
+export default App;
