@@ -3,7 +3,7 @@
 ## Contexto do app
 Emy é um app mobile de assistente de relacionamentos com IA. O foco é comunicação afetiva, interpretação de conversas, criação de mensagens e orientação emocional.
 
-O app é feito em React, vindo do Base44, sincronizado com GitHub. As alterações devem ser feitas no código, com cuidado para não quebrar a integração com Base44.
+O app é desenvolvido em React e utiliza uma infraestrutura própria composta por GitHub, Vercel, Supabase e IONOS. Todas as alterações devem ser feitas diretamente no código do projeto, preservando a arquitetura atual e evitando dependências externas desnecessárias.
 
 ## Identidade visual
 O visual da Emy deve seguir um estilo:
@@ -57,8 +57,8 @@ O botão da Emy no topo do chat deve:
 - parecer uma bolha/cápsula premium
 - ter círculo à esquerda integrado à bolha
 - manter altura compacta
-- mostrar “Emy” e símbolo do modo
-- quando a Emy estiver respondendo, pode mostrar status como “Analisando sua situação…”
+- mostrar "Emy" e símbolo do modo
+- quando a Emy estiver respondendo, pode mostrar status como "Analisando sua situação..."
 - o círculo da Emy deve ficar estático, sem pulsar ou animar
 - o botão de menu lateral e o botão de opções do chat devem usar ícones brancos/claros
 
@@ -89,6 +89,16 @@ Existem três modos principais:
 
 Nunca quebrar a lógica dos modos.
 
+## Arquitetura do projeto
+A Emy utiliza exclusivamente a seguinte infraestrutura:
+
+- GitHub para versionamento
+- Vercel para hospedagem e deploy
+- Supabase para autenticação, banco de dados, storage e funções
+- IONOS para gerenciamento do domínio `useemy.com`
+
+Nunca adicionar dependências da Base44, Render ou qualquer outra plataforma anteriormente utilizada, salvo autorização explícita.
+
 ## Regras importantes de segurança técnica
 Antes de editar:
 - identificar o arquivo correto
@@ -100,16 +110,30 @@ Antes de editar:
 - não alterar banco de dados
 - não alterar rotas sem pedido explícito
 - não alterar lógica do chat sem pedido explícito
-- preservar integração com Base44
+- preservar a arquitetura atual baseada em GitHub, Vercel, Supabase e IONOS
+- evitar criar novas dependências externas desnecessárias
+- manter compatibilidade com o ambiente de produção
 
 ## Fluxo de trabalho
 Sempre que eu pedir uma mudança:
 1. Analise os arquivos envolvidos.
 2. Diga quais arquivos serão alterados.
-3. Se a tarefa for pequena, altere somente o necessário.
-4. Mostre o diff.
-5. Espere minha confirmação antes de eu fazer commit/push.
+3. Explique brevemente o impacto da alteração.
+4. Se a tarefa for pequena, altere somente o necessário.
+5. Mostre o diff.
+6. Espere minha confirmação antes de eu fazer commit ou push.
 
 ## Preferência do dono do projeto
 O dono do projeto prefere mudanças manuais, controladas, pequenas e visuais antes de mudanças grandes.
+
 Evite refatorações grandes sem pedir autorização.
+
+Sempre priorize:
+- estabilidade
+- segurança
+- clareza do código
+- facilidade de manutenção
+- consistência visual
+- experiência mobile
+
+Antes de sugerir novas bibliotecas, dependências ou mudanças estruturais, verifique se a solução pode ser implementada utilizando a arquitetura atual.
