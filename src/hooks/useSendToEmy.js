@@ -1,5 +1,6 @@
 ﻿import { emyApi } from '@/api/emyBackendClient';
 
+import { createEmyRequestId } from '@/utils/emyRequestId';
 import { sanitizeOptionTags } from '@/utils/sparkFallbackOptions';
 import {
   applySparkPreferencesToText,
@@ -8,9 +9,26 @@ import {
 
 const isLimitError = (err) => {
   const s = err?.response?.status ?? err?.status ?? 0, d = err?.response?.data ?? err?.data ?? {}, m = String(err?.message ?? ''), dd = String(d?.details ?? '');
-  return [402,429].includes(s) || [d?.error, m, dd].some(v => String(v||'').toLowerCase().includes('limit') || [402,429].some(n => String(v||'').includes(n)));
+  return [402,429].includes(s) || [d?.error, m, dd].some(v => String(v||'').toLowerCase().includes('limit') || [402,429].some(n => String(v||'').includes(String(n))));
 };
 const getErrorDetail = (err) => { const d = err?.response?.data ?? err?.data ?? {}; return d?.details || d?.message || d?.error || err?.message || 'Erro desconhecido'; };
+const CLIENT_CONTROLLED_USAGE_FIELDS = new Set([
+  'userId',
+  'user_id',
+  'credits',
+  'creditsToConsume',
+  'credits_to_consume',
+  'messages_today',
+  'messagesToday',
+  'plan',
+  'role',
+  'subscription_status',
+  'subscriptionStatus',
+  'noUsageCharge',
+  'usingCredits',
+  'requestId',
+  'request_id',
+]);
 const RAW_EMY_JSON_FALLBACK = 'Não consegui organizar essa resposta. Tenta gerar de novo.';
 const MESSAGE_STARTER_FALLBACK_TEXTS = [
   'Oi, tava pensando em você e quis puxar assunto.',
@@ -41,6 +59,53 @@ function tryParseJsonObject(value) {
       return null;
     }
   }
+}
+
+function omitClientControlledUsageFields(source = {}) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+
+  return Object.fromEntries(
+    Object.entries(source).filter(([key]) => !CLIENT_CONTROLLED_USAGE_FIELDS.has(key))
+  );
+}
+
+function getUsageRequestId(extraOptions = {}) {
+  return (
+    extraOptions.usageRequestId ||
+    extraOptions.requestId ||
+    extraOptions.payloadExtras?.requestId ||
+    extraOptions.payloadExtras?.request_id ||
+    createEmyRequestId()
+  );
+}
+
+function getUsageNumber(usage = {}, ...keys) {
+  for (const key of keys) {
+    if (typeof usage?.[key] !== 'undefined' && usage?.[key] !== null) {
+      const value = Number(usage[key]);
+      if (Number.isFinite(value)) return value;
+    }
+  }
+
+  return null;
+}
+
+function buildUserFromUsage(baseUser = {}, usage = {}) {
+  /** @type {any} */
+  const nextUser = { ...baseUser };
+  /** @type {any} */
+  const usageData = usage || {};
+  const credits = getUsageNumber(usageData, 'credits');
+  const messagesToday = getUsageNumber(usageData, 'messagesToday', 'messages_today');
+
+  if (credits !== null) nextUser.credits = credits;
+  if (messagesToday !== null) nextUser.messages_today = messagesToday;
+  if (usageData.last_reset_at || usageData.lastResetAt) {
+    nextUser.last_reset_at = usageData.last_reset_at || usageData.lastResetAt;
+  }
+  if (usageData.plan) nextUser.plan = usageData.plan;
+
+  return nextUser;
 }
 
 function looksLikeRawEmyJson(value) {
@@ -369,131 +434,6 @@ function naturalizeOptionVoice(value = '') {
     .trim();
 }
 
-function isTinyAccidentalInput(value = '', imageData = null, payloadExtras = {}) {
-  if (imageData?.imageBase64 || imageData?.imageUrl) return false;
-
-  const hasStructuredIntent = [
-    payloadExtras?.internalPrompt,
-    payloadExtras?.prompt,
-    payloadExtras?.actionId,
-    payloadExtras?.quickActionId,
-    payloadExtras?.featureAction,
-    payloadExtras?.adaptiveAction,
-    payloadExtras?.action,
-    payloadExtras?.source,
-  ].some(Boolean);
-
-  if (hasStructuredIntent) return false;
-
-  const text = String(value || '').trim().replace(/\s+/g, '');
-  if (!text) return false;
-
-  if (/^[\p{L}\p{N}?!.,]$/u.test(text)) return true;
-  if (/^[?!.,;:]+$/u.test(text) && text.length <= 3) return true;
-
-  return Array.from(text).length <= 2 && !/[\p{L}\p{N}]/u.test(text);
-}
-
-function buildTinyAccidentalReply(value = '') {
-  const text = String(value || '').trim();
-  const normalized = text.replace(/\s+/g, '');
-  const looksLikeSingleLetter = /^[\p{L}\p{N}]$/u.test(normalized);
-  const looksLikeSymbolOnly = !looksLikeSingleLetter;
-
-  if (looksLikeSymbolOnly) {
-    const symbolReplies = [
-      'Me manda um pouco mais de contexto para eu te ajudar melhor.',
-      'Me conta rapidinho: vc quer puxar assunto, responder alguém ou melhorar uma mensagem?',
-      'Escolhe uma direção para eu te ajudar melhor: puxar assunto, responder ou melhorar texto?',
-    ];
-
-    const symbolSeed = text
-      .split('')
-      .reduce((hash, char) => hash + char.charCodeAt(0), 0);
-
-    return symbolReplies[Math.abs(symbolSeed) % symbolReplies.length];
-  }
-
-  const replies = [
-    'Oii, acho que veio só uma letra. O que vc queria me contar?',
-    'Oii, não entendi. Me manda um pouco mais de contexto?',
-    'Oii, vc digitou errado ou era só isso mesmo?',
-  ];
-
-  const seed = text
-    .split('')
-    .reduce((hash, char) => hash + char.charCodeAt(0), 0);
-
-  return replies[Math.abs(seed) % replies.length];
-}
-
-function isShortGreetingInput(value = '', imageData = null, payloadExtras = {}) {
-  if (imageData?.imageBase64 || imageData?.imageUrl) return false;
-
-  const hasStructuredIntent = [
-    payloadExtras?.internalPrompt,
-    payloadExtras?.prompt,
-    payloadExtras?.actionId,
-    payloadExtras?.quickActionId,
-    payloadExtras?.featureAction,
-    payloadExtras?.adaptiveAction,
-    payloadExtras?.action,
-    payloadExtras?.source,
-  ].some(Boolean);
-
-  if (hasStructuredIntent) return false;
-
-  const text = String(value || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (!text) return false;
-
-  const shortGreetings = new Set([
-    'oi',
-    'oii',
-    'oiii',
-    'ola',
-    'opa',
-    'e ai',
-    'eai',
-    'fala',
-    'salve',
-    'bom dia',
-    'boa tarde',
-    'boa noite',
-    'tudo bem',
-    'td bem',
-    'tudo bom',
-    'td bom',
-    'como voce esta',
-    'como vc esta',
-    'como voce ta',
-    'como vc ta',
-  ]);
-
-  return shortGreetings.has(text);
-}
-
-function buildShortGreetingReply(value = '') {
-  const text = String(value || '').trim();
-  const replies = [
-    'Oii! Estou pronta pra te ajudar. Me conta: você quer responder alguém, puxar assunto ou melhorar uma mensagem?',
-    'Tudo sim. Me conta o que você precisa resolver agora.',
-    'Bom dia! Quer ajuda para mandar uma mensagem, responder alguém ou começar uma conversa?',
-  ];
-
-  const seed = text
-    .split('')
-    .reduce((hash, char) => hash + char.charCodeAt(0), 0);
-
-  return replies[Math.abs(seed) % replies.length];
-}
-
 function isModeExplanationQuestion(value = '') {
   const text = normalizeIntentText(value);
   if (!text) return false;
@@ -505,86 +445,6 @@ function isModeExplanationQuestion(value = '') {
     /\b(modo|sparks|mind|insight|neutro|ousado|carinhoso|direto|engracado|engraçado|natural|charmoso|charmosa)\b.*\b(faz|serve|funciona|significa|e|é)\b/.test(text) ||
     /\b(me explica os modos|diferenca entre os modos|diferença entre os modos|o que cada modo faz)\b/.test(text)
   );
-}
-
-function getModeExplanationResponse(value = '', currentMode = '') {
-  const text = normalizeIntentText(value);
-
-  if (/\b(qual|que)\s+modo\b.*\b(usar|escolher|devo|melhor)\b/.test(text)) {
-    return [
-      'Depende do que você quer passar:',
-      '',
-      '- Quer segurança? Usa Neutro.',
-      '- Quer parecer espontâneo? Usa Natural.',
-      '- Quer puxar assunto leve? Usa Engraçado.',
-      '- Quer ir direto ao ponto? Usa Direto.',
-      '- Quer ser mais doce? Usa Carinhoso.',
-      '- Quer flertar ou passar confiança? Usa Ousado.',
-      '',
-      'Se você me contar a situação, eu escolho o melhor modo pra você.',
-    ].join('\n');
-  }
-
-  if (/\bsparks\b/.test(text)) {
-    return 'A Emy Sparks cria opções prontas para você escolher, copiar ou ajustar o tom. Ela é boa quando você quer mandar uma mensagem para alguém, continuar uma conversa, puxar assunto ou testar jeitos diferentes de responder.';
-  }
-
-  if (/\bmind\b/.test(text)) {
-    return 'A Emy Mind é mais reflexiva. Ela ajuda quando você precisa entender melhor a situação, organizar o que está sentindo e pensar no melhor caminho antes de mandar qualquer mensagem.';
-  }
-
-  if (/\binsight\b/.test(text)) {
-    return 'A Emy Insight analisa sinais, contexto e intenção. Ela é boa quando você quer entender o que a outra pessoa quis dizer, se existe interesse ou qual próximo passo faz mais sentido.';
-  }
-
-  if (/\bneutro\b/.test(text)) {
-    return 'O modo Neutro cria respostas equilibradas: nem frias, nem exageradas. É o melhor quando você quer uma mensagem segura, natural e que funcione em quase qualquer situação.';
-  }
-
-  if (/\bousad[oa]\b/.test(text)) {
-    return 'O modo Ousado deixa a mensagem mais confiante e provocante, mas sem passar do ponto. É bom para flerte leve ou quando você quer demonstrar atitude.';
-  }
-
-  if (/\bcarinhos[oa]\b/.test(text)) {
-    return 'O modo Carinhoso deixa a mensagem mais doce, acolhedora e próxima. É bom quando você quer demonstrar cuidado sem parecer exagerado.';
-  }
-
-  if (/\bdireto\b/.test(text)) {
-    return 'O modo Direto vai ao ponto. Ele cria respostas mais curtas e claras, boas para quando você não quer enrolar.';
-  }
-
-  if (/\bengracad[oa]\b/.test(text)) {
-    return 'O modo Engraçado tenta deixar a conversa mais leve, divertida e menos travada. É bom para puxar assunto ou quebrar o gelo.';
-  }
-
-  if (/\bnatural\b/.test(text)) {
-    return 'O modo Natural deixa a mensagem com cara de conversa real, como se você tivesse escrito no WhatsApp sem parecer robótico.';
-  }
-
-  if (/\b(esse|este|atual)\s+modo\b/.test(text)) {
-    if (currentMode === 'mind') {
-      return 'A Emy Mind é mais reflexiva. Ela ajuda quando você precisa entender melhor a situação, organizar o que está sentindo e pensar no melhor caminho antes de mandar qualquer mensagem.';
-    }
-    if (currentMode === 'insight') {
-      return 'A Emy Insight analisa sinais, contexto e intenção. Ela é boa quando você quer entender o que a outra pessoa quis dizer, se existe interesse ou qual próximo passo faz mais sentido.';
-    }
-    if (currentMode === 'sparks') {
-      return 'A Emy Sparks cria opções prontas para você escolher, copiar ou ajustar o tom. Ela é boa quando você quer mandar uma mensagem para alguém, continuar uma conversa, puxar assunto ou testar jeitos diferentes de responder.';
-    }
-  }
-
-  return [
-    'Os modos mudam o tom da mensagem que eu vou criar pra você.',
-    '',
-    'Neutro: bom quando você quer uma resposta segura, equilibrada e sem exagero.',
-    'Natural: bom quando quer parecer mais espontâneo, como uma conversa real.',
-    'Engraçado: bom para deixar o clima mais leve e puxar assunto sem pressão.',
-    'Direto: bom quando você quer responder sem enrolar.',
-    'Carinhoso: bom quando quer soar mais doce, atencioso ou próximo.',
-    'Ousado: bom quando quer mais confiança, provocação leve ou flerte.',
-    '',
-    'Na dúvida, usa Neutro. Se quiser soar mais humano e casual, usa Natural.',
-  ].join('\n');
 }
 
 function normalizeIntentText(value = '') {
@@ -1413,8 +1273,8 @@ export function createSendToEmy({
     if (!currentUser?.id) { releaseRequest(); alert('Você precisa estar autenticado para enviar mensagens.'); return; }
 
     const overrideMode = extraOptions.overrideMode || null;
-    const forceUseCredits = Boolean(extraOptions.forceUseCredits);
-    const payloadExtras = extraOptions.payloadExtras || {};
+    const usageRequestId = getUsageRequestId(extraOptions);
+    const payloadExtras = omitClientControlledUsageFields(extraOptions.payloadExtras || {});
     const forcedResponseMode = payloadExtras.forceResponseMode || overrideMode || null;
     const activeModeForIntent = overrideMode || emyMode;
     const preliminaryCurrentCounterpartMessage = extractCounterpartMessageFromText(userText);
@@ -1425,39 +1285,9 @@ export function createSendToEmy({
       currentCounterpartMessage: preliminaryCurrentCounterpartMessage,
       latestCounterpartMessage: preliminaryLatestCounterpartMessage,
     });
-    const intentDoesNotConsumeCredit = [
-      'needs_external_context',
-      'greeting',
-      'mode_explanation',
-    ].includes(emyIntentClassification.type);
-
-    const isLocalMemoryCommand = isMemoryCommandText(userText);
-    const today = getLocalDateKey(new Date());
-    const resetAt = new Date().toISOString();
-    const lastReset = getLocalDateKey(currentUser.last_reset_at);
-    let messagesUsed = Number(currentUser.messages_today || 0);
     let updatedUser = { ...currentUser };
 
-    if (lastReset !== today) {
-      try {
-        await emyApi.auth.updateMe({ messages_today: 0, last_reset_at: resetAt });
-        updatedUser = { ...updatedUser, messages_today: 0, last_reset_at: resetAt };
-        messagesUsed = 0;
-        setUser(updatedUser);
-        window.dispatchEvent(new CustomEvent('emy:user-updated', { detail: { ...updatedUser, messages_today: 0, last_reset_at: resetAt } }));
-      } catch (resetErr) { console.error('[Home] erro ao resetar contador diário:', resetErr); }
-    }
-
     if (!isRequestStillActive()) { releaseRequest(); return; }
-
-    let creditsToConsume = 0;
-    if (updatedUser.plan === 'free') creditsToConsume = (messagesUsed >= 10 || forceUseCredits) ? 1 : 0;
-    else if (updatedUser.plan === 'premium') creditsToConsume = 1;
-    else if (updatedUser.plan === 'deluxe') creditsToConsume = 0;
-    if (isLocalMemoryCommand) creditsToConsume = 0;
-    if (intentDoesNotConsumeCredit) creditsToConsume = 0;
-    if (!isLocalMemoryCommand && updatedUser.plan === 'free' && creditsToConsume > 0) triggerLimitHint();
-    if (!isLocalMemoryCommand && creditsToConsume > 0 && Number(updatedUser.credits || 0) <= 0) { releaseRequest(); setLimitModalOpen(true); return; }
 
     const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const safeImageBase64 = imageData?.imageBase64 ? await compressImageBase64(imageData.imageBase64) : null;
@@ -1574,97 +1404,6 @@ export function createSendToEmy({
       : {};
 
     try {
-      const isTinyInputFallback = isTinyAccidentalInput(userText, imageData, payloadExtras);
-      const isGreetingFallback =
-        emyIntentClassification.type === 'greeting' ||
-        isShortGreetingInput(userText, imageData, payloadExtras);
-      const isModeExplanationFallback = emyIntentClassification.type === 'mode_explanation';
-      const localTextFallback = isTinyInputFallback
-        ? buildTinyAccidentalReply(userText)
-        : isModeExplanationFallback
-          ? getModeExplanationResponse(userText, activeResolvedMode)
-          : isGreetingFallback
-            ? buildShortGreetingReply(userText)
-            : '';
-      const shouldUseSimpleTextFallback = Boolean(localTextFallback);
-
-      if (shouldUseSimpleTextFallback) {
-        await waitForMinimumVisualDelay(responseVisualStartedAt, 450);
-        if (!isRequestStillActive()) return;
-
-        const emyMessage = {
-          role: 'assistant',
-          content: localTextFallback,
-          options: [],
-          timestamp: new Date().toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-          mode: activeResolvedMode,
-          ownerUserId: currentUser.id,
-          tinyInputFallback: isTinyInputFallback,
-          shortGreetingFallback: isGreetingFallback,
-          modeExplanationFallback: isModeExplanationFallback,
-        };
-        const finalMessages = [...newMessages, emyMessage];
-        setMessages(finalMessages);
-        startAutoScroll();
-
-        const newMessagesCount = isLocalMemoryCommand || intentDoesNotConsumeCredit ? messagesUsed : messagesUsed + 1;
-        const finalCredits = Number(updatedUser.credits || 0);
-        await emyApi.auth.updateMe({
-          messages_today: newMessagesCount,
-          credits: finalCredits,
-        });
-        if (!isRequestStillActive()) return;
-
-        const updatedLocalUser = {
-          ...updatedUser,
-          messages_today: newMessagesCount,
-          credits: finalCredits,
-        };
-        setUser((prev) => ({ ...prev, ...updatedLocalUser }));
-        window.dispatchEvent(
-          new CustomEvent('emy:user-updated', {
-            detail: {
-              ...updatedLocalUser,
-              messages_today: newMessagesCount,
-              credits: finalCredits,
-            },
-          })
-        );
-
-        if (!isRequestStillActive()) return;
-
-        const saveData = buildConversationPayload({
-          finalMessages,
-          emyMessage,
-          userText,
-          currentUser,
-        });
-
-        if (currentConvIdState) {
-          saveMutation.mutate({ id: currentConvIdState, data: saveData });
-        } else {
-          const created = await emyApi.entities.Conversation.create(saveData);
-          const createdConversation = { ...created, ...saveData, id: created?.id };
-          setCurrentConvId(created?.id);
-          loadedConvIdRef.current = created?.id;
-          queryClient.setQueryData(
-            ['conversations', currentUser?.id],
-            (old = []) => [
-              createdConversation,
-              ...(Array.isArray(old) ? old : []),
-            ]
-          );
-          await queryClient.invalidateQueries({
-            queryKey: ['conversations', currentUser?.id],
-          });
-        }
-
-        return;
-      }
-
       const conversationHistory = buildRecentConversationForEmy(messages);
       const recentGeneratedOptions = getRecentGeneratedOptionSets(messages);
       const lastGeneratedOptions = getLatestGeneratedOptions(messages);
@@ -1733,21 +1472,22 @@ export function createSendToEmy({
         requestTimestamp: new Date().toISOString(),
       };
       const payload = {
-        userId: currentUser.id,
         message: payloadExtras.message || payloadExtras.internalPrompt || userText,
         mode: activeResolvedMode,
+        requestId: usageRequestId,
+        clientContext: {
+          targetGender,
+          relationshipType,
+        },
         targetGender,
         relationshipType,
         relationship_type: relationshipType,
         targetRelationship: relationshipType,
-        plan: updatedUser.plan || 'free',
-        usingCredits: creditsToConsume > 0,
         intentType: emyIntentClassification.type,
         intentContext: emyIntentClassification.context,
         intentReason: emyIntentClassification.reason,
         shouldGenerateOptions: shouldGenerateSparksOptions,
         needsExternalContext: emyIntentClassification.type === 'needs_external_context',
-        noUsageCharge: intentDoesNotConsumeCredit,
         conversationHistory,
         recentMessages: conversationHistory,
         ...(safeImageBase64 ? { imageBase64: safeImageBase64 } : {}),
@@ -1981,17 +1721,12 @@ export function createSendToEmy({
       setMessages(finalMessages);
       startAutoScroll();
 
-      const supabaseMessagesToday = typeof data?.messagesToday !== 'undefined' ? Number(data.messagesToday) : typeof data?.messages_today !== 'undefined' ? Number(data.messages_today) : null;
-      const shouldSkipUsageCount = isMemoryCommand || isAdaptiveDetailQuestion || intentDoesNotConsumeCredit;
-      const newMessagesCount = shouldSkipUsageCount ? messagesUsed : supabaseMessagesToday !== null && !Number.isNaN(supabaseMessagesToday) ? supabaseMessagesToday : messagesUsed + 1;
-      let finalCredits = shouldSkipUsageCount ? Number(updatedUser.credits || 0) : typeof data?.credits !== 'undefined' ? Number(data.credits) : creditsToConsume > 0 ? Math.max(0, Number(updatedUser.credits || 0) - creditsToConsume) : Number(updatedUser.credits || 0);
+      const usage = data?.usage && typeof data.usage === 'object' ? data.usage : {};
+      const updatedLocalUser = buildUserFromUsage(updatedUser, usage);
       if (!isRequestStillActive()) return;
 
-      await emyApi.auth.updateMe({ messages_today: newMessagesCount, credits: finalCredits });
-      if (!isRequestStillActive()) return;
-      const updatedLocalUser = { ...updatedUser, messages_today: newMessagesCount, credits: finalCredits };
       setUser((prev) => ({ ...prev, ...updatedLocalUser }));
-      window.dispatchEvent(new CustomEvent('emy:user-updated', { detail: { ...updatedLocalUser, messages_today: newMessagesCount, credits: finalCredits } }));
+      window.dispatchEvent(new CustomEvent('emy:user-updated', { detail: updatedLocalUser }));
 
       if (!isRequestStillActive()) return;
 
@@ -2013,8 +1748,7 @@ export function createSendToEmy({
       if (!isRequestStillActive()) return;
 
       if (isLimitError(err)) {
-        const avail = Number(updatedUser?.credits ?? currentUser?.credits ?? user?.credits ?? 0);
-        pendingCreditMessageRef.current = (!forceUseCredits && avail > 0 && !isLocalMemoryCommand) ? { userText, imageData, extraOptions: { ...extraOptions, forceUseCredits: true } } : null;
+        pendingCreditMessageRef.current = null;
         setLimitModalOpen(true);
         return;
       }

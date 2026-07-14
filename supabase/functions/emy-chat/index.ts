@@ -654,16 +654,151 @@ function createServiceClient() {
   );
 }
 
-function assertOwnUser(body: Record<string, unknown>, authUserId: string) {
-  const userId = normalizeText(body.userId || body.user_id || authUserId);
+function createHttpError(message: string, status: number, name = 'HttpError') {
+  const error = new Error(message);
+  error.name = name;
+  (error as Error & { status?: number }).status = status;
+  return error;
+}
 
-  if (!userId || userId !== authUserId) {
-    const error = new Error('Forbidden: userId mismatch');
-    error.name = 'ForbiddenError';
-    throw error;
+function getErrorStatus(error: unknown) {
+  return error instanceof Error && typeof (error as Error & { status?: number }).status === 'number'
+    ? (error as Error & { status: number }).status
+    : undefined;
+}
+
+function normalizeRequestId(value: unknown) {
+  const requestId = normalizeText(value);
+
+  if (!requestId) {
+    throw createHttpError('requestId is required', 400, 'BadRequestError');
   }
 
-  return userId;
+  if (!/^[a-zA-Z0-9._:-]{8,128}$/.test(requestId)) {
+    throw createHttpError('requestId is invalid', 400, 'BadRequestError');
+  }
+
+  return requestId;
+}
+
+function assertClientIdentityDoesNotConflict(body: JsonRecord, authUserId: string) {
+  const providedUserId = normalizeText(body.userId || body.user_id);
+
+  if (providedUserId && providedUserId !== authUserId) {
+    throw createHttpError('Forbidden: userId mismatch', 403, 'ForbiddenError');
+  }
+}
+
+function removeClientControlledBillingFields(body: JsonRecord) {
+  const sanitized = { ...body };
+
+  delete sanitized.userId;
+  delete sanitized.user_id;
+  delete sanitized.plan;
+  delete sanitized.role;
+  delete sanitized.credits;
+  delete sanitized.creditsToConsume;
+  delete sanitized.credits_to_consume;
+  delete sanitized.messages_today;
+  delete sanitized.messagesToday;
+  delete sanitized.subscription_status;
+  delete sanitized.subscriptionStatus;
+  delete sanitized.noUsageCharge;
+  delete sanitized.usingCredits;
+
+  return sanitized;
+}
+
+async function invokeUsageRpc(name: string, params: Record<string, unknown>) {
+  const { data, error } = await createServiceClient().rpc(name, params);
+
+  if (error) {
+    const wrapped = new Error(error.message || `${name} failed`);
+    wrapped.name = 'UsageRpcError';
+    (wrapped as Error & { status?: number; details?: unknown }).status = 500;
+    (wrapped as Error & { status?: number; details?: unknown }).details = error;
+    throw wrapped;
+  }
+
+  return isRecord(data) ? data : {};
+}
+
+function getUsageFromResult(result: JsonRecord) {
+  return isRecord(result.usage) ? result.usage : {};
+}
+
+function getResponsePayloadFromResult(result: JsonRecord) {
+  return isRecord(result.responsePayload) ? result.responsePayload : {};
+}
+
+async function reserveChatUsage(userId: string, requestId: string, mode: string) {
+  return await invokeUsageRpc('reserve_chat_usage', {
+    p_user_id: userId,
+    p_request_id: requestId,
+    p_mode: mode,
+  });
+}
+
+async function confirmChatUsage(userId: string, requestId: string, responsePayload: JsonRecord) {
+  return await invokeUsageRpc('confirm_chat_usage', {
+    p_user_id: userId,
+    p_request_id: requestId,
+    p_response_payload: responsePayload,
+  });
+}
+
+async function failChatUsage(userId: string, requestId: string, errorCode = 'generation_failed') {
+  try {
+    return await invokeUsageRpc('fail_chat_usage', {
+      p_user_id: userId,
+      p_request_id: requestId,
+      p_error_code: errorCode,
+    });
+  } catch {
+    return {};
+  }
+}
+
+function buildTrustedPayload(body: JsonRecord, userId: string, requestId: string, usage: JsonRecord) {
+  const sanitizedBody = removeClientControlledBillingFields(body);
+  const plan = normalizeText(usage.plan).toLowerCase() || 'free';
+
+  return {
+    ...sanitizedBody,
+    requestId,
+    userId,
+    user_id: userId,
+    plan,
+    usingCredits: usage.usedCredit === true,
+    noUsageCharge: false,
+  };
+}
+
+async function readResponseJson(response: Response) {
+  try {
+    const data = await response.clone().json();
+    return isRecord(data) ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function responseHasDeliverablePayload(responseData: JsonRecord) {
+  if (responseData.success === false) return false;
+
+  return true;
+}
+
+function jsonWithUsage(responseData: JsonRecord, usage: JsonRecord, extra: JsonRecord = {}) {
+  return {
+    ...responseData,
+    ...extra,
+    usage,
+    credits: usage.credits,
+    messagesToday: usage.messagesToday,
+    messages_today: usage.messages_today,
+    plan: usage.plan,
+  };
 }
 
 async function handleMemoryAction(
@@ -2890,14 +3025,47 @@ Deno.serve(async (req) => {
   try {
     const body = await readJson(req);
     const authUser = await getAuthedUser(req);
-    const userId = assertOwnUser(body, authUser.id);
-    const memoryResult = await handleMemoryAction(body, userId);
+    const userId = authUser.id;
+    const requestId = normalizeRequestId(body.requestId || body.request_id);
+    const mode = normalizeMode(body);
 
-    if (memoryResult) {
-      return jsonResponse(memoryResult, memoryResult.success === false ? 400 : 200);
+    assertClientIdentityDoesNotConflict(body, userId);
+
+    const reservation = await reserveChatUsage(userId, requestId, mode);
+    const reservationStatus = normalizeText(reservation.status).toLowerCase();
+    const reservationUsage = getUsageFromResult(reservation);
+
+    if (reservationStatus === 'confirmed') {
+      return jsonResponse(
+        jsonWithUsage(getResponsePayloadFromResult(reservation), reservationUsage, {
+          duplicate: true,
+          replayed: true,
+        }),
+      );
     }
 
-    const explicitSelectedMemoryText = getExplicitSelectedMemoryText(body);
+    if (reservation.allowed !== true) {
+      const error = normalizeText(reservation.error) || 'usage_not_allowed';
+      const status =
+        error === 'limit_reached'
+          ? 402
+          : error === 'duplicate_in_progress'
+            ? 409
+            : 409;
+
+      return jsonResponse(
+        {
+          success: false,
+          error,
+          usage: reservationUsage,
+        },
+        status,
+      );
+    }
+
+    const usage = reservationUsage;
+    const trustedBody = buildTrustedPayload(body, userId, requestId, usage);
+    const explicitSelectedMemoryText = getExplicitSelectedMemoryText(trustedBody);
     const useMemories = Boolean(explicitSelectedMemoryText);
     const memoryMode = useMemories ? 'single' : 'none';
     const ignoreMemories = !useMemories;
@@ -2907,7 +3075,7 @@ Deno.serve(async (req) => {
       : null;
 
     const payload = {
-      ...body,
+      ...trustedBody,
       userId,
       user_id: userId,
       memoryMode,
@@ -2925,20 +3093,64 @@ Deno.serve(async (req) => {
       forceSingleMemory: useMemories,
     };
 
-    const naturalMemoryResult = await handleNaturalMemoryCommand(payload, userId);
+    let response: Response;
 
-    if (naturalMemoryResult) {
-      return jsonResponse(naturalMemoryResult);
+    try {
+      const memoryResult = await handleMemoryAction(payload, userId);
+
+      if (memoryResult) {
+        response = jsonResponse(memoryResult, memoryResult.success === false ? 400 : 200);
+      } else {
+        const naturalMemoryResult = await handleNaturalMemoryCommand(payload, userId);
+
+        if (naturalMemoryResult) {
+          response = jsonResponse(naturalMemoryResult);
+        } else {
+          response = await callOpenAI(payload, userId);
+        }
+      }
+
+      const responseData = await readResponseJson(response);
+
+      if (response.status >= 400 || !responseHasDeliverablePayload(responseData)) {
+        await failChatUsage(userId, requestId, normalizeText(responseData.error) || `http_${response.status}`);
+        return response;
+      }
+
+      const confirmation = await confirmChatUsage(userId, requestId, responseData);
+      const confirmationStatus = normalizeText(confirmation.status).toLowerCase();
+      const confirmedUsage = getUsageFromResult(confirmation);
+
+      if (confirmationStatus !== 'confirmed') {
+        await failChatUsage(userId, requestId, normalizeText(confirmation.error) || 'confirm_failed');
+
+        return jsonResponse(
+          {
+            success: false,
+            error: normalizeText(confirmation.error) || 'confirm_failed',
+            usage: confirmedUsage,
+          },
+          500,
+        );
+      }
+
+      return jsonResponse(jsonWithUsage(responseData, confirmedUsage));
+    } catch (generationErr) {
+      await failChatUsage(
+        userId,
+        requestId,
+        generationErr instanceof Error ? generationErr.name || 'generation_failed' : 'generation_failed',
+      );
+
+      throw generationErr;
     }
-
-    return await callOpenAI(payload, userId);
   } catch (err) {
     const status =
       err instanceof Error && err.name === 'AuthError'
         ? 401
         : err instanceof Error && err.name === 'ForbiddenError'
           ? 403
-          : 500;
+          : getErrorStatus(err) || 500;
 
     return jsonResponse(
       {

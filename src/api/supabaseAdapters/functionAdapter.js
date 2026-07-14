@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '@/api/supabaseClient';
+import { withEmyRequestId } from '@/utils/emyRequestId';
 
 export const functionAdapterStatus = 'supabase-edge-functions';
 
@@ -36,8 +37,10 @@ function buildFunctionError(name, error, data) {
 
 export async function invokeFunction(name, payload = {}, options = {}) {
   const functionName = normalizeFunctionName(name);
+  const body = functionName === 'emy-chat' ? withEmyRequestId(payload) : payload;
+
   const { data, error } = await getSupabaseClient().functions.invoke(functionName, {
-    body: payload,
+    body,
     ...options,
   });
 
