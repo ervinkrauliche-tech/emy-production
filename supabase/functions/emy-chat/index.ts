@@ -608,8 +608,11 @@ function getChatAction(body: JsonRecord) {
 
 function shouldChargeChatUsage(body: JsonRecord) {
   const action = getChatAction(body);
+  const memoryAction = getMemoryAction(body);
 
-  return action !== 'adaptive_sparks_suggestions';
+  if (action === 'adaptive_sparks_suggestions') return false;
+
+  return !['list', 'create', 'update', 'delete', 'deactivate'].includes(memoryAction);
 }
 
 function normalizeMode(body: JsonRecord) {
