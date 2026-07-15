@@ -606,6 +606,12 @@ function getChatAction(body: JsonRecord) {
   return normalizeText(body.adaptiveAction || body.action || body.featureAction).toLowerCase();
 }
 
+function shouldChargeChatUsage(body: JsonRecord) {
+  const action = getChatAction(body);
+
+  return action !== 'adaptive_sparks_suggestions';
+}
+
 function normalizeMode(body: JsonRecord) {
   const mode = normalizeText(body.mode || body.resolvedMode).toLowerCase();
 
@@ -731,11 +737,12 @@ function getResponsePayloadFromResult(result: JsonRecord) {
   return isRecord(result.responsePayload) ? result.responsePayload : {};
 }
 
-async function reserveChatUsage(userId: string, requestId: string, mode: string) {
+async function reserveChatUsage(userId: string, requestId: string, mode: string, chargeable: boolean) {
   return await invokeUsageRpc('reserve_chat_usage', {
     p_user_id: userId,
     p_request_id: requestId,
     p_mode: mode,
+    p_chargeable: chargeable,
   });
 }
 
@@ -3028,10 +3035,11 @@ Deno.serve(async (req) => {
     const userId = authUser.id;
     const requestId = normalizeRequestId(body.requestId || body.request_id);
     const mode = normalizeMode(body);
+    const chargeable = shouldChargeChatUsage(body);
 
     assertClientIdentityDoesNotConflict(body, userId);
 
-    const reservation = await reserveChatUsage(userId, requestId, mode);
+    const reservation = await reserveChatUsage(userId, requestId, mode, chargeable);
     const reservationStatus = normalizeText(reservation.status).toLowerCase();
     const reservationUsage = getUsageFromResult(reservation);
 
