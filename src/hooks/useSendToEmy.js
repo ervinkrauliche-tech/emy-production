@@ -30,6 +30,7 @@ const CLIENT_CONTROLLED_USAGE_FIELDS = new Set([
   'request_id',
 ]);
 const RAW_EMY_JSON_FALLBACK = 'Não consegui organizar essa resposta. Tenta gerar de novo.';
+const ENABLE_UNCHARGED_FRONTEND_SPARKS_FALLBACK = false;
 const MESSAGE_STARTER_FALLBACK_TEXTS = [
   'Oi, tava pensando em você e quis puxar assunto.',
   'Me conta uma coisa: como foi seu dia?',
@@ -1753,7 +1754,7 @@ export function createSendToEmy({
         return;
       }
       const errorDetail = getErrorDetail(err);
-      if (shouldGenerateSparksOptions) {
+      if (ENABLE_UNCHARGED_FRONTEND_SPARKS_FALLBACK && shouldGenerateSparksOptions) {
         const planForOptions = String(updatedUser?.plan || 'free').toLowerCase();
         const maxOptions = planForOptions === 'free' ? 3 : 5;
         const fallbackConversationHistory = buildRecentConversationForEmy(messages);
