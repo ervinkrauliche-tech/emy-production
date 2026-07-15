@@ -38,11 +38,27 @@ function buildFunctionError(name, error, data) {
 export async function invokeFunction(name, payload = {}, options = {}) {
   const functionName = normalizeFunctionName(name);
   const body = functionName === 'emy-chat' ? withEmyRequestId(payload) : payload;
+  const supabase = getSupabaseClient();
+  const invokeOptions = { ...options, body };
 
-  const { data, error } = await getSupabaseClient().functions.invoke(functionName, {
-    body,
-    ...options,
-  });
+  if (functionName === 'emy-chat') {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+
+    if (sessionError || !accessToken) {
+      throw buildFunctionError(functionName, sessionError, {
+        success: false,
+        error: 'Authentication required',
+      });
+    }
+
+    invokeOptions.headers = {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${accessToken}`,
+    };
+  }
+
+  const { data, error } = await supabase.functions.invoke(functionName, invokeOptions);
 
   if (error || data?.success === false) {
     throw buildFunctionError(functionName, error, data);
