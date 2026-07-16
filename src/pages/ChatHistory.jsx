@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, MessageSquare, Search, MoreVertical, Clock3, Pencil, X } from 'lucide-react';
 import { format } from 'date-fns';
 import ConversationMenu from '@/components/emy/ConversationMenu';
-import { normalizeConversationTitle } from '@/utils/conversationUtils';
+import { getConversationDisplayTitle } from '@/utils/conversationUtils';
 
 function getConversationDate(conv = {}) {
   const value =
@@ -203,7 +203,7 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <p className="text-[13px] font-bold text-white truncate">
-              {normalizeConversationTitle(conv.title)}
+              {getConversationDisplayTitle(conv)}
             </p>
 
             {profileMeta && (
@@ -288,9 +288,9 @@ function HeaderConversationMenu({
           />
 
           <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.96, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -5, scale: 0.96, filter: 'blur(4px)' }}
+            initial={{ opacity: 0, y: -6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -5, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             className="absolute right-4 top-[58px] z-[71] w-[216px] overflow-hidden rounded-[20px]"
             style={{
@@ -299,8 +299,6 @@ function HeaderConversationMenu({
               border: '1px solid rgba(255,255,255,0.070)',
               boxShadow:
                 '0 18px 48px rgba(0,0,0,0.56), 0 0 22px rgba(122,62,255,0.055)',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
             }}
           >
             <button
@@ -437,7 +435,7 @@ export default function ChatHistory() {
       const query = search.trim().toLowerCase();
       if (!query) return true;
 
-      const title = normalizeConversationTitle(conv.title, '').toLowerCase();
+      const title = getConversationDisplayTitle(conv, '').toLowerCase();
       const preview = String(conv.last_message_preview || '').toLowerCase();
       const profileMeta = getConversationProfileMeta(conv).toLowerCase();
 
@@ -455,7 +453,7 @@ export default function ChatHistory() {
 
   return (
     <div
-      className="fixed inset-0 z-[80] h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden flex flex-col px-0 py-0"
+      className="fixed inset-0 z-[80] h-[100dvh] max-h-[100dvh] min-h-0 overflow-hidden flex items-stretch justify-center md:items-center p-0 md:p-6 lg:p-8"
       style={{ backgroundColor: '#0B0D12' }}
     >
       <div
@@ -478,28 +476,24 @@ export default function ChatHistory() {
       />
 
       <motion.main
-        initial={{ opacity: 0, y: 14, scale: 0.985, filter: 'blur(6px)' }}
-        animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+        initial={{ opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden"
+        className="relative z-10 flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden md:h-[min(760px,calc(100dvh-48px))] md:max-w-[470px] md:rounded-[34px]"
         style={{
           background:
-            'linear-gradient(180deg, rgba(19,22,30,0.985), rgba(9,11,16,0.985))',
+            'linear-gradient(180deg, #13161E, #090B10)',
           border: '1px solid rgba(255,255,255,0.075)',
           boxShadow:
             '0 26px 80px rgba(0,0,0,0.58), 0 0 34px rgba(122,62,255,0.045)',
-          backdropFilter: 'blur(24px)',
-          WebkitBackdropFilter: 'blur(24px)',
         }}
       >
         <div
           className="relative z-30 flex items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-2.5 flex-shrink-0"
           style={{
-            background:
-              'linear-gradient(180deg, rgba(19,22,30,0.92), rgba(19,22,30,0.58), rgba(19,22,30,0.18))',
+          background:
+              'linear-gradient(180deg, #13161E, #11141B)',
             borderBottom: '1px solid rgba(255,255,255,0.045)',
-            backdropFilter: 'blur(18px)',
-            WebkitBackdropFilter: 'blur(18px)',
           }}
         >
           <Link to={createPageUrl('Home')} className="no-underline">
@@ -579,7 +573,7 @@ export default function ChatHistory() {
             transition={{ duration: 0.2 }}
             className="flex items-center gap-2.5 px-3.5 h-10 rounded-full"
             style={{
-              backgroundColor: 'rgba(17,19,26,0.70)',
+              backgroundColor: '#11131A',
               border: '1px solid rgba(255,255,255,0.060)',
               boxShadow: search.trim() ? '0 0 18px rgba(122,62,255,0.08)' : 'none',
             }}
@@ -657,9 +651,9 @@ export default function ChatHistory() {
                       {group.items.map((conv, index) => (
                         <motion.div
                           key={conv.id}
-                          initial={{ opacity: 0, y: 10, filter: 'blur(3px)' }}
-                          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                          exit={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 8 }}
                           transition={{
                             delay: Math.min(index * 0.035, 0.18),
                             duration: 0.22,

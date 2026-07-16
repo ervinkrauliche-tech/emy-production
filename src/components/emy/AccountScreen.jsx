@@ -424,8 +424,6 @@ function EditProfileModal({ user, onClose, onSave }) {
       className="fixed inset-0 z-[100] flex items-end justify-center"
       style={{
         backgroundColor: 'rgba(0,0,0,0.68)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
       }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -833,8 +831,6 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
               background: isFloatingLayout
                 ? 'rgba(3,5,9,0.30)'
                 : 'radial-gradient(circle at 50% 0%, rgba(212,175,55,0.045), transparent 26%), #0B0D12',
-              backdropFilter: isFloatingLayout ? 'blur(6px)' : undefined,
-              WebkitBackdropFilter: isFloatingLayout ? 'blur(6px)' : undefined,
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -863,7 +859,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
     isFloatingLayout
       ? {
           background:
-            'linear-gradient(180deg, rgba(19,22,30,0.985), rgba(10,12,17,0.985))',
+            'linear-gradient(180deg, #13161E, #0A0C11)',
           border: '1px solid rgba(255,255,255,0.075)',
           boxShadow:
             '0 24px 64px rgba(0,0,0,0.66), 0 0 28px rgba(122,62,255,0.055)',
@@ -889,8 +885,6 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     color: '#E8EAF0',
                     zIndex: 35,
                     marginBottom: -44,
-                    backdropFilter: 'blur(14px)',
-                    WebkitBackdropFilter: 'blur(14px)',
                   }}
                   aria-label="Voltar"
                 >
@@ -973,8 +967,8 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     className={`${isFloatingLayout ? '' : 'rounded-[24px]'} overflow-hidden`}
                     style={{
                       background: isFloatingLayout
-                        ? 'transparent'
-                        : 'linear-gradient(180deg, rgba(22,25,34,0.78), rgba(13,15,21,0.92))',
+                        ? '#101218'
+                        : 'linear-gradient(180deg, #161922, #0D0F15)',
                       border: isFloatingLayout
                         ? '1px solid rgba(255,255,255,0.050)'
                         : '1px solid rgba(255,255,255,0.070)',
@@ -999,8 +993,8 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     className={`${isFloatingLayout ? '' : 'rounded-[24px]'} overflow-hidden`}
                     style={{
                       background: isFloatingLayout
-                        ? 'transparent'
-                        : 'linear-gradient(180deg, rgba(22,25,34,0.78), rgba(13,15,21,0.92))',
+                        ? '#101218'
+                        : 'linear-gradient(180deg, #161922, #0D0F15)',
                       border: isFloatingLayout
                         ? '1px solid rgba(255,255,255,0.050)'
                         : planCfg.key === 'deluxe'

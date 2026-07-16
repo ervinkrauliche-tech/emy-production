@@ -2056,8 +2056,6 @@ function MobileProfileQuickMenu({
         border: '1px solid rgba(255,255,255,0.060)',
         boxShadow:
           '0 16px 42px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.025)',
-        backdropFilter: 'blur(18px)',
-        WebkitBackdropFilter: 'blur(18px)',
       }}
     >
       <button
@@ -2443,7 +2441,7 @@ function MobileCleanMenu({
             className="flex-1 h-[52px] rounded-full flex items-center overflow-hidden text-left"
             style={{
               background:
-                'linear-gradient(180deg, rgba(22,25,34,0.94), rgba(13,15,21,0.86))',
+                'linear-gradient(180deg, #161922, #0D0F15)',
               border: '1px solid rgba(255,255,255,0.075)',
               color: '#E8EAF0',
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035)',
@@ -3549,9 +3547,7 @@ const isConversationArchived = (conv) => {
             className="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden px-4 py-5"
             style={{
               background:
-                'radial-gradient(circle at 50% 46%, rgba(167,139,250,0.055), transparent 30%), rgba(3,5,9,0.58)',
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
+                'radial-gradient(circle at 50% 46%, rgba(167,139,250,0.045), transparent 30%), rgba(3,5,9,0.72)',
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -3567,7 +3563,7 @@ const isConversationArchived = (conv) => {
               style={{
                 height: 'min(680px, calc(100dvh - 42px))',
                 background:
-                  'linear-gradient(180deg, rgba(19,22,30,0.992), rgba(10,12,17,0.992))',
+                  'linear-gradient(180deg, #13161E, #0A0C11)',
                 border: '1px solid rgba(255,255,255,0.085)',
                 boxShadow:
                   '0 24px 64px rgba(0,0,0,0.70), 0 0 28px rgba(122,62,255,0.065)',

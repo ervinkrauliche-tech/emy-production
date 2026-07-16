@@ -2743,6 +2743,7 @@ export default function Home() {
 
       const exactTitles = new Set([
         'nova conversa',
+        'primeira conversa',
         'oi',
         'ola',
         'e ai',
@@ -2803,9 +2804,7 @@ export default function Home() {
     (items = [], fallback = '') => {
       const messagesList = Array.isArray(items) ? items : [];
 
-      const candidates = [...messagesList]
-        .reverse()
-        .filter((msg) => msg?.role === 'user');
+      const candidates = messagesList.filter((msg) => msg?.role === 'user');
 
       for (const msg of candidates) {
         const content = String(msg?.content || '').trim();

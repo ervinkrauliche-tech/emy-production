@@ -1098,7 +1098,7 @@ function AvatarBlock() {
           height: 300,
           background:
             'radial-gradient(circle, rgba(123,61,255,1) 0%, rgba(123,61,255,0.58) 34%, rgba(212,175,55,0.14) 52%, transparent 74%)',
-          filter: 'blur(78px)',
+          filter: 'blur(28px)',
         }}
       />
 
@@ -1114,7 +1114,7 @@ function AvatarBlock() {
           height: 235,
           background:
             'radial-gradient(circle, rgba(255,198,107,1) 0%, rgba(255,198,107,0.46) 38%, rgba(123,61,255,0.16) 58%, transparent 74%)',
-          filter: 'blur(42px)',
+          filter: 'blur(20px)',
         }}
       />
 
@@ -1232,7 +1232,7 @@ export default function LoginScreen({ onAuthSuccess }) {
             transform: 'translateX(-50%)',
             background:
               'linear-gradient(180deg, rgba(123,61,255,0.18) 0%, rgba(123,61,255,0.095) 38%, rgba(123,61,255,0.035) 68%, transparent 100%)',
-            filter: 'blur(54px)',
+            filter: 'blur(22px)',
             borderRadius: '0 0 50% 50%',
           }}
         />
@@ -1249,7 +1249,7 @@ export default function LoginScreen({ onAuthSuccess }) {
             borderRadius: '50%',
             background:
               'radial-gradient(circle, rgba(122,62,255,0.086) 0%, rgba(212,175,55,0.030) 46%, transparent 72%)',
-            filter: 'blur(70px)',
+            filter: 'blur(26px)',
             top: '26dvh',
             left: '50%',
             transform: 'translate(-50%, -50%)',
@@ -1268,7 +1268,7 @@ export default function LoginScreen({ onAuthSuccess }) {
             borderRadius: '50%',
             background:
               'radial-gradient(circle, rgba(122,62,255,0.052) 0%, rgba(212,175,55,0.018) 46%, transparent 74%)',
-            filter: 'blur(66px)',
+            filter: 'blur(24px)',
             top: '58dvh',
             left: '50%',
             transform: 'translate(-50%, -50%)',

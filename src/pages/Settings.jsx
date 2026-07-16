@@ -531,7 +531,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
       }
       style={{
         background: useDesktopFrame
-          ? 'linear-gradient(180deg, rgba(19,22,30,0.992), rgba(10,12,17,0.992))'
+          ? 'linear-gradient(180deg, #13161E, #0A0C11)'
           : 'transparent',
         border: useDesktopFrame ? '1px solid rgba(255,255,255,0.085)' : 'none',
         boxShadow: useDesktopFrame
@@ -543,7 +543,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
         className="absolute inset-x-0 top-0 h-28 pointer-events-none"
         style={{
           background:
-            'linear-gradient(180deg, rgba(19,22,30,0.96), rgba(13,15,21,0.62), rgba(13,15,21,0))',
+            'linear-gradient(180deg, #13161E, #11141B)',
           zIndex: 0,
         }}
       />
@@ -551,7 +551,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
       <div
         className="relative z-30 flex items-start gap-3 px-5 pt-5 pb-4 flex-shrink-0 pointer-events-none"
         style={{
-          background: 'linear-gradient(180deg, rgba(11,13,18,0.96), rgba(11,13,18,0.86), rgba(11,13,18,0))',
+          background: 'linear-gradient(180deg, #0B0D12, #0B0D12)',
         }}
       >
         {embedded ? (
@@ -1392,8 +1392,6 @@ function SelectionSheet({ group, value, onClose, onSelect }) {
             className="fixed inset-0 z-40"
             style={{
               background: 'rgba(0,0,0,0.54)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1574,8 +1572,6 @@ function ChangePasswordModal({ open, user, onClose }) {
         className="fixed inset-0 z-50"
         style={{
           backgroundColor: 'rgba(0,0,0,0.62)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
         }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -1732,8 +1728,6 @@ function ConfirmModal({
         className="fixed inset-0 z-50"
         style={{
           backgroundColor: 'rgba(0,0,0,0.62)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
         }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

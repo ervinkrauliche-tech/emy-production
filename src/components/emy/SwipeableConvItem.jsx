@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { emyApi } from '@/api/emyBackendClient';
 import { useQueryClient } from '@tanstack/react-query';
-import { normalizeConversationTitle } from '@/utils/conversationUtils';
+import { getConversationDisplayTitle } from '@/utils/conversationUtils';
 
 
 const PROFILE_SUFFIX_NORMAL_PATTERN =
@@ -466,7 +466,10 @@ export default function SwipeableConvItem({
     safeConv.chat_title ||
     'Conversa sem título';
   const title = stripConversationProfileFromTitle(
-    normalizeConversationTitle(rawTitle, 'Conversa sem título')
+    getConversationDisplayTitle(
+      { ...safeConv, title: rawTitle },
+      'Conversa sem título'
+    )
   );
   const inlineProfileMeta = sanitizeConversationProfileMeta(
     profileMeta || safeConv.profileMeta || safeConv.__profileMeta || ''

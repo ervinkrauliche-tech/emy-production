@@ -1021,8 +1021,6 @@ export default function ProjectsOverlay({
         style={{
           background:
             'linear-gradient(180deg, rgba(4,6,10,0.48), rgba(3,5,9,0.62)), radial-gradient(circle at 50% 38%, rgba(167,139,250,0.052), transparent 28%)',
-          backdropFilter: 'blur(14px) saturate(1.04)',
-          WebkitBackdropFilter: 'blur(14px) saturate(1.04)',
         }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -1037,12 +1035,10 @@ export default function ProjectsOverlay({
               ? 'min(520px, calc(100dvh - 18px))'
               : 'min(720px, calc(100dvh - 18px))',
             background:
-              'linear-gradient(180deg, rgba(24,27,36,0.82), rgba(11,13,18,0.80))',
+              'linear-gradient(180deg, #171B25, #0B0D12)',
             border: '1px solid rgba(255,255,255,0.085)',
             boxShadow:
               '0 30px 90px rgba(0,0,0,0.62), 0 0 34px rgba(122,62,255,0.055), inset 0 1px 0 rgba(255,255,255,0.040)',
-            backdropFilter: 'blur(24px) saturate(1.05)',
-            WebkitBackdropFilter: 'blur(24px) saturate(1.05)',
           }}
           initial={{ opacity: 0, y: 14, scale: 0.99 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1118,7 +1114,6 @@ export default function ProjectsOverlay({
               className="absolute inset-0 z-30 flex items-center justify-center"
               style={{
                 background: 'rgba(7,9,13,0.38)',
-                backdropFilter: 'blur(8px)',
               }}
             >
               <Loader2 size={22} className="animate-spin" style={{ color: '#C4B5FD' }} />

@@ -234,7 +234,7 @@ function SegmentedTabs({ tab, onTabChange }) {
     <div
       className="relative z-10 mx-4 mb-5 p-1 rounded-[18px] flex"
       style={{
-        background: 'rgba(17,19,26,0.76)',
+        background: '#11131A',
         border: '1px solid rgba(255,255,255,0.06)',
         boxShadow: '0 10px 24px rgba(0,0,0,0.18)',
       }}
@@ -255,7 +255,7 @@ function SegmentedTabs({ tab, onTabChange }) {
                 layoutId="subscriptionTabBg"
                 className="absolute inset-0 rounded-[14px]"
                 style={{
-                  background: 'linear-gradient(180deg, rgba(255,255,255,0.070), rgba(255,255,255,0.030))',
+                  background: 'linear-gradient(180deg, #252936, #171A23)',
                   border: '1px solid rgba(255,255,255,0.07)',
                   boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035)',
                 }}
@@ -278,7 +278,7 @@ function ComingSoonBox({ type = 'plans' }) {
       animate={{ opacity: 1, y: 0 }}
       className="rounded-[26px] p-5 text-center mb-5 relative overflow-hidden"
       style={{
-        background: 'linear-gradient(180deg, rgba(19,22,30,0.82), rgba(13,15,21,0.76))',
+        background: 'linear-gradient(180deg, #151821, #0D0F15)',
         border: '1px solid rgba(255,255,255,0.065)',
         boxShadow: '0 16px 36px rgba(0,0,0,0.20)',
       }}
@@ -383,8 +383,8 @@ function PlanCard({
       className="relative overflow-hidden rounded-[26px] cursor-pointer"
       style={{
         background: selectedOrActive
-          ? `linear-gradient(180deg, ${theme.soft}, rgba(17,19,26,0.78))`
-          : 'linear-gradient(180deg, rgba(22,25,34,0.78), rgba(16,18,24,0.72))',
+          ? 'linear-gradient(180deg, #181B25, #101218)'
+          : 'linear-gradient(180deg, #161922, #101218)',
         border: `1px solid ${selectedOrActive ? theme.border : 'rgba(255,255,255,0.060)'}`,
         boxShadow: selectedOrActive
           ? `0 0 24px ${theme.glow}, 0 14px 32px rgba(0,0,0,0.22)`
@@ -571,8 +571,8 @@ function CreditsComingSoon({
               className="rounded-[24px] p-5 relative overflow-hidden"
               style={{
                 background: popular
-                  ? 'linear-gradient(180deg, rgba(212,175,55,0.070), rgba(17,19,26,0.78))'
-                  : 'linear-gradient(180deg, rgba(22,25,34,0.76), rgba(16,18,24,0.70))',
+                  ? 'linear-gradient(180deg, #1B1820, #101218)'
+                  : 'linear-gradient(180deg, #161922, #101218)',
                 border: popular
                   ? '1px solid rgba(212,175,55,0.20)'
                   : '1px solid rgba(255,255,255,0.060)',
@@ -655,7 +655,7 @@ function CreditsComingSoon({
       <div
         className="rounded-[22px] p-4 mt-5"
         style={{
-          background: 'rgba(255,255,255,0.025)',
+          background: '#11131A',
           border: '1px solid rgba(255,255,255,0.055)',
         }}
       >
@@ -972,8 +972,6 @@ export default function SubscriptionOverlay({ isOpen, onClose, user: initialUser
             style={{
               background:
                 'linear-gradient(180deg, rgba(4,6,10,0.48), rgba(4,6,10,0.64))',
-              backdropFilter: 'blur(13px) saturate(1.05)',
-              WebkitBackdropFilter: 'blur(13px) saturate(1.05)',
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -986,20 +984,18 @@ export default function SubscriptionOverlay({ isOpen, onClose, user: initialUser
             style={{ color: '#F5F7FB' }}
           >
       <motion.div
-        initial={{ opacity: 0, y: 14, scale: 0.985, filter: 'blur(5px)' }}
-        animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+        initial={{ opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
         className="relative z-10 pointer-events-auto w-full h-screen md:h-[min(820px,calc(100vh-56px))] md:max-h-[820px] md:max-w-[470px] lg:max-w-[490px] md:rounded-[34px] overflow-hidden flex flex-col"
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
         style={{
           background:
-            'linear-gradient(180deg, rgba(24,27,36,0.78), rgba(12,14,20,0.76))',
+            'linear-gradient(180deg, #171B25, #0C0E14)',
           border: '1px solid rgba(255,255,255,0.085)',
           boxShadow:
             '0 28px 90px rgba(0,0,0,0.62), 0 0 34px rgba(122,62,255,0.060), inset 0 1px 0 rgba(255,255,255,0.040)',
-          backdropFilter: 'blur(28px) saturate(1.08)',
-          WebkitBackdropFilter: 'blur(28px) saturate(1.08)',
         }}
       >
         <PageHeader activePlan={activePlan} onClose={handleClose} />

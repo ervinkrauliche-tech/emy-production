@@ -613,6 +613,20 @@ export function detectSparkIntent(text = '') {
   }
 
   if (
+    lower.includes('visualizou') &&
+    (
+      lower.includes('assunto') ||
+      lower.includes('falar') ||
+      lower.includes('escola') ||
+      lower.includes('aconteceu') ||
+      lower.includes('aconteceu com nos') ||
+      lower.includes('aconteceu com a gente')
+    )
+  ) {
+    return 'start_topic';
+  }
+
+  if (
     lower.includes('ansios') ||
     lower.includes('demorou') ||
     lower.includes('visualizou') ||

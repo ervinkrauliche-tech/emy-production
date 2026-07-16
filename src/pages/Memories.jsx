@@ -317,9 +317,7 @@ export default function Memories() {
         className="sticky top-0 z-20 flex items-center gap-3 px-4 pt-5 pb-4 flex-shrink-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(11,13,18,0.96), rgba(11,13,18,0.76), rgba(11,13,18,0))',
-          backdropFilter: 'blur(14px)',
-          WebkitBackdropFilter: 'blur(14px)',
+            'linear-gradient(180deg, #0B0D12, #0B0D12)',
         }}
       >
         <Link to={createPageUrl('Settings')}>
@@ -328,7 +326,7 @@ export default function Memories() {
 aria-label="Voltar"
             className="w-10 h-10 rounded-2xl flex items-center justify-center"
             style={{
-              backgroundColor: 'rgba(17,19,26,0.72)',
+              backgroundColor: '#11131A',
               border: '1px solid rgba(255,255,255,0.065)',
             }}
           >
@@ -355,7 +353,7 @@ aria-label="Voltar"
           className="rounded-[28px] overflow-hidden mb-4"
           style={{
             background:
-              'linear-gradient(180deg, rgba(21,24,33,0.76), rgba(17,19,26,0.70))',
+              'linear-gradient(180deg, #151821, #11131A)',
             border: '1px solid rgba(255,255,255,0.06)',
             boxShadow: '0 14px 34px rgba(0,0,0,0.17)',
           }}
@@ -540,8 +538,6 @@ aria-label="Voltar"
               className="fixed inset-0 z-40"
               style={{
                 background: 'rgba(0,0,0,0.56)',
-                backdropFilter: 'blur(8px)',
-                WebkitBackdropFilter: 'blur(8px)',
               }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

@@ -497,6 +497,36 @@ function wantsGeneralAdvice(value = '') {
   );
 }
 
+function isSparksTopicGuidanceQuestion(value = '') {
+  const text = normalizeIntentText(value);
+
+  return (
+    /\b(visualizou|nao respondeu|não respondeu|sumiu|ficou quieta|ficou quieto)\b/.test(text) &&
+    /\b(sobre o que|oq|assunto|falar|complemento|continuar|escola|aconteceu|nos dois|a gente)\b/.test(text)
+  ) || (
+    /\b(sobre o que|qual assunto|que assunto|complemento|sentido|contexto)\b/.test(text) &&
+    /\b(posso|melhor|devo|falo|falar|mandar|continuar)\b/.test(text)
+  );
+}
+
+function buildSparksTopicGuidanceIntro(value = '') {
+  const text = normalizeIntentText(value);
+
+  if (text.includes('escola')) {
+    return 'Eu iria por um gancho leve da escola, porque parece natural e fácil de responder.';
+  }
+
+  if (text.includes('aconteceu') || text.includes('nos dois') || text.includes('a gente')) {
+    return 'Eu iria por algo que aconteceu entre vocês, porque fica mais pessoal sem parecer forçado.';
+  }
+
+  if (text.includes('visualizou') || text.includes('nao respondeu') || text.includes('não respondeu')) {
+    return 'Como ela só visualizou, eu manteria leve e mandaria algo com cara de continuação natural.';
+  }
+
+  return 'Eu escolheria um gancho simples e específico, sem explicar demais.';
+}
+
 function hasQuotedOrPastedContext(value = '') {
   const raw = String(value || '').trim();
   const text = normalizeIntentText(raw);
@@ -719,13 +749,34 @@ function sanitizeSparkOptionText(value = '', personalization = null) {
   return cleaned;
 }
 
+function looksLikeAdviceInsteadOfCopyableMessage(value = '') {
+  const text = normalizeGeneratedText(value);
+  if (!text) return false;
+
+  return [
+    /\beu esperaria\b/,
+    /\bespera(?:ria)? um pouco\b/,
+    /\bsegura um pouco\b/,
+    /\bnao manda\b/,
+    /\bnão manda\b/,
+    /\bdeixa (?:a pessoa|ela|ele) respirar\b/,
+    /\bse (?:ela|ele) quiser (?:ela|ele) volta\b/,
+    /\bmantem o plano\b/,
+    /\bn[aã]o age? por impulso\b/,
+    /\bsem agir por impulso\b/,
+    /\bmelhor esperar\b/,
+    /\bo proximo passo e\b/,
+    /\bo próximo passo é\b/,
+  ].some((pattern) => pattern.test(text));
+}
+
 function sanitizeSparkOptions(options = [], personalization = null) {
   return (Array.isArray(options) ? options : [])
     .map((option) => ({
       ...(option && typeof option === 'object' ? option : {}),
       text: sanitizeSparkOptionText(getOptionText(option), personalization),
     }))
-    .filter((option) => option.text);
+    .filter((option) => option.text && !looksLikeAdviceInsteadOfCopyableMessage(option.text));
 }
 
 function normalizeContextToken(value = '') {
@@ -1690,8 +1741,14 @@ export function createSendToEmy({
       if (!isRequestStillActive()) return;
 
       const rawAssistantContent = data?.message || data?.reply || '';
+      const shouldUseTopicGuidanceIntro =
+        responseMode === 'sparks' &&
+        normalizedOptions.length > 0 &&
+        isSparksTopicGuidanceQuestion(userText);
       const safeContent = looksLikeRawEmyJson(rawAssistantContent)
         ? RAW_EMY_JSON_FALLBACK
+        : shouldUseTopicGuidanceIntro
+          ? buildSparksTopicGuidanceIntro(userText)
         : normalizedOptions.length === 0 && isOptionsHeaderText(rawAssistantContent)
           ? 'Me conta um pouco mais para eu te ajudar melhor.'
           : rawAssistantContent || (normalizedOptions.length > 0 ? 'Separei algumas opções para você.' : 'Aqui vai.');
