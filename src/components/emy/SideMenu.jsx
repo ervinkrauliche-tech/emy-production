@@ -2219,11 +2219,6 @@ function MobileCleanMenu({
   const openSettings = () => {
     setProfileMenuOpen(false);
 
-    if (isWideMenu && onOpenSettingsOverlay) {
-      onOpenSettingsOverlay();
-      return;
-    }
-
     goTo('Settings');
   };
 

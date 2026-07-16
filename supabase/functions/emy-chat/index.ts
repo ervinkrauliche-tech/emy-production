@@ -741,7 +741,7 @@ function getResponsePayloadFromResult(result: JsonRecord) {
 }
 
 async function reserveChatUsage(userId: string, requestId: string, mode: string, chargeable: boolean) {
-  return await invokeUsageRpc('reserve_chat_usage', {
+  return await invokeUsageRpc('reserve_chat_usage_v2', {
     p_user_id: userId,
     p_request_id: requestId,
     p_mode: mode,
@@ -895,6 +895,28 @@ async function handleMemoryAction(
   }
 
   return null;
+}
+
+function handleInternalNoChargeAction(body: JsonRecord) {
+  const action = getChatAction(body);
+
+  if (action !== 'adaptive_sparks_suggestions') return null;
+
+  const memoryText = getExplicitSelectedMemoryText(body);
+  const selectedMemory = memoryText ? [{ text: memoryText, memory_text: memoryText }] : [];
+  const suggestions = buildDefaultAdaptiveSuggestions(selectedMemory);
+
+  return {
+    success: true,
+    message: '',
+    reply: '',
+    resolvedMode: 'sparks',
+    conversationTitle: 'Sugestões da Emy',
+    title: 'Sugestões da Emy',
+    suggestions,
+    quickActions: suggestions,
+    adaptiveSparks: true,
+  };
 }
 
 function getMemoryText(memory: unknown) {
@@ -3112,12 +3134,18 @@ Deno.serve(async (req) => {
       if (memoryResult) {
         response = jsonResponse(memoryResult, memoryResult.success === false ? 400 : 200);
       } else {
-        const naturalMemoryResult = await handleNaturalMemoryCommand(payload, userId);
+        const internalNoChargeResult = handleInternalNoChargeAction(payload);
 
-        if (naturalMemoryResult) {
-          response = jsonResponse(naturalMemoryResult);
+        if (internalNoChargeResult) {
+          response = jsonResponse(internalNoChargeResult);
         } else {
-          response = await callOpenAI(payload, userId);
+          const naturalMemoryResult = await handleNaturalMemoryCommand(payload, userId);
+
+          if (naturalMemoryResult) {
+            response = jsonResponse(naturalMemoryResult);
+          } else {
+            response = await callOpenAI(payload, userId);
+          }
         }
       }
 

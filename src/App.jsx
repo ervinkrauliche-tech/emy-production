@@ -28,6 +28,8 @@ const mainPageKey = mainPage ?? Object.keys(Pages)[0];
 const MainPage = mainPageKey ? Pages[mainPageKey] : <></>;
 const EMY_LOGIN_CHAT_ENTRY_KEY = 'emy_login_chat_entry';
 const EMY_AUTH_LINK_ERROR_KEY = 'emy_auth_link_error';
+const EMY_SIGNUP_WELCOME_PENDING_KEY = 'emy_signup_welcome_pending';
+const EMY_SIGNUP_WELCOME_USER_PREFIX = 'emy_signup_welcome_pending:';
 
 function isRecoveryAuthUrl(sourceUrl = null) {
   if (typeof window === 'undefined' && !sourceUrl) return false;
@@ -111,6 +113,7 @@ function getAuthCallbackParams(sourceUrl = null) {
     code: getParam('code'),
     accessToken: getParam('access_token'),
     refreshToken: getParam('refresh_token'),
+    type: getParam('type'),
   };
 }
 
@@ -140,6 +143,19 @@ async function completeSupabaseAuthCallback(params) {
   }
 
   return data.session;
+}
+
+function markSignupWelcomePending(userId) {
+  if (typeof window === 'undefined' || !userId) return;
+
+  try {
+    window.sessionStorage.setItem(EMY_SIGNUP_WELCOME_PENDING_KEY, '1');
+    window.localStorage.setItem(`${EMY_SIGNUP_WELCOME_USER_PREFIX}${userId}`, String(Date.now()));
+  } catch {}
+}
+
+function hasAuthCallbackParams(params = {}) {
+  return Boolean(params.callbackError || params.code || (params.accessToken && params.refreshToken));
 }
 
 const LayoutWrapper = ({ children, currentPageName }) =>
@@ -285,16 +301,19 @@ function AuthCallbackRoute() {
           return;
         }
 
-        await completeSupabaseAuthCallback(getAuthCallbackParams());
+        const callbackParams = getAuthCallbackParams();
+        await completeSupabaseAuthCallback(callbackParams);
 
         const confirmedUser = await checkUserAuth();
 
         if (isActive) {
           if (confirmedUser) {
             try {
-              sessionStorage.setItem('emy_signup_welcome_pending', '1');
               sessionStorage.setItem(EMY_LOGIN_CHAT_ENTRY_KEY, '1');
             } catch {}
+            if (callbackParams.type === 'signup') {
+              markSignupWelcomePending(confirmedUser.id);
+            }
           }
 
           navigate(confirmedUser ? '/' : '/login', { replace: true });
@@ -356,7 +375,8 @@ function NativeAuthDeepLinkHandler() {
           return;
         }
 
-        await completeSupabaseAuthCallback(getAuthCallbackParams(callbackUrl));
+        const callbackParams = getAuthCallbackParams(callbackUrl);
+        await completeSupabaseAuthCallback(callbackParams);
 
         const confirmedUser = await checkUserAuth();
 
@@ -364,9 +384,11 @@ function NativeAuthDeepLinkHandler() {
 
         if (confirmedUser) {
           try {
-            sessionStorage.setItem('emy_signup_welcome_pending', '1');
             sessionStorage.setItem(EMY_LOGIN_CHAT_ENTRY_KEY, '1');
           } catch {}
+          if (callbackParams.type === 'signup') {
+            markSignupWelcomePending(confirmedUser.id);
+          }
 
           navigate('/', { replace: true });
         } else {
@@ -408,6 +430,70 @@ function NativeAuthDeepLinkHandler() {
       listener?.remove?.();
     };
   }, [checkUserAuth, navigate]);
+
+  return null;
+}
+
+function WebAuthCallbackBridge() {
+  const { checkUserAuth } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const handledRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (handledRef.current || typeof window === 'undefined') return;
+    if (location.pathname === '/auth/callback') return;
+
+    const callbackParams = getAuthCallbackParams();
+    if (!hasAuthCallbackParams(callbackParams)) return;
+
+    handledRef.current = true;
+    let isActive = true;
+
+    const handleRootAuthCallback = async () => {
+      try {
+        if (isRecoveryAuthUrl()) {
+          navigate(getRecoveryRouteTarget(), { replace: true });
+          return;
+        }
+
+        await completeSupabaseAuthCallback(callbackParams);
+        const confirmedUser = await checkUserAuth();
+
+        if (!isActive) return;
+
+        if (confirmedUser) {
+          try {
+            sessionStorage.setItem(EMY_LOGIN_CHAT_ENTRY_KEY, '1');
+          } catch {}
+
+          if (callbackParams.type === 'signup') {
+            markSignupWelcomePending(confirmedUser.id);
+          }
+        }
+
+        navigate(confirmedUser ? '/' : '/login', { replace: true });
+      } catch (error) {
+        if (import.meta.env.DEV) {
+          console.error('Supabase web auth callback failed:', getSafeAuthCallbackError(error));
+        }
+
+        if (isActive) {
+          try {
+            sessionStorage.setItem(EMY_AUTH_LINK_ERROR_KEY, 'invalid_or_expired');
+          } catch {}
+
+          navigate('/login', { replace: true });
+        }
+      }
+    };
+
+    handleRootAuthCallback();
+
+    return () => {
+      isActive = false;
+    };
+  }, [checkUserAuth, location.pathname, navigate]);
 
   return null;
 }
@@ -480,7 +566,8 @@ const AuthenticatedApp = () => {
       ))}
 
       <Route path="/Projects" element={<AnimatedPage><Projects /></AnimatedPage>} />
-      <Route path="/Settings" element={<AnimatedPage><Settings /></AnimatedPage>} />
+      <Route path="/Settings" element={<Settings />} />
+      <Route path="/settings" element={<Navigate to="/Settings" replace />} />
       <Route path="/Memories" element={<AnimatedPage><Memories /></AnimatedPage>} />
       <Route path="/Situations" element={<AnimatedPage><LayoutWrapper currentPageName="Situations"><Situations /></LayoutWrapper></AnimatedPage>} />
       <Route path="/MyEvolution" element={<AnimatedPage><LayoutWrapper currentPageName="MyEvolution"><MyEvolution /></LayoutWrapper></AnimatedPage>} />
@@ -588,6 +675,7 @@ function App() {
         <Router>
           <AndroidBackButtonHandler />
           <NativeAuthDeepLinkHandler />
+          <WebAuthCallbackBridge />
           <PasswordRecoveryNavigation />
           <Routes>
             <Route path="/login" element={<LoginRoute />} />

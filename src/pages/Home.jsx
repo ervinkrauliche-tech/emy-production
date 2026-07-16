@@ -29,6 +29,7 @@ import {
 } from '@/utils/sparkPreferences';
 import { createSendToEmy } from '@/hooks/useSendToEmy';
 import { createPageUrl } from '@/utils';
+import { useAuth } from '@/lib/AuthContext';
 import TitleEditModal from '@/components/emy/TitleEditModal';
 import ChatBottomOverlay from '@/components/emy/ChatBottomOverlay';
 import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Library, Crown, TrendingUp, Sparkles, ChevronRight, Brain, MessageCircle } from 'lucide-react';
@@ -44,6 +45,10 @@ const CHAT_TOP_SPACE = 98;
 const CHAT_EMPTY_TOP_SPACE = 78;
 const CHAT_BOTTOM_SPACE = 82;
 const CHAT_BOTTOM_SPACE_SPARKS = 70;
+const EMY_SIGNUP_WELCOME_PENDING_KEY = 'emy_signup_welcome_pending';
+const EMY_SIGNUP_WELCOME_USER_PREFIX = 'emy_signup_welcome_pending:';
+const EMY_SIGNUP_WELCOME_SEEN_PREFIX = 'emy_signup_welcome_seen:';
+const SIGNUP_WELCOME_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function getSafeErrorDetails(error) {
   return {
@@ -59,6 +64,54 @@ function logDevError(label, error, level = 'error') {
 
   const logger = level === 'warn' ? console.warn : console.error;
   logger(label, getSafeErrorDetails(error));
+}
+
+function getSignupWelcomeKey(prefix, userId) {
+  return `${prefix}${String(userId || '').trim()}`;
+}
+
+function getUserCreatedAtMs(user) {
+  const raw =
+    user?.created_at ||
+    user?.createdAt ||
+    user?.created_date ||
+    user?.auth_user?.created_at ||
+    null;
+  const value = raw ? new Date(raw).getTime() : Number.NaN;
+
+  return Number.isFinite(value) ? value : null;
+}
+
+function shouldShowSignupWelcome(user) {
+  if (typeof window === 'undefined' || !user?.id) return false;
+
+  const userId = String(user.id);
+  const seenKey = getSignupWelcomeKey(EMY_SIGNUP_WELCOME_SEEN_PREFIX, userId);
+  const pendingKey = getSignupWelcomeKey(EMY_SIGNUP_WELCOME_USER_PREFIX, userId);
+
+  try {
+    if (window.localStorage.getItem(seenKey) === '1') return false;
+    if (window.sessionStorage.getItem(EMY_SIGNUP_WELCOME_PENDING_KEY) === '1') return true;
+    if (window.localStorage.getItem(pendingKey)) return true;
+  } catch {}
+
+  const createdAtMs = getUserCreatedAtMs(user);
+  if (!createdAtMs) return false;
+
+  return Date.now() - createdAtMs >= 0 && Date.now() - createdAtMs <= SIGNUP_WELCOME_RECENT_WINDOW_MS;
+}
+
+function markSignupWelcomeConsumed(userId) {
+  if (typeof window === 'undefined' || !userId) return;
+
+  const userKey = getSignupWelcomeKey(EMY_SIGNUP_WELCOME_USER_PREFIX, userId);
+  const seenKey = getSignupWelcomeKey(EMY_SIGNUP_WELCOME_SEEN_PREFIX, userId);
+
+  try {
+    window.sessionStorage.removeItem(EMY_SIGNUP_WELCOME_PENDING_KEY);
+    window.localStorage.removeItem(userKey);
+    window.localStorage.setItem(seenKey, '1');
+  } catch {}
 }
 
 const LOCAL_DEFAULT_ADAPTIVE_SPARKS = [
@@ -2338,6 +2391,7 @@ function buildFocusedSparksOptionContext(action = {}) {
 }
 
 export default function Home() {
+  const { user: authUser, session } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const currentConvId = searchParams.get('chat');
@@ -2351,6 +2405,23 @@ export default function Home() {
     window.addEventListener('emy:request-menu-open-from-sidemenu', handleDesktopMenuRequest);
     return () => window.removeEventListener('emy:request-menu-open-from-sidemenu', handleDesktopMenuRequest);
   }, []);
+
+  useEffect(() => {
+    const handleMenuButtonClick = (event) => {
+      const target = event.target;
+      const menuButton = target?.closest?.('button[aria-label="Abrir menu"]');
+
+      if (menuButton) {
+        setMenuOpen(true);
+      }
+    };
+
+    document.addEventListener('click', handleMenuButtonClick, true);
+
+    return () => {
+      document.removeEventListener('click', handleMenuButtonClick, true);
+    };
+  }, []);
   const [emyMode, setEmyMode] = useState('sparks');
   const [activeMode, setActiveMode] = useState(null);
   const [sparksSessionActive, setSparksSessionActive] = useState(false);
@@ -2360,7 +2431,7 @@ export default function Home() {
   const [forceOpenTextKey, setForceOpenTextKey] = useState(0);
   const [pendingContextRequest, setPendingContextRequest] = useState(null);
   const [lastFocusedSparksOption, setLastFocusedSparksOption] = useState(null);
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => authUser || session?.user || null);
   const [targetGender, setTargetGender] = useState('neutral');
   const [relationshipType, setRelationshipType] = useState('unknown');
   const [currentConvIdState, setCurrentConvId] = useState(currentConvId);
@@ -2902,6 +2973,21 @@ const buildMindConversationPlanPayload = useCallback((v, h) => _extBuildMindPlan
 const getLocalArchivedConversationIds = useCallback(() => _getLocalArchived(), []);
 const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
 
+  useEffect(() => {
+    const nextAuthUser = authUser || session?.user || null;
+    if (!nextAuthUser?.id) return;
+
+    setUser((previousUser) => normalizeUserForState(nextAuthUser, previousUser || {}));
+  }, [
+    authUser,
+    session?.user,
+    authUser?.id,
+    authUser?.created_at,
+    session?.user?.id,
+    session?.user?.created_at,
+    normalizeUserForState,
+  ]);
+
   const triggerLimitHint = useCallback(() => {
     setShowLimitHint(true);
 
@@ -2996,11 +3082,10 @@ const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
 
   useEffect(() => {
     if (!user?.id || typeof window === 'undefined') return;
+    if (!shouldShowSignupWelcome(user)) return;
 
-    try {
-      if (sessionStorage.getItem('emy_signup_welcome_pending') !== '1') return;
-      sessionStorage.removeItem('emy_signup_welcome_pending');
-      showConversationTitleToast('Bem-vindo', 'Sua Emy está pronta para te ajudar');
+    markSignupWelcomeConsumed(user.id);
+    showConversationTitleToast('Bem-vindo', 'Sua Emy está pronta para te ajudar');
 
       setCurrentTitle((previousTitle) => previousTitle || 'Primeira conversa');
       setEmyMode('sparks');
@@ -3053,8 +3138,16 @@ const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
         ];
       });
       setWelcomeQuickActionsLocked(true);
-    } catch {}
-  }, [emyMode, showConversationTitleToast, user?.id]);
+  }, [
+    emyMode,
+    showConversationTitleToast,
+    user,
+    user?.id,
+    user?.created_at,
+    user?.createdAt,
+    user?.created_date,
+    user?.auth_user?.created_at,
+  ]);
 
   useEffect(() => {
     if (!welcomeQuickActionsLocked) return;
@@ -4259,11 +4352,15 @@ const selectedConversation = conversations.find((conv) => {
 
 if (!selectedConversation) {
   const localArchivedIds = getLocalArchivedConversationIds();
+  const hasSignupWelcomeMessage = messages.some((message) => message?.welcomeMessage);
+
+  if (hasSignupWelcomeMessage && !loadedConvIdRef.current) {
+    return;
+  }
 
   // Se a conversa atual foi arquivada, ela saiu da lista,
   // mas não devemos limpar o chat da tela.
   if (localArchivedIds.has(String(currentConvIdState))) {
-    setMenuOpen(false);
     return;
   }
 
@@ -4283,7 +4380,6 @@ if (!selectedConversation) {
   setSparksSessionActive(false);
   setSparksInputActive(false);
   setActiveMode(null);
-  setMenuOpen(false);
 
   window.history.replaceState({}, '', window.location.pathname);
 

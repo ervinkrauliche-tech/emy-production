@@ -27,6 +27,11 @@ import {
   normalizeSparkPreferences,
   applySparkPreferencesToText,
 } from '@/utils/sparkPreferences';
+import {
+  CHAT_MESSAGE_TEXT_SIZE_OPTIONS,
+  getStoredChatMessageTextSize,
+  saveChatMessageTextSize,
+} from '@/utils/chatAppearance';
 
 const PERSONALIZATION_STORAGE_KEY = 'emy_personalization';
 
@@ -247,6 +252,9 @@ export default function Settings({ embedded = false, onClose } = {}) {
   const [notifications, setNotifications] = useState(
     () => localStorage.getItem('emy_notifications') !== 'false'
   );
+  const [chatMessageTextSize, setChatMessageTextSize] = useState(() =>
+    getStoredChatMessageTextSize()
+  );
 
   const [personalization, setPersonalization] = useState(() =>
     getStoredPersonalization(null)
@@ -373,6 +381,10 @@ export default function Settings({ embedded = false, onClose } = {}) {
     const newVal = !notifications;
     setNotifications(newVal);
     localStorage.setItem('emy_notifications', String(newVal));
+  };
+
+  const handleChatMessageTextSizeChange = (value) => {
+    setChatMessageTextSize(saveChatMessageTextSize(value));
   };
 
   const conversationBelongsToCurrentUser = (conv) => {
@@ -803,6 +815,13 @@ export default function Settings({ embedded = false, onClose } = {}) {
         </SettingsSection>
 
         <SettingsSection title="Preferências" icon={SlidersHorizontal} {...getSectionState('Preferências')}>
+          <SegmentedRow
+            title="Tamanho das mensagens"
+            subtitle="Ajusta só o texto das bolhas do chat"
+            value={chatMessageTextSize}
+            options={CHAT_MESSAGE_TEXT_SIZE_OPTIONS}
+            onChange={handleChatMessageTextSizeChange}
+          />
           <ToggleRow
             title="Vibração ao copiar"
             enabled={vibration}
@@ -881,8 +900,8 @@ export default function Settings({ embedded = false, onClose } = {}) {
         embedded
           ? 'relative h-full max-h-full min-h-0 flex flex-col overflow-hidden'
           : isMobileViewport
-            ? 'relative h-[100dvh] max-h-[100dvh] min-h-0 flex flex-col overflow-hidden px-0'
-            : 'relative h-[100dvh] max-h-[100dvh] min-h-0 flex items-center justify-center overflow-hidden px-4 py-5'
+            ? 'fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] min-h-0 flex flex-col overflow-hidden px-0'
+            : 'fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] min-h-0 flex items-center justify-center overflow-hidden px-4 py-5'
       }
       style={{
         height: embedded ? '100%' : undefined,
@@ -1302,6 +1321,63 @@ function ToggleRow({ title, subtitle = '', enabled, onChange }) {
         />
       </div>
     </motion.button>
+  );
+}
+
+function SegmentedRow({ title, subtitle = '', value, options = [], onChange }) {
+  return (
+    <div
+      className="w-full px-3 py-2.5"
+      style={{
+        minHeight: 58,
+        borderTop: '1px solid rgba(255,255,255,0.035)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[12px] font-semibold" style={{ color: '#E8EAF0' }}>
+            {title}
+          </p>
+
+          {subtitle && (
+            <p className="text-[10.5px] mt-0.5" style={{ color: '#5F6678' }}>
+              {subtitle}
+            </p>
+          )}
+        </div>
+
+        <div
+          className="grid grid-cols-3 gap-1 rounded-full p-1 flex-shrink-0"
+          style={{
+            width: 168,
+            background: 'rgba(255,255,255,0.035)',
+            border: '1px solid rgba(255,255,255,0.055)',
+          }}
+        >
+          {options.map((option) => {
+            const active = option.value === value;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onChange(option.value)}
+                className="h-7 rounded-full text-[10.5px] font-bold transition-colors"
+                style={{
+                  color: active ? '#0B0D12' : '#A0A6B0',
+                  background: active
+                    ? 'linear-gradient(135deg, #D4AF37, #F5D77A)'
+                    : 'transparent',
+                  boxShadow: active ? '0 6px 14px rgba(212,175,55,0.14)' : 'none',
+                }}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 

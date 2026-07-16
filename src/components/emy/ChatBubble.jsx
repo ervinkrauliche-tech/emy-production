@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Check, Zap, Send, Sparkles, Star, ClipboardCheck, MessageCircle } from 'lucide-react';
+import {
+  applyChatMessageTextSize,
+  getStoredChatMessageTextSize,
+} from '@/utils/chatAppearance';
 
 const EMY_DARK = {
   bg: '#0B0D12',
@@ -62,6 +66,12 @@ function looksLikeRawEmyJson(value) {
     (text.includes('resolvedMode') && text.includes('conversationTitle')) ||
     (text.includes('"options"') && text.includes('"resolvedMode"'))
   );
+}
+
+function useChatMessageTextSize() {
+  useEffect(() => {
+    applyChatMessageTextSize(getStoredChatMessageTextSize());
+  }, []);
 }
 
 function isOptionsHeaderText(value = '') {
@@ -1994,10 +2004,11 @@ function MindFormattedContent({ text, isTyping }) {
               )}
 
               <span
-                className="text-[12.5px] font-bold leading-tight"
+                className="font-bold leading-tight"
                 style={{
                   color: '#F5F7FB',
                   letterSpacing: '-0.01em',
+                  fontSize: '1em',
                 }}
               >
                 <BoldText text={title.label || trimmed} baseColor="#F5F7FB" />
@@ -2025,11 +2036,12 @@ function MindFormattedContent({ text, isTyping }) {
               }}
             >
               <p
-                className="text-[12.2px] leading-snug"
+                className="leading-snug"
                 style={{
                   color: '#F5F7FB',
                   fontWeight: 500,
                   lineHeight: 1.34,
+                  fontSize: '0.97em',
                 }}
               >
                 <BoldText text={trimmed} baseColor="#F5F7FB" />
@@ -2042,7 +2054,7 @@ function MindFormattedContent({ text, isTyping }) {
         return (
           <p
             key={index}
-            className="text-[12.6px] leading-snug"
+            className="leading-snug"
             style={{
               color: '#E7E9F2',
               marginTop: index === 0 ? 0 : 1,
@@ -2050,6 +2062,7 @@ function MindFormattedContent({ text, isTyping }) {
               fontWeight: 400,
               letterSpacing: '0.001em',
               lineHeight: 1.32,
+              fontSize: '1em',
             }}
           >
             <BoldText text={trimmed} baseColor="#E7E9F2" />
@@ -2128,7 +2141,7 @@ function InsightBlockAnimated({ block, animate, onDone }) {
 
   if (!block.label) {
     return (
-      <p className="text-[12.8px] leading-snug mb-0.5" style={{ color: '#9AA0B0', lineHeight: 1.36 }}>
+      <p className="leading-snug mb-0.5" style={{ color: '#9AA0B0', lineHeight: 1.36, fontSize: '1em' }}>
         <BoldText text={animate ? displayed : block.body} baseColor="#9AA0B0" />
         {animate && !done && <Cursor />}
       </p>
@@ -2156,7 +2169,7 @@ function InsightBlockAnimated({ block, animate, onDone }) {
           {block.label}
         </span>
 
-        <p className="text-[12.8px] leading-snug mt-[2px]" style={{ lineHeight: 1.36 }}>
+        <p className="leading-snug mt-[2px]" style={{ lineHeight: 1.36, fontSize: '1em' }}>
           <BoldText text={animate ? displayed : block.body} baseColor="#D8DCE8" />
           {animate && !done && <Cursor />}
         </p>
@@ -2308,7 +2321,7 @@ function InsightBubble({ message, isLatest }) {
         </div>
       ) : (
         <div className="flex items-start justify-between gap-2">
-          <p className="text-[13px] leading-snug flex-1" style={{ color: '#F0F0F0', lineHeight: 1.38 }}>
+          <p className="leading-snug flex-1" style={{ color: '#F0F0F0', lineHeight: 1.38, fontSize: '1.03em' }}>
             <BoldText text={isLatest ? plainDisplayed : text} baseColor="#F0F0F0" />
             {isLatest && !plainDone && <Cursor />}
           </p>
@@ -2330,7 +2343,7 @@ function InsightBubble({ message, isLatest }) {
             border: '1.5px solid rgba(52,211,153,0.22)',
           }}
         >
-          <span className="text-[12.5px] flex-1 leading-snug" style={{ color: '#6EE7B7', lineHeight: 1.36 }}>
+          <span className="flex-1 leading-snug" style={{ color: '#6EE7B7', lineHeight: 1.36, fontSize: '0.99em' }}>
             {suggestion}
           </span>
 
@@ -2397,8 +2410,11 @@ function TextBubble({ message, isUser, isLatest }) {
 
       {text && isUser && (
         <div
-          className="text-[12.7px] rounded-[18px] rounded-br-[6px]"
-          style={userBubbleStyle}
+          className="rounded-[18px] rounded-br-[6px]"
+          style={{
+            ...userBubbleStyle,
+            fontSize: 'calc(12.7px * var(--emy-chat-message-font-scale, 1))',
+          }}
         >
           <p
             className="whitespace-pre-wrap font-[400]"
@@ -2414,12 +2430,12 @@ function TextBubble({ message, isUser, isLatest }) {
 
       {text && !isUser && (
         <div
-          className="text-[12.6px]"
           style={{
             width: '100%',
             padding: '0',
             color: '#F0F2F8',
             lineHeight: 1.32,
+            fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
           }}
         >
           <MindFormattedContent
@@ -2651,6 +2667,8 @@ function MessageTimestamp({ message, align = 'left', className = '', style = {} 
 }
 
 export default function ChatBubble({ message, index, onAction, isLatest }) {
+  useChatMessageTextSize();
+
   const safeMessage = recoverMessageFromRawJson(message);
   const isUser = safeMessage.role === 'user';
   const isSystemMemory = safeMessage.role === 'system' && safeMessage.systemType === 'memory_activated';
@@ -2708,7 +2726,14 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
         </div>
       ) : isInsight ? (
         // Insight: cards organizados, largura quase total
-        <div style={{ width: 'calc(100% - 8px)', marginLeft: 2, marginRight: 6 }}>
+        <div
+          style={{
+            width: 'calc(100% - 8px)',
+            marginLeft: 2,
+            marginRight: 6,
+            fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
+          }}
+        >
           <InsightBubble message={safeMessage} isLatest={isLatest} />
           <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} />
           <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} />
