@@ -815,27 +815,7 @@ export default function Subscription() {
       return;
     }
 
-    const nextPlan = plan.id === 'deluxe' ? 'deluxe' : 'premium';
-
-    setPurchaseLoading(`test:${plan.id}`);
-    setPlanSuccess(null);
-
-    try {
-      const nextUser = await emyApi.auth.updateMe({
-        plan: nextPlan,
-        subscription_status: 'active',
-        subscription_product_id: plan.productId || `dev_${nextPlan}`,
-        subscription_expires_at: null,
-      });
-
-      applyPurchaseUser(nextUser);
-      showPurchaseMessage(`${plan.name} ativado para teste local.`);
-      loadUser();
-    } catch {
-      showPurchaseMessage('Não foi possível ativar o teste agora.');
-    } finally {
-      setPurchaseLoading('');
-    }
+    showPurchaseMessage('Modo teste local desativado por segurança. Use o fluxo validado no servidor.');
   };
 
   const handleTestCreditsBuy = async (pack) => {
@@ -843,25 +823,7 @@ export default function Subscription() {
       return;
     }
 
-    const amount = Number(pack.credits || 0);
-    const currentCredits = Number(user?.credits || 0);
-
-    setPurchaseLoading(`test:${pack.id}`);
-    setPlanSuccess(null);
-
-    try {
-      const nextUser = await emyApi.auth.updateMe({
-        credits: currentCredits + amount,
-      });
-
-      applyPurchaseUser(nextUser);
-      showPurchaseMessage(`+${amount} créditos ativados para teste local.`);
-      loadUser();
-    } catch {
-      showPurchaseMessage('Não foi possível adicionar créditos de teste agora.');
-    } finally {
-      setPurchaseLoading('');
-    }
+    showPurchaseMessage('Modo teste local desativado por segurança. Use o fluxo validado no servidor.');
   };
 
   const handleSubscriptionBuy = async (plan) => {

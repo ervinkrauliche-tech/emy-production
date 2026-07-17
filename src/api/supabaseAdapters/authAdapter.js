@@ -5,7 +5,15 @@ const PROFILES_TABLE = 'profiles';
 
 export const authAdapterStatus = 'supabase-auth';
 
-const PROFILE_COLUMNS = new Set([
+const USER_EDITABLE_PROFILE_COLUMNS = new Set([
+  'full_name',
+  'name',
+  'avatar_url',
+  'deletion_requested',
+  'deletion_requested_at',
+]);
+
+const SENSITIVE_PROFILE_COLUMNS = new Set([
   'id',
   'email',
   'role',
@@ -13,18 +21,33 @@ const PROFILE_COLUMNS = new Set([
   'credits',
   'messages_today',
   'last_reset_at',
-  'full_name',
-  'name',
-  'avatar_url',
   'subscription_status',
   'subscription_product_id',
   'subscription_expires_at',
-  'deletion_requested',
-  'deletion_requested_at',
-  'metadata',
   'created_at',
   'updated_at',
 ]);
+
+const SENSITIVE_METADATA_KEYS = new Set([
+  ...SENSITIVE_PROFILE_COLUMNS,
+  'messagesToday',
+  'lastResetAt',
+  'subscriptionStatus',
+  'subscriptionProductId',
+  'subscriptionExpiresAt',
+  'subscription_expiry',
+  'subscriptionExpiry',
+  'billing_status',
+  'billingStatus',
+  'purchase_status',
+  'purchaseStatus',
+  'is_admin',
+  'isAdmin',
+]);
+
+const NORMALIZED_SENSITIVE_METADATA_KEYS = new Set(
+  [...SENSITIVE_METADATA_KEYS].map((key) => String(key).toLowerCase())
+);
 
 const PROFILE_ALIASES = {
   fullName: 'full_name',
@@ -45,6 +68,19 @@ function isPlainObject(value) {
 function compactObject(value = {}) {
   return Object.fromEntries(
     Object.entries(value).filter(([, item]) => typeof item !== 'undefined')
+  );
+}
+
+function sanitizeProfileMetadata(metadata = {}) {
+  if (!isPlainObject(metadata)) return {};
+
+  return Object.fromEntries(
+    Object.entries(metadata).filter(
+      ([key, value]) =>
+        !NORMALIZED_SENSITIVE_METADATA_KEYS.has(String(key).toLowerCase()) &&
+        typeof value !== 'undefined' &&
+        typeof value !== 'function'
+    )
   );
 }
 
@@ -131,11 +167,6 @@ function buildInitialProfile(authUser) {
   return compactObject({
     id: authUser.id,
     email,
-    role: 'user',
-    plan: 'free',
-    credits: 0,
-    messages_today: 0,
-    last_reset_at: new Date().toISOString(),
     full_name: fullName || null,
     name: fullName || (email ? email.split('@')[0] : null),
     avatar_url: metadata.avatar_url || null,
@@ -146,8 +177,8 @@ function buildInitialProfile(authUser) {
 function buildProfilePatch(updates = {}, existingMetadata = {}) {
   const patch = {};
   const metadata = {
-    ...(isPlainObject(existingMetadata) ? existingMetadata : {}),
-    ...(isPlainObject(updates.metadata) ? updates.metadata : {}),
+    ...sanitizeProfileMetadata(existingMetadata),
+    ...sanitizeProfileMetadata(updates.metadata),
   };
 
   Object.entries(updates || {}).forEach(([rawKey, value]) => {
@@ -155,7 +186,15 @@ function buildProfilePatch(updates = {}, existingMetadata = {}) {
 
     const key = PROFILE_ALIASES[rawKey] || rawKey;
 
-    if (PROFILE_COLUMNS.has(key) && key !== 'created_at' && key !== 'updated_at') {
+    if (rawKey === 'metadata' || key === 'metadata') {
+      return;
+    }
+
+    if (SENSITIVE_PROFILE_COLUMNS.has(key)) {
+      return;
+    }
+
+    if (USER_EDITABLE_PROFILE_COLUMNS.has(key)) {
       patch[key] = value;
       return;
     }
