@@ -1395,6 +1395,11 @@ function OptionPill({
 
 function SparksBubble({ message, onAction, isLatest }) {
   const [selectedOption, setSelectedOption] = useState(null);
+  const [expandedWelcomeActionId, setExpandedWelcomeActionId] = useState(null);
+
+  useEffect(() => {
+    notifyMessageResize();
+  }, [expandedWelcomeActionId]);
 
   const options = Array.isArray(message.options)
     ? limitSparkTags(
@@ -1473,7 +1478,7 @@ function SparksBubble({ message, onAction, isLatest }) {
       <AnimatePresence>
         {shouldShowWelcomeActions && (
           <motion.div
-            className="grid grid-cols-2 gap-2 mb-2"
+            className="grid grid-cols-1 gap-2 mb-2"
             style={{ width: 'calc(100% - 8px)' }}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -1489,52 +1494,118 @@ function SparksBubble({ message, onAction, isLatest }) {
                   : action.id === 'flertar'
                   ? Star
                   : Sparkles;
+              const isExpanded = expandedWelcomeActionId === action.id;
 
               return (
-                <motion.button
+                <motion.div
                   key={action.id}
-                  type="button"
+                  className="min-w-0"
+                  style={{ gridColumn: '1 / -1' }}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.045, duration: 0.22 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() =>
-                    onAction?.({
-                      type: 'welcome_quick_action',
-                      action,
-                      message,
-                    })
-                  }
-                  className="flex items-center gap-2 rounded-2xl px-3 py-2.5 text-left"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, rgba(28,31,42,0.82), rgba(14,16,24,0.78))',
-                    border: '1px solid rgba(167,139,250,0.16)',
-                    boxShadow: '0 10px 24px rgba(0,0,0,0.22)',
-                  }}
                 >
-                  <span
-                    className="flex h-8 w-8 items-center justify-center rounded-full"
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() =>
+                      setExpandedWelcomeActionId((current) =>
+                        current === action.id ? null : action.id
+                      )
+                    }
+                    className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left"
                     style={{
-                      background: 'rgba(212,175,55,0.09)',
-                      color: EMY_DARK.gold,
-                      border: '1px solid rgba(212,175,55,0.16)',
-                      flexShrink: 0,
+                      background:
+                        'linear-gradient(180deg, rgba(28,31,42,0.82), rgba(14,16,24,0.78))',
+                      border: isExpanded
+                        ? '1px solid rgba(212,175,55,0.28)'
+                        : '1px solid rgba(167,139,250,0.16)',
+                      boxShadow: '0 10px 24px rgba(0,0,0,0.22)',
                     }}
                   >
-                    <Icon size={15} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[12.5px] font-bold" style={{ color: '#F4F5FA' }}>
-                      {action.label}
+                    <span
+                      className="flex h-8 w-8 items-center justify-center rounded-full"
+                      style={{
+                        background: 'rgba(212,175,55,0.09)',
+                        color: EMY_DARK.gold,
+                        border: '1px solid rgba(212,175,55,0.16)',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Icon size={15} />
                     </span>
-                    {action.subtitle && (
-                      <span className="block truncate text-[10.5px]" style={{ color: 'rgba(177,184,202,0.62)' }}>
-                        {action.subtitle}
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12.5px] font-bold" style={{ color: '#F4F5FA' }}>
+                        {action.label}
                       </span>
+                      {action.subtitle && (
+                        <span className="block truncate text-[10.5px]" style={{ color: 'rgba(177,184,202,0.62)' }}>
+                          {action.subtitle}
+                        </span>
+                      )}
+                    </span>
+                  </motion.button>
+
+                  <AnimatePresence initial={false}>
+                    {isExpanded && (
+                      <motion.div
+                        className="mt-2 grid grid-cols-2 gap-2 overflow-hidden rounded-[20px] p-2"
+                        style={{
+                          background: 'rgba(9,11,16,0.72)',
+                          border: '1px solid rgba(255,255,255,0.06)',
+                        }}
+                        initial={{ opacity: 0, height: 0, y: -4 }}
+                        animate={{ opacity: 1, height: 'auto', y: 0 }}
+                        exit={{ opacity: 0, height: 0, y: -4 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAction?.({
+                              type: 'welcome_quick_action',
+                              action,
+                              message,
+                              contextMode: 'with_context',
+                            })
+                          }
+                          className="rounded-[16px] px-3 py-2.5 text-left"
+                          style={{
+                            background: 'linear-gradient(180deg, #202433, #141824)',
+                            border: '1px solid rgba(167,139,250,0.17)',
+                          }}
+                        >
+                          <span className="block text-[12px] font-bold text-white">Adicionar contexto</span>
+                          <span className="mt-0.5 block text-[10px]" style={{ color: '#8E95A8' }}>
+                            Mais preciso
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAction?.({
+                              type: 'welcome_quick_action',
+                              action,
+                              message,
+                              contextMode: 'without_context',
+                            })
+                          }
+                          className="rounded-[16px] px-3 py-2.5 text-left"
+                          style={{
+                            background: '#10131B',
+                            border: '1px solid rgba(255,255,255,0.07)',
+                          }}
+                        >
+                          <span className="block text-[12px] font-bold text-white">Sem contexto</span>
+                          <span className="mt-0.5 block text-[10px]" style={{ color: '#7D8495' }}>
+                            Mais rápido
+                          </span>
+                        </button>
+                      </motion.div>
                     )}
-                  </span>
-                </motion.button>
+                  </AnimatePresence>
+                </motion.div>
               );
             })}
           </motion.div>
@@ -2356,6 +2427,87 @@ function InsightBubble({ message, isLatest }) {
   );
 }
 
+function getInsightActionIcon(actionId = '') {
+  const id = String(actionId || '').trim();
+
+  if (id === 'signals') return Star;
+  if (id === 'next_step') return Zap;
+  if (id === 'ideal_message' || id === 'softer' || id === 'bolder') return Send;
+  if (id === 'risk') return ClipboardCheck;
+  if (id === 'details') return MessageCircle;
+
+  return Sparkles;
+}
+
+function InsightActionChips({ message, onAction }) {
+  const actions = Array.isArray(message?.insightActions)
+    ? message.insightActions
+        .map((action) => ({
+          ...action,
+          id: String(action?.id || action?.label || '').trim(),
+          label: String(action?.label || '').trim(),
+          prompt: String(action?.prompt || action?.label || '').trim(),
+          mode: String(action?.mode || 'insight').trim(),
+        }))
+        .filter((action) => action.id && action.label)
+        .slice(0, 5)
+    : [];
+
+  if (actions.length === 0) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      className="mt-2 flex flex-wrap gap-1.5"
+    >
+      {actions.map((action) => {
+        const Icon = getInsightActionIcon(action.id);
+        const isPrimary = action.id === 'next_step' || action.id === 'ideal_message';
+        const isRisk = action.id === 'risk';
+
+        return (
+          <button
+            key={action.id}
+            type="button"
+            onClick={() =>
+              onAction?.({
+                type: 'insight_action',
+                insightAction: action,
+                message,
+              })
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
+            style={{
+              background: isRisk
+                ? 'rgba(239,68,68,0.070)'
+                : isPrimary
+                ? 'rgba(122,62,255,0.075)'
+                : 'rgba(21,24,33,0.72)',
+              border: isRisk
+                ? '1px solid rgba(248,113,113,0.17)'
+                : isPrimary
+                ? '1px solid rgba(167,139,250,0.18)'
+                : '1px solid rgba(255,255,255,0.075)',
+              color: isRisk
+                ? '#FCA5A5'
+                : isPrimary
+                ? '#C4B5FD'
+                : 'rgba(232,234,240,0.72)',
+              boxShadow: isPrimary ? '0 0 14px rgba(122,62,255,0.06)' : 'none',
+              WebkitTapHighlightColor: 'transparent',
+            }}
+          >
+            <Icon size={12} strokeWidth={2.1} />
+            <span className="whitespace-nowrap">{action.label}</span>
+          </button>
+        );
+      })}
+    </motion.div>
+  );
+}
+
 function TextBubble({ message, isUser, isLatest }) {
   const text = !isUser && looksLikeRawEmyJson(message.content || message.reply)
     ? RAW_EMY_JSON_FALLBACK
@@ -2735,6 +2887,7 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
           }}
         >
           <InsightBubble message={safeMessage} isLatest={isLatest} />
+          <InsightActionChips message={safeMessage} onAction={onAction} />
           <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} />
           <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} />
         </div>

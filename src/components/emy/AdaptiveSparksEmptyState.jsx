@@ -24,6 +24,39 @@ const MIN_VISIBLE_STYLES = 1;
 const MAX_VISIBLE_ACTIONS = 5;
 const MIN_VISIBLE_ACTIONS = 3;
 
+const OPENING_HOOK_STORAGE_KEY = 'emy_sparks_opening_hook_counter_v1';
+
+const SPARKS_OPENING_MESSAGES = [
+  'O que aconteceu dessa vez?',
+  'Tem alguém ocupando seus pensamentos?',
+  'Me conta, o que você quer responder?',
+  'Vamos destravar essa conversa?',
+  'Alguém te deixou sem saber o que dizer?',
+  'Hoje a gente começa, responde ou entende?',
+  'Qual conversa vamos salvar agora?',
+  'Tem mensagem esperando uma boa resposta?',
+  'Vamos encontrar o jeito certo de falar?',
+  'Me conta o que está acontecendo.',
+];
+
+function getOpeningHookIndex() {
+  if (typeof window === 'undefined') return 0;
+
+  try {
+    const currentCounter = Number(window.localStorage.getItem(OPENING_HOOK_STORAGE_KEY) || 0);
+    const nextIndex = Number.isFinite(currentCounter)
+      ? currentCounter % SPARKS_OPENING_MESSAGES.length
+      : 0;
+
+    window.localStorage.setItem(OPENING_HOOK_STORAGE_KEY, String(nextIndex + 1));
+
+    return nextIndex;
+  } catch {
+    const dayIndex = Math.floor(Date.now() / 86400000);
+    return dayIndex % SPARKS_OPENING_MESSAGES.length;
+  }
+}
+
 const DEFAULT_ACTIONS = [
   {
     id: 'default_start',
@@ -728,6 +761,10 @@ export default function AdaptiveSparksEmptyState({
   const [selectedActionId, setSelectedActionId] = useState(null);
   const [selectedSubActionId, setSelectedSubActionId] = useState(null);
   const [isMounted, setIsMounted] = useState(false);
+  const openingMessage = useMemo(() => {
+    const index = getOpeningHookIndex();
+    return SPARKS_OPENING_MESSAGES[index] || SPARKS_OPENING_MESSAGES[0];
+  }, []);
   const shouldReduceMotion = useReducedMotion();
   const hasActiveMemory = Boolean(sparksMemory?.trim());
 
@@ -1031,7 +1068,7 @@ export default function AdaptiveSparksEmptyState({
   return (
     <div
       className="flex flex-col px-1 pb-10"
-      style={{ paddingTop: 12 }}
+      style={{ paddingTop: 'clamp(28px, 7vh, 74px)' }}
     >
       <motion.div
         initial={{ opacity: 0, y: 10 }}
@@ -1039,18 +1076,30 @@ export default function AdaptiveSparksEmptyState({
         transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
         className="mb-3.5"
       >
+        {!hasActiveMemory && (
+          <motion.p
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="mb-2 text-center text-[12px] font-medium leading-snug"
+            style={{ color: 'rgba(210,214,226,0.72)' }}
+          >
+            {openingMessage}
+          </motion.p>
+        )}
+
         <p
           className="text-center text-[17px] font-semibold leading-tight"
           style={{ color: '#F5F7FB', letterSpacing: '-0.02em' }}
         >
-          Vamos fazer ela responder
+          {hasActiveMemory ? 'A Emy lembra do seu contexto' : 'Tem uma mensagem parada aí?'}
         </p>
 
         <p
           className="text-center text-[11.5px] mt-1 leading-snug"
           style={{ color: 'rgba(160,165,180,0.52)' }}
         >
-          A Emy adapta as ideias ao que ela lembra de você.
+          {hasActiveMemory ? 'As ideias abaixo já podem usar a memória selecionada.' : 'Cola o que ela mandou ou escolhe um caminho rápido.'}
         </p>
       </motion.div>
 

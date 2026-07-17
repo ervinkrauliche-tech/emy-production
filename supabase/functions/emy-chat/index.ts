@@ -1285,14 +1285,14 @@ const FALLBACK_SPARK_BANKS: Record<string, string[]> = {
     'nao quero justificar, so pedir desculpa e tentar fazer melhor',
   ],
   light_flirt: [
-    'vc fala assim e depois quer que eu aja normal?',
-    'tem um charme no teu jeito que complica um pouco',
-    'cuidado, desse jeito eu comeco a gostar da conversa',
-    'vc tem uma calma que da vontade de provocar',
-    'nao sei se vc faz de proposito, mas chama atencao',
-    'vou fingir que nao reparei nesse teu jeito, mas reparei',
-    'vc tem um jeito meio perigoso de deixar o papo bom',
-    'se essa era a estrategia, funcionou um pouco',
+    'confesso que conversar com vc ta sendo a melhor parte do meu dia',
+    'vc sempre consegue me fazer sorrir, sabia?',
+    'acho que a conversa ta boa, mas ainda pode ficar melhor',
+    'to gostando de te conhecer. vc parece bem interessante',
+    'vou admitir uma coisa: fico feliz quando vejo uma mensagem sua',
+    'gosto do jeito que nosso papo vai acontecendo',
+    'tem alguma coisa nessa conversa que me deixa curioso',
+    'vc deixa o papo leve de um jeito bom',
   ],
   date_idea: [
     'a gente podia tomar um cafe sem pressa qualquer dia desses',
@@ -1337,26 +1337,16 @@ const FALLBACK_SPARK_BANKS: Record<string, string[]> = {
     'quero ver se ao vivo voce e tao interessante quanto aqui',
   ],
   more_bold: [
-    'voce tem um jeito que complica minha paz kkk',
-    'nao sei se isso e uma boa ideia, mas fiquei curioso demais',
-    'cuidado, desse jeito eu vou querer te ver',
-    'voce fala pouco e ainda assim chama atencao',
-    'tem alguma coisa no seu jeito que prende',
-    'vou admitir: voce sabe deixar a conversa interessante',
-    'voce parece tranquila, mas eu nao confio muito nessa pose kkk',
-    'acho que voce sabe exatamente o efeito que causa',
-    'essa sua energia e meio perigosa',
-    'nao sei explicar, mas voce tem presenca',
-    'voce me deixou curioso mais rapido do que eu esperava',
-    'se essa era a estrategia, funcionou',
-    'tem um charme estranho nessa sua forma de falar',
-    'vou fingir costume, mas voce chamou minha atencao',
-    'voce joga baixo sendo interessante desse jeito',
-    'tem algo em voce que da vontade de provocar um pouco',
-    'nao vou facilitar: voce mexeu com minha curiosidade',
-    'se eu continuar esse papo, a culpa vai ser sua',
-    'voce parece o tipo de pessoa que rende problema bom',
-    'essa sua calma ai nao me engana muito',
+    'vou admitir: fiquei com vontade de continuar esse papo',
+    'vc ta deixando essa conversa interessante demais',
+    'acho que eu gosto mais desse papo do que deveria',
+    'tem alguma coisa nessa conversa que prende minha atencao',
+    'to tentando manter a postura, mas vc nao ajuda muito',
+    'se a ideia era me deixar curioso, funcionou',
+    'nao vou mentir, gostei desse seu jeito de conversar',
+    'esse papo ta ficando melhor do que eu esperava',
+    'vc tem um jeito bom de deixar a conversa acontecer',
+    'acho que eu ficaria um bom tempo conversando com vc',
   ],
 };
 
@@ -1374,7 +1364,7 @@ function inferSparkIntentFromText(value: unknown) {
   if (text.includes('good_morning') || text.includes('bom_dia') || text.includes('bom dia')) return 'good_morning';
   if (text.includes('post_date') || text.includes('after_date') || text.includes('pos_encontro') || text.includes('pos encontro') || text.includes('pos-encontro')) return 'post_date';
   if (text.includes('apologize') || text.includes('apology') || text.includes('pedir_desculpa') || text.includes('pedir desculpa') || text.includes('desculpa')) return 'apologize';
-  if (text.includes('light_flirt') || text.includes('soft_flirt') || text.includes('flertar_leve') || text.includes('flerte leve')) return 'light_flirt';
+  if (text.includes('light_flirt') || text.includes('soft_flirt') || text.includes('flertar') || text.includes('flerte') || text.includes('flertar_leve') || text.includes('flerte leve')) return 'light_flirt';
   if (text.includes('date_idea') || text.includes('ideia_de_encontro') || text.includes('ideia de encontro')) return 'date_idea';
   if (
     text.includes('reply') ||
@@ -1392,7 +1382,7 @@ function inferSparkIntentFromText(value: unknown) {
   ) return 'reply_message';
   if (text.includes('ask_out') || text.includes('default_invite') || text.includes('convidar') || text.includes('sair') || text.includes('encontro') || text.includes('convite') || text.includes('chamar')) return 'ask_out';
   if (text.includes('keep_interest') || text.includes('default_continue') || text.includes('continuar') || text.includes('manter') || text.includes('interesse')) return 'keep_interest';
-  if (text.includes('more_bold') || text.includes('default_bold') || text.includes('ousad') || text.includes('bold') || text.includes('atitude') || text.includes('flert')) return 'more_bold';
+  if (text.includes('more_bold') || text.includes('default_bold') || text.includes('ousad') || text.includes('bold') || text.includes('atitude')) return 'more_bold';
   if (text.includes('start_subject') || text.includes('default_start') || text.includes('puxar_assunto') || text.includes('comecar_assunto') || text.includes('comecar') || text.includes('puxar assunto') || text.includes('assunto')) return 'start_subject';
 
   return 'start_subject';
@@ -1689,9 +1679,12 @@ function buildSparkActionRules(body: JsonRecord = {}) {
       'Boas direcoes: "desculpa por como eu falei, nao era pra soar daquele jeito", "eu errei nessa parte e queria te pedir desculpa de verdade".',
     ],
     light_flirt: [
-      'Para light_flirt/Flertar leve, gere flerte sutil e envolvente, sem exagerar e sem parecer cantada pronta.',
-      'Mantenha provocacao baixa, naturalidade e um gancho facil para continuar.',
-      'Boas direcoes: "vc fala assim e depois quer que eu aja normal?", "tem um charme no teu jeito que complica um pouco".',
+      'Para light_flirt/Flertar leve, gere mensagens curtas que parecam escritas por uma pessoa real naquele momento.',
+      'Demonstre interesse sem soar intenso, carente, teatral, forçado ou exagerado.',
+      'Nao invente contexto inexistente: nao fale de aventuras, energia contagiante, jeito perigoso, efeito que causa, pose, estrategia, presenca ou caracteristicas que o usuario nao informou.',
+      'Evite cantadas obvias, cliches, frases prontas de internet e elogios grandiosos.',
+      'Priorize uma ou duas frases simples, com calor humano e abertura para continuar.',
+      'Boas direcoes: "confesso que conversar com vc ta sendo a melhor parte do meu dia", "vc sempre consegue me fazer sorrir, sabia?", "vou admitir uma coisa: fico feliz quando vejo uma mensagem sua".',
     ],
     date_idea: [
       'Para date_idea/Ideia de encontro, sugira role/encontro natural, simples e sem pressao.',
@@ -1703,8 +1696,9 @@ function buildSparkActionRules(body: JsonRecord = {}) {
       'Boas direcoes: "bora fazer alguma coisa essa semana?", "qualquer dia desses a gente podia tomar um cafe", "bora marcar algo sem muita enrolacao?".',
     ],
     more_bold: [
-      'Para more_bold/Mais ousado, aumente a provocacao mantendo leveza; nao transforme em pergunta generica.',
-      'Boas direcoes: "voce tem uma energia meio perigosa, sabia?", "tu tem cara de quem sabe exatamente o efeito que causa", "cuidado, desse jeito eu comeco a gostar da conversa".',
+      'Para more_bold/Mais ousado, aumente levemente a intencao, mas continue natural, curto e sem parecer cantada pronta.',
+      'Mesmo no ousado, nao invente contexto, nao use elogio grandioso e nao transforme em frase de internet.',
+      'Boas direcoes: "acho que eu gosto mais desse papo do que deveria", "vc ta deixando essa conversa interessante demais", "to tentando manter a postura, mas vc nao ajuda muito".',
     ],
   };
 
@@ -2501,6 +2495,12 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
   ]);
   const style = getTextField(body, ['style', 'styleTone', 'choiceTone', 'styleInstruction']);
   const customContext = getTextField(body, ['customContext', 'contextText', 'manualContext', 'temporaryContext', 'extraContext', 'context']);
+  const withoutContext = Boolean(
+    body.withoutContext ||
+    body.noCustomContext ||
+    body.noUserContext ||
+    getTextField(body, ['contextMode']) === 'without_context'
+  );
   const personalization = getPersonalizationInstructions(body);
   const variationLines = buildVariationPromptLines(body);
   const refinementLines = buildRefinementPromptLines(body);
@@ -2523,6 +2523,9 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     style ? `Estilo pedido: ${style}.` : '',
     customContext
       ? `Contexto personalizado do usuario: "${customContext}". PRIORIDADE MAXIMA: todas as options precisam se conectar diretamente a esse contexto. Se o contexto citar um tema, objeto, serie, filme, lugar ou pessoa, mencione esse tema de forma natural nas mensagens. Nao gere abertura generica.`
+      : '',
+    withoutContext
+      ? 'O usuario escolheu SEM CONTEXTO para esta acao. Gere mensagens genericas e naturais para o objetivo escolhido. Nao invente filme, serie, escola, story, foto, viagem, trabalho, encontro anterior, restaurante ou qualquer assunto especifico que o usuario nao informou.'
       : '',
     personalization
       ? `Preferencias obrigatorias da Emy escolhidas pelo usuario:\n${personalization}\nRespeite essas preferencias nesta resposta. Se conflitar com o padrao geral, as preferencias do usuario vencem.`
@@ -2561,8 +2564,20 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
           ]
       : mode === 'insight'
         ? [
-            'No modo insight, interprete sinais, contexto e conversa com clareza.',
-            'De uma resposta util e humana, sem parecer relatorio frio.',
+            'No modo insight, responda como analise guiada de conversa, nao como conselho longo.',
+            'A resposta inicial deve ter no maximo 2 frases curtas e 280 caracteres.',
+            'Nunca faca textao. Separe interpretacao de acao.',
+            'Nao invente sinais que nao estao no contexto. Use somente pistas observaveis.',
+            'Nao afirme certeza emocional. Use linguagem probabilistica: "parece", "pode indicar", "e um bom sinal", "ainda nao da para cravar".',
+            'Evite exageros como "ela esta muito interessada", "ela gosta de voce", "e certeza" ou "vai fundo".',
+            'Prefira frases como "isso e um bom sinal de conforto", "parece abertura", "tem indicio de interesse" e "melhor manter leve".',
+            'Se action/adaptiveAction for insight_action e insightActionId for signals, liste ate 4 sinais curtos e observaveis.',
+            'Se insightActionId for meaning, explique em ate 3 frases curtas.',
+            'Se insightActionId for next_step, diga uma acao curta e segura em ate 2 frases.',
+            'Se insightActionId for risk, mostre ate 3 riscos curtos.',
+            'Se insightActionId for ideal_message, softer ou bolder, retorne resolvedMode sparks e gere mensagens prontas no campo options.',
+            'No modo insight, preencha insightActions com bolhas uteis: signals, meaning, next_step e ideal_message, exceto quando a acao atual pedir outro conjunto.',
+            'Nao coloque varias mensagens copiaveis automaticamente no texto do Insight. Mensagem pronta pertence ao Sparks.',
           ]
         : [
             'No modo mind, converse de forma acolhedora, direta e estrategica.',
@@ -2581,7 +2596,7 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     ...modeRules,
     'A saida deve ser somente um JSON valido. Nao escreva Markdown fora do JSON.',
     'Contrato JSON esperado:',
-    '{ "success": true, "message": "texto para mostrar no chat", "reply": "mesmo texto", "resolvedMode": "sparks|insight|mind", "conversationTitle": "titulo curto", "title": "titulo curto", "options": [{ "text": "opcao", "tag": "", "tagType": "" }], "suggestions": [], "quickActions": [], "memoryCommand": false, "memorySaved": false, "memoryUsed": false, "memoryLabel": null, "memoryPlan": null, "memory": null, "adaptiveSparks": false, "memoryNeedsDetail": false, "detailQuestion": null, "pendingMemoryDetail": null }',
+    '{ "success": true, "message": "texto para mostrar no chat", "reply": "mesmo texto", "resolvedMode": "sparks|insight|mind", "conversationTitle": "titulo curto", "title": "titulo curto", "options": [{ "text": "opcao", "tag": "", "tagType": "" }], "insightActions": [{ "id": "signals|meaning|next_step|ideal_message|risk|details", "label": "texto curto", "prompt": "instrucao curta", "mode": "insight|sparks" }], "suggestions": [], "quickActions": [], "memoryCommand": false, "memorySaved": false, "memoryUsed": false, "memoryLabel": null, "memoryPlan": null, "memory": null, "adaptiveSparks": false, "memoryNeedsDetail": false, "detailQuestion": null, "pendingMemoryDetail": null }',
     'Se action/adaptiveAction for adaptive_sparks_suggestions, preencha suggestions e quickActions com cards de acao para Sparks.',
     'Se action/adaptiveAction for complete_memory_detail ou generate_from_quick_action, retorne resolvedMode sparks e options.',
   ].join('\n');

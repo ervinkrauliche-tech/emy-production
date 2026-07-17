@@ -40,14 +40,14 @@ const POOLS = {
   ],
 
   bold: [
-    'você tem uma energia meio perigosa, sabia?',
-    'não sei se você é problema ou solução, mas fiquei curioso',
-    'tu tem cara de quem sabe exatamente o efeito que causa',
-    'cuidado, desse jeito eu começo a gostar da conversa',
-    'você fala assim e depois quer que eu aja normal?',
-    'vou admitir: você me deixou um pouco curioso demais',
-    'você fala pouco, mas parece que prende atenção fácil',
-    'acho que você sabe muito bem que é interessante',
+    'confesso que conversar com vc ta sendo bom demais',
+    'vou admitir uma coisa: fico feliz quando vejo mensagem sua',
+    'to gostando de te conhecer, de verdade',
+    'acho que esse papo ainda pode ficar melhor',
+    'vc consegue deixar a conversa leve sem esforco',
+    'tem alguma coisa no nosso papo que me prende um pouco',
+    'nao vou mentir, eu gosto quando vc aparece',
+    'vc tem um jeito que da vontade de continuar conversando',
   ],
 
   reply: [
@@ -185,14 +185,14 @@ const POOLS = {
   ],
 
   light_flirt: [
-    'vc fala assim e depois quer que eu aja normal?',
-    'tem um charme no teu jeito que complica um pouco',
-    'cuidado, desse jeito eu começo a gostar da conversa',
-    'vc tem uma calma que dá vontade de provocar',
-    'não sei se vc faz de propósito, mas chama atenção',
-    'vou fingir que não reparei nesse teu jeito, mas reparei',
-    'vc tem um jeito meio perigoso de deixar o papo bom',
-    'se essa era a estratégia, funcionou um pouco',
+    'confesso que conversar com vc ta sendo a melhor parte do meu dia',
+    'vc sempre consegue me fazer sorrir, sabia?',
+    'acho que a conversa ta boa, mas ainda pode ficar melhor',
+    'to gostando de te conhecer. vc parece bem interessante',
+    'vou admitir uma coisa: fico feliz quando vejo uma mensagem sua',
+    'gosto do jeito que nosso papo vai acontecendo',
+    'tem alguma coisa nessa conversa que me deixa curioso',
+    'vc deixa o papo leve de um jeito bom',
   ],
 
   date_idea: [
@@ -557,6 +557,8 @@ export function detectSparkIntent(text = '') {
   if (
     lower.includes('light_flirt') ||
     lower.includes('soft_flirt') ||
+    lower.includes('flertar') ||
+    lower.includes('flerte') ||
     lower.includes('flertar_leve') ||
     lower.includes('flerte leve')
   ) {
@@ -594,7 +596,6 @@ export function detectSparkIntent(text = '') {
 
   if (
     lower.includes('ousad') ||
-    lower.includes('flert') ||
     lower.includes('atitude') ||
     lower.includes('provocar')
   ) {
@@ -978,24 +979,27 @@ function buildReplyFallbackPool(userText = '', options = {}) {
 export function buildFrontendSparkFallbackOptions(userText = '', options = {}) {
   const intent = options.intent || detectSparkIntent(`${options.rootActionType || options.actionType || options.quickActionId || ''} ${userText}`);
   const nextStepPool = isNextStepIntent(options) ? buildNextStepFallbackPool(options) : [];
+  const withoutContext = Boolean(options.withoutContext || options.noCustomContext || options.noUserContext || options.contextMode === 'without_context');
   const customContext = cleanText(
-    options.customContext ||
-      options.contextText ||
-      options.manualContext ||
-      options.temporaryContext ||
-      options.extraContext ||
-      options.context ||
-      ''
+    withoutContext
+      ? ''
+      : options.customContext ||
+          options.contextText ||
+          options.manualContext ||
+          options.temporaryContext ||
+          options.extraContext ||
+          options.context ||
+          ''
   );
   const customContextPool = customContext ? buildCustomContextFallbackPool(customContext) : [];
   const pool = nextStepPool.length > 0
     ? nextStepPool
     : customContextPool.length > 0
     ? customContextPool
-    : isSeriesContext(`${userText} ${options.latestSituationContext || ''}`)
+    : !withoutContext && isSeriesContext(`${userText} ${options.latestSituationContext || ''}`)
     ? buildSeriesFallbackPool(userText)
     : intent === 'reply'
-    ? buildReplyFallbackPool(userText, options)
+    ? withoutContext ? POOLS.reply : buildReplyFallbackPool(userText, options)
     : POOLS[intent] || POOLS.generic;
   const amount = Number(options.amount || 6);
   const seed = String(options.seed || options.variationSeed || '');

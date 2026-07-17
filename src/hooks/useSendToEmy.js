@@ -39,6 +39,82 @@ const MESSAGE_STARTER_FALLBACK_TEXTS = [
   'Tava querendo conversar contigo. Tem um tempinho?',
 ];
 
+const INSIGHT_ACTION_DEFINITIONS = {
+  signals: {
+    id: 'signals',
+    label: 'Sinais',
+    prompt: 'Mostre os sinais principais dessa situação de forma curta. Liste só sinais observáveis.',
+    mode: 'insight',
+  },
+  meaning: {
+    id: 'meaning',
+    label: 'O que significa',
+    prompt: 'Explique o que isso provavelmente significa, sem exagerar e sem afirmar certeza emocional.',
+    mode: 'insight',
+  },
+  next_step: {
+    id: 'next_step',
+    label: 'Próximo passo',
+    prompt: 'Diga o próximo passo mais seguro e natural. Seja curto e prático.',
+    mode: 'insight',
+  },
+  ideal_message: {
+    id: 'ideal_message',
+    label: 'Mensagem ideal',
+    prompt: 'Crie mensagens curtas e naturais para responder essa situação.',
+    mode: 'sparks',
+  },
+  risk: {
+    id: 'risk',
+    label: 'Risco',
+    prompt: 'Mostre os riscos de interpretar ou responder mal essa situação. Use até 3 pontos curtos.',
+    mode: 'insight',
+  },
+  details: {
+    id: 'details',
+    label: 'Ver detalhes',
+    prompt: 'Mostre os detalhes da análise, mas mantenha organizado e sem textão.',
+    mode: 'insight',
+  },
+  softer: {
+    id: 'softer',
+    label: 'Mais leve',
+    prompt: 'Crie mensagens mais leves e naturais para responder essa situação.',
+    mode: 'sparks',
+  },
+  bolder: {
+    id: 'bolder',
+    label: 'Mais ousada',
+    prompt: 'Crie mensagens um pouco mais ousadas, mas ainda naturais e respeitosas.',
+    mode: 'sparks',
+  },
+};
+
+function getInsightActionDefinition(id) {
+  return INSIGHT_ACTION_DEFINITIONS[id] || null;
+}
+
+function normalizeInsightActionId(value = '') {
+  const text = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_ ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (text.includes('signal') || text.includes('sinais') || text.includes('sinal')) return 'signals';
+  if (text.includes('meaning') || text.includes('significa') || text.includes('interpret')) return 'meaning';
+  if (text.includes('next') || text.includes('proximo') || text.includes('passo')) return 'next_step';
+  if (text.includes('ideal') || text.includes('mensagem') || text.includes('responder agora')) return 'ideal_message';
+  if (text.includes('risk') || text.includes('risco') || text.includes('cuidado')) return 'risk';
+  if (text.includes('detail') || text.includes('detalhe')) return 'details';
+  if (text.includes('leve')) return 'softer';
+  if (text.includes('ousad')) return 'bolder';
+
+  return '';
+}
+
 function tryParseJsonObject(value) {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value;
   if (typeof value !== 'string') return null;
@@ -390,6 +466,181 @@ function isOptionsHeaderText(value = '') {
     /^separei algumas opcoes para voce\.?$/.test(text);
 }
 
+function stripCopyableOptionsFromAssistantText(value = '') {
+  const text = String(value || '').trim();
+  if (!text) return '';
+
+  const lines = text
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const introLines = lines.filter((line) => {
+    const clean = line
+      .replace(/^\s*(?:\d+[).:-]|[-*•])\s*/u, '')
+      .replace(/^["“”'`]+|["“”'`]+$/g, '')
+      .trim();
+    const isListLine = clean !== line || /^\d+[).:-]\s+/.test(line) || /^[-*•]\s+/.test(line);
+
+    if (isListLine) return false;
+    if (/^["“”].{4,180}["“”]$/.test(line)) return false;
+    if (isOptionsHeaderText(line)) return false;
+
+    return true;
+  });
+
+  const cleaned = introLines.join('\n').trim();
+  const extractedOptions = extractNumberedOptionsFromText(text);
+
+  if (!cleaned) return '';
+  if (extractedOptions.length > 0) {
+    const looksLikeGuidanceIntro =
+      /^(eu escolheria|eu iria|melhor|acho melhor|uma boa|o caminho|eu manteria|eu faria|se fosse comigo|faz sentido|antes de mandar|minha sugest[aã]o)/i.test(cleaned) ||
+      /gancho simples|sem explicar demais|sem for[cç]ar|combina com|fica natural/i.test(cleaned);
+
+    if (!looksLikeGuidanceIntro || cleaned.length > 180) return '';
+  }
+
+  return cleaned;
+}
+
+function splitInsightSentences(value = '') {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .match(/[^.!?]+[.!?]*/g)
+    ?.map((item) => item.trim())
+    .filter(Boolean) || [];
+}
+
+function limitInsightLines(value = '', maxLines = 5, maxChars = 420) {
+  const text = String(value || '').trim();
+  if (!text) return { content: '', details: '' };
+
+  const lines = text
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const selected = [];
+  let used = 0;
+
+  for (const line of lines) {
+    if (selected.length >= maxLines) break;
+    if (used + line.length > maxChars && selected.length > 0) break;
+
+    selected.push(line);
+    used += line.length;
+  }
+
+  const content = selected.join('\n').trim();
+
+  return {
+    content: content || text.slice(0, maxChars).trim(),
+    details: content.length < text.length ? text : '',
+  };
+}
+
+function compactInsightText(value = '', actionId = '') {
+  const text = String(value || '').trim();
+  if (!text) return { content: '', details: '' };
+
+  if (actionId === 'details') {
+    return {
+      content: text.slice(0, 900).trim(),
+      details: text.length > 900 ? text : '',
+    };
+  }
+
+  if (actionId === 'signals') return limitInsightLines(text, 5, 430);
+  if (actionId === 'risk') return limitInsightLines(text, 4, 360);
+
+  const sentenceLimit = actionId === 'meaning' ? 3 : 2;
+  const charLimit = actionId === 'meaning' ? 380 : 280;
+  const sentences = splitInsightSentences(text);
+  const selected = [];
+  let used = 0;
+
+  for (const sentence of sentences) {
+    if (selected.length >= sentenceLimit) break;
+    if (used + sentence.length > charLimit && selected.length > 0) break;
+
+    selected.push(sentence);
+    used += sentence.length;
+  }
+
+  const content = (selected.length > 0 ? selected.join(' ') : text.slice(0, charLimit)).trim();
+
+  return {
+    content,
+    details: content.length < text.length ? text : '',
+  };
+}
+
+function buildInsightActions(actionId = '', hasDetails = false, rawActions = []) {
+  const normalizedRaw = Array.isArray(rawActions)
+    ? rawActions
+        .map((action) => {
+          const id = normalizeInsightActionId(action?.id || action?.action || action?.label);
+          const definition = getInsightActionDefinition(id);
+          if (!definition) return null;
+
+          return {
+            ...definition,
+            ...action,
+            id: definition.id,
+            label: action?.label || definition.label,
+            prompt: action?.prompt || definition.prompt,
+            mode: action?.mode || definition.mode,
+          };
+        })
+        .filter(Boolean)
+    : [];
+
+  if (normalizedRaw.length > 0) {
+    return normalizedRaw.slice(0, 5);
+  }
+
+  let ids = ['signals', 'meaning', 'next_step', 'ideal_message'];
+
+  if (actionId === 'signals') ids = ['next_step', 'ideal_message', 'risk'];
+  else if (actionId === 'meaning') ids = ['signals', 'next_step', 'ideal_message'];
+  else if (actionId === 'next_step') ids = ['ideal_message', 'softer', 'bolder'];
+  else if (actionId === 'risk') ids = ['signals', 'next_step', 'ideal_message'];
+  else if (actionId === 'details') ids = ['signals', 'next_step', 'ideal_message'];
+
+  if (hasDetails && !ids.includes('details') && actionId !== 'details') {
+    ids.push('details');
+  }
+
+  return ids
+    .map(getInsightActionDefinition)
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+function normalizeInsightPayload(rawData = {}, rawAssistantContent = '', payloadExtras = {}) {
+  const actionId = normalizeInsightActionId(
+    payloadExtras.insightActionId ||
+      payloadExtras.insight_action_id ||
+      payloadExtras.action ||
+      payloadExtras.adaptiveAction ||
+      rawData?.insightActionId ||
+      rawData?.action
+  );
+  const compact = compactInsightText(rawAssistantContent, actionId);
+  const insightActions = buildInsightActions(
+    actionId,
+    Boolean(compact.details),
+    rawData?.insightActions || rawData?.quickActions
+  );
+
+  return {
+    content: compact.content || rawAssistantContent,
+    details: compact.details,
+    actions: insightActions,
+  };
+}
+
 function softenExclamationMarks(value = '') {
   return String(value || '')
     .replace(/!+\s*/g, (match, offset, fullText) => {
@@ -525,6 +776,40 @@ function buildSparksTopicGuidanceIntro(value = '') {
   }
 
   return 'Eu escolheria um gancho simples e específico, sem explicar demais.';
+}
+
+function hasInventedContextForWithoutContext(value = '') {
+  const text = normalizeIntentText(value);
+
+  const inventedContextPatterns = [
+    /\bfilme\b/,
+    /\bserie\b/,
+    /\bcenas?\b/,
+    /\bfinal\b/,
+    /\bescola\b/,
+    /\bfaculdade\b/,
+    /\btrabalho\b/,
+    /\bviagem\b/,
+    /\bstory\b/,
+    /\bfoto\b/,
+    /\bpost\b/,
+    /\bdestaque\b/,
+    /\brol[eê]\b/,
+    /\bfesta\b/,
+    /\bshow\b/,
+    /\bacademia\b/,
+  ];
+
+  return inventedContextPatterns.some((pattern) => pattern.test(text));
+}
+
+function filterWithoutContextOptions(options = [], enabled = false) {
+  if (!enabled) return options;
+
+  return (Array.isArray(options) ? options : []).filter((option) => {
+    const text = typeof option === 'string' ? option : option?.text;
+    return text && !hasInventedContextForWithoutContext(text);
+  });
 }
 
 function hasQuotedOrPastedContext(value = '') {
@@ -672,6 +957,14 @@ function isRoboticSparkOption(value = '') {
     /jantar com qualquer pessoa famosa/,
     /qual lugar do mundo/,
     /qualquer lugar do mundo/,
+    /aventuras/,
+    /vai aprontar/,
+    /energia (?:e|é|ta|tá)? ?contagiante/,
+    /energia meio perigosa/,
+    /efeito que causa/,
+    /jeito meio perigoso/,
+    /sabe exatamente/,
+    /sua pose/,
     /melhor parte do (seu|teu) dia/,
     /espero que (?:esteja |esteja tudo |tudo )?bem/,
     /como andam as coisas contigo/,
@@ -1113,7 +1406,7 @@ function inferRootActionFromText(text = '') {
     return { type: 'apologize', label: 'Pedir desculpa' };
   }
 
-  if (source.includes('soft_flirt') || source.includes('light_flirt') || source.includes('flertar_leve') || source.includes('flerte leve')) {
+  if (source.includes('soft_flirt') || source.includes('light_flirt') || source.includes('flertar') || source.includes('flerte') || source.includes('flertar_leve') || source.includes('flerte leve')) {
     return { type: 'light_flirt', label: 'Flertar leve' };
   }
 
@@ -1327,6 +1620,12 @@ export function createSendToEmy({
     const overrideMode = extraOptions.overrideMode || null;
     const usageRequestId = getUsageRequestId(extraOptions);
     const payloadExtras = omitClientControlledUsageFields(extraOptions.payloadExtras || {});
+    const isWithoutContextRequest = Boolean(
+      payloadExtras.withoutContext ||
+      payloadExtras.noCustomContext ||
+      payloadExtras.noUserContext ||
+      payloadExtras.contextMode === 'without_context'
+    );
     const forcedResponseMode = payloadExtras.forceResponseMode || overrideMode || null;
     const activeModeForIntent = overrideMode || emyMode;
     const preliminaryCurrentCounterpartMessage = extractCounterpartMessageFromText(userText);
@@ -1592,6 +1891,9 @@ export function createSendToEmy({
         customContext: customContextText,
         contextText: customContextText,
         manualContext: customContextText,
+        withoutContext: isWithoutContextRequest,
+        noCustomContext: isWithoutContextRequest,
+        noUserContext: isWithoutContextRequest,
         sparkPreferences: activeSparkPreferences,
         avoidOptions: [
           ...flattenOptionSets(recentGeneratedOptions),
@@ -1610,6 +1912,32 @@ export function createSendToEmy({
           activePersonalization
         );
         if (responseMode === 'sparks') {
+          const completeOptionsToPlanLimit = (options = [], { enforceContext = true } = {}) => {
+            let completed = sanitizeSparkOptions(options, activePersonalization);
+
+            if (enforceContext && customContextText) {
+              completed = completed.filter((option) => optionMatchesCustomContext(option.text, customContextText));
+            }
+
+            completed = filterRepeatedSparkOptions(completed, previousGeneratedOptions);
+
+            if (completed.length < maxOptions) {
+              completed = [
+                ...completed,
+                ...buildNonRepeatingFallbackOptions(getOptionTexts(completed)),
+              ];
+              completed = sanitizeSparkOptions(dedupeSparkOptions(completed), activePersonalization);
+              completed = filterWithoutContextOptions(completed, isWithoutContextRequest);
+              completed = filterRepeatedSparkOptions(completed, previousGeneratedOptions);
+            }
+
+            if (completed.length < maxOptions && enforceContext) {
+              return completeOptionsToPlanLimit(completed, { enforceContext: false });
+            }
+
+            return completed.slice(0, maxOptions);
+          };
+
           nextOptions = nextOptions
             .map((option, index) => ({
               ...option,
@@ -1620,22 +1948,10 @@ export function createSendToEmy({
               ),
             }))
             .filter((option) => option.text);
-          if (customContextText) {
-            nextOptions = nextOptions.filter((option) => optionMatchesCustomContext(option.text, customContextText));
-          }
-          nextOptions = filterRepeatedSparkOptions(nextOptions, previousGeneratedOptions);
 
-          if (nextOptions.length < maxOptions) {
-            nextOptions = [
-              ...nextOptions,
-              ...buildNonRepeatingFallbackOptions(getOptionTexts(nextOptions)),
-            ];
-            nextOptions = sanitizeSparkOptions(nextOptions, activePersonalization);
-            if (customContextText) {
-              nextOptions = nextOptions.filter((option) => optionMatchesCustomContext(option.text, customContextText));
-            }
-            nextOptions = filterRepeatedSparkOptions(nextOptions, previousGeneratedOptions);
-          }
+          nextOptions = filterWithoutContextOptions(nextOptions, isWithoutContextRequest);
+
+          nextOptions = completeOptionsToPlanLimit(nextOptions);
 
           nextOptions = sanitizeOptionTags(
             nextOptions.slice(0, maxOptions),
@@ -1741,6 +2057,14 @@ export function createSendToEmy({
       if (!isRequestStillActive()) return;
 
       const rawAssistantContent = data?.message || data?.reply || '';
+      const cleanAssistantIntro =
+        responseMode === 'sparks' && normalizedOptions.length > 0
+          ? stripCopyableOptionsFromAssistantText(rawAssistantContent)
+          : rawAssistantContent;
+      const insightPayload =
+        responseMode === 'insight'
+          ? normalizeInsightPayload(data, rawAssistantContent, payloadExtras)
+          : null;
       const shouldUseTopicGuidanceIntro =
         responseMode === 'sparks' &&
         normalizedOptions.length > 0 &&
@@ -1749,10 +2073,12 @@ export function createSendToEmy({
         ? RAW_EMY_JSON_FALLBACK
         : shouldUseTopicGuidanceIntro
           ? buildSparksTopicGuidanceIntro(userText)
-        : normalizedOptions.length === 0 && isOptionsHeaderText(rawAssistantContent)
+        : insightPayload
+          ? insightPayload.content
+        : normalizedOptions.length === 0 && isOptionsHeaderText(cleanAssistantIntro)
           ? 'Me conta um pouco mais para eu te ajudar melhor.'
-          : rawAssistantContent || (normalizedOptions.length > 0 ? 'Separei algumas opções para você.' : 'Aqui vai.');
-      const emyMessage = { role: 'assistant', content: safeContent, conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
+          : cleanAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
+      const emyMessage = { role: 'assistant', content: safeContent, conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', originalUserMessage: userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
       const finalMessages = [...newMessages, emyMessage];
       const isMemoryCommand = Boolean(data?.memoryCommand);
       const isAdaptiveDetailQuestion = Boolean(data?.adaptiveSparks && data?.memoryNeedsDetail && data?.pendingMemoryDetail);
@@ -1856,6 +2182,9 @@ export function createSendToEmy({
           customContext: fallbackCustomContextText,
           contextText: fallbackCustomContextText,
           manualContext: fallbackCustomContextText,
+          withoutContext: isWithoutContextRequest,
+          noCustomContext: isWithoutContextRequest,
+          noUserContext: isWithoutContextRequest,
           sparkPreferences: activeSparkPreferences,
           avoidOptions: flattenOptionSets(getRecentGeneratedOptionSets(messages)),
         }).slice(0, maxOptions);
@@ -1870,7 +2199,8 @@ export function createSendToEmy({
           relationshipType,
           requestId,
         });
-        const fallbackEmyMessage = { role: 'assistant', content: fallbackOptions.length > 0 ? 'Separei algumas opções para você.' : 'Não consegui gerar opções agora. Tenta de novo em alguns segundos.', options: sanitizeOptionTags(sanitizeSparkOptions(fallbackOptions, activePersonalization), fallbackRootActionType || payloadExtras?.rootActionType || payloadExtras?.actionType || payloadExtras?.quickActionLabel || userText).map((option, index) => ({ ...option, ...sparkGroupContext, optionIndex: index })), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: 'sparks', sparkContext: sparkGroupContext, ...sparkGroupContext, fallbackUsed: true, fallbackReason: errorDetail, ownerUserId: currentUser.id };
+        const safeFallbackOptions = filterWithoutContextOptions(fallbackOptions, isWithoutContextRequest);
+        const fallbackEmyMessage = { role: 'assistant', content: safeFallbackOptions.length > 0 ? 'Separei algumas opções para você.' : 'Não consegui gerar opções agora. Tenta de novo em alguns segundos.', options: sanitizeOptionTags(sanitizeSparkOptions(safeFallbackOptions, activePersonalization), fallbackRootActionType || payloadExtras?.rootActionType || payloadExtras?.actionType || payloadExtras?.quickActionLabel || userText).map((option, index) => ({ ...option, ...sparkGroupContext, optionIndex: index })), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: 'sparks', sparkContext: sparkGroupContext, ...sparkGroupContext, fallbackUsed: true, fallbackReason: errorDetail, ownerUserId: currentUser.id };
         const finalMessages = [...newMessages, fallbackEmyMessage];
         if (!isRequestStillActive()) return;
 

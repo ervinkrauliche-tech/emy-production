@@ -50,6 +50,50 @@ const EMY_SIGNUP_WELCOME_USER_PREFIX = 'emy_signup_welcome_pending:';
 const EMY_SIGNUP_WELCOME_SEEN_PREFIX = 'emy_signup_welcome_seen:';
 const SIGNUP_WELCOME_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+const SIGNUP_WELCOME_ACTIONS = [
+  {
+    id: 'responder',
+    label: 'Responder',
+    subtitle: 'Ela mandou algo',
+    prompt: 'Me ajuda a responder alguém de um jeito natural e interessante.',
+  },
+  {
+    id: 'puxar_assunto',
+    label: 'Puxar assunto',
+    subtitle: 'Começar conversa',
+    prompt: 'Me dá ideias para puxar assunto de um jeito natural.',
+  },
+  {
+    id: 'continuar',
+    label: 'Continuar',
+    subtitle: 'Não deixar morrer',
+    prompt: 'Me ajuda a continuar essa conversa de forma natural.',
+  },
+  {
+    id: 'flertar',
+    label: 'Flertar',
+    subtitle: 'Leve e sutil',
+    prompt: 'Me dá mensagens para flertar de forma leve e sem forçar.',
+  },
+];
+
+function createSignupWelcomeMessage(user, mode = 'sparks') {
+  return {
+    role: 'assistant',
+    content:
+      'Oi, bem-vindo à Emy.\nEu te ajudo a responder melhor, puxar assunto ou entender o que alguém quis dizer.\n\nEscolhe por onde quer começar.',
+    options: [],
+    welcomeActions: SIGNUP_WELCOME_ACTIONS,
+    timestamp: new Date().toLocaleTimeString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    mode: mode || 'sparks',
+    ownerUserId: user?.id || null,
+    welcomeMessage: true,
+  };
+}
+
 function getSafeErrorDetails(error) {
   return {
     message: error?.message,
@@ -2427,6 +2471,7 @@ export default function Home() {
   const [sparksSessionActive, setSparksSessionActive] = useState(false);
   const [sparksInputActive, setSparksInputActive] = useState(false);
   const [welcomeQuickActionsLocked, setWelcomeQuickActionsLocked] = useState(false);
+  const [pendingWelcomeContextAction, setPendingWelcomeContextAction] = useState(null);
   const [chatInputResetKey, setChatInputResetKey] = useState(0);
   const [forceOpenTextKey, setForceOpenTextKey] = useState(0);
   const [pendingContextRequest, setPendingContextRequest] = useState(null);
@@ -3094,47 +3139,7 @@ const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
       setMessages((previousMessages) => {
         if (previousMessages.length > 0) return previousMessages;
 
-        return [
-          {
-            role: 'assistant',
-            content:
-              'Oi, bem-vindo à Emy.\nEu te ajudo a responder melhor, puxar assunto ou entender o que alguém quis dizer.\n\nEscolhe por onde quer começar.',
-            options: [],
-            welcomeActions: [
-              {
-                id: 'responder',
-                label: 'Responder',
-                subtitle: 'Ela mandou algo',
-                prompt: 'Me ajuda a responder alguém de um jeito natural e interessante.',
-              },
-              {
-                id: 'puxar_assunto',
-                label: 'Puxar assunto',
-                subtitle: 'Começar conversa',
-                prompt: 'Me dá ideias para puxar assunto de um jeito natural.',
-              },
-              {
-                id: 'continuar',
-                label: 'Continuar',
-                subtitle: 'Não deixar morrer',
-                prompt: 'Me ajuda a continuar essa conversa de forma natural.',
-              },
-              {
-                id: 'flertar',
-                label: 'Flertar',
-                subtitle: 'Leve e sutil',
-                prompt: 'Me dá mensagens para flertar de forma leve e sem forçar.',
-              },
-            ],
-            timestamp: new Date().toLocaleTimeString('pt-BR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-            mode: emyMode || 'sparks',
-            ownerUserId: user.id,
-            welcomeMessage: true,
-          },
-        ];
+        return [createSignupWelcomeMessage(user, emyMode)];
       });
       setWelcomeQuickActionsLocked(true);
   }, [
@@ -3190,38 +3195,14 @@ const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
       previousMessages.map((message, index) => {
         if (index !== firstAssistantIndex) return message;
 
+        const welcomeMessage = createSignupWelcomeMessage(user, 'sparks');
+
         return {
           ...message,
-          content:
-            'Oi, bem-vindo à Emy.\nEu te ajudo a responder melhor, puxar assunto ou entender o que alguém quis dizer.\n\nEscolhe por onde quer começar.',
+          content: welcomeMessage.content,
           mode: 'sparks',
           welcomeMessage: true,
-          welcomeActions: [
-            {
-              id: 'responder',
-              label: 'Responder',
-              subtitle: 'Ela mandou algo',
-              prompt: 'Me ajuda a responder alguém de um jeito natural e interessante.',
-            },
-            {
-              id: 'puxar_assunto',
-              label: 'Puxar assunto',
-              subtitle: 'Começar conversa',
-              prompt: 'Me dá ideias para puxar assunto de um jeito natural.',
-            },
-            {
-              id: 'continuar',
-              label: 'Continuar',
-              subtitle: 'Não deixar morrer',
-              prompt: 'Me ajuda a continuar essa conversa de forma natural.',
-            },
-            {
-              id: 'flertar',
-              label: 'Flertar',
-              subtitle: 'Leve e sutil',
-              prompt: 'Me dá mensagens para flertar de forma leve e sem forçar.',
-            },
-          ],
+          welcomeActions: welcomeMessage.welcomeActions,
         };
       })
     );
@@ -4697,6 +4678,7 @@ useEffect(() => {
 
   const handleCancelPendingContext = useCallback(() => {
     setPendingContextRequest(null);
+    setPendingWelcomeContextAction(null);
     setSparksInputActive(false);
   }, []);
 
@@ -4751,6 +4733,21 @@ useEffect(() => {
     }
 
     const hasImage = !!(imageData && imageData.imageBase64);
+
+    if (pendingWelcomeContextAction && !hasImage) {
+      const contextText = String(text || '').trim();
+
+      if (contextText) {
+        const action = pendingWelcomeContextAction;
+        setPendingWelcomeContextAction(null);
+        setWelcomeQuickActionsLocked(false);
+        setSparksSessionActive(true);
+        setSparksInputActive(false);
+        handleSparksQuickAction(action, contextText);
+      }
+
+      return;
+    }
 
     if (pendingContextRequest && !hasImage) {
       const contextText = String(text || '').trim();
@@ -4935,11 +4932,28 @@ useEffect(() => {
   }, []);
 
   const handleSparksQuickAction = useCallback(
-    (action) => {
+    (action, manualContext = '', contextMode = '') => {
       if (!action) return;
 
       const prompt = String(action.prompt || '').trim();
       const label = String(action.label || action.title || 'Criar mensagem').trim();
+      const contextText = String(manualContext || '').trim();
+      const isWithoutContext = !contextText && contextMode === 'without_context';
+      const visibleText = contextText ? `${label} · Contexto\n${contextText}` : prompt || label;
+      const internalPrompt = contextText
+        ? `${prompt || label}
+
+Contexto personalizado obrigatorio do usuario: "${contextText}".
+Use esse contexto como assunto central das mensagens prontas.
+Nao ignore esse contexto e nao gere abertura generica.`
+        : isWithoutContext
+        ? `${prompt || label}
+
+O usuario escolheu SEM CONTEXTO.
+Gere mensagens genericas e naturais para essa acao, sem inventar assunto especifico.
+Nao mencione filme, serie, escola, encontro, story, foto, viagem, restaurante, trabalho ou algo que o usuario nao informou.
+Se precisar de gancho, use abertura neutra de conversa.`
+        : prompt || label;
       const actionType = normalizeSparksActionType(action);
       const styleLabel = String(action.styleLabel || action.style || action.selectedStyle?.label || 'Natural').trim();
       const selectedStyle = action.selectedStyle || {
@@ -4951,7 +4965,7 @@ useEffect(() => {
         ? { text: memoryContext, memory_text: memoryContext }
         : null;
 
-      sendToEmy(prompt || label, null, {
+      sendToEmy(visibleText, null, {
         overrideMode: 'sparks',
         payloadExtras: {
           ...emyPersonalizationExtras,
@@ -4965,17 +4979,27 @@ useEffect(() => {
           originalActionLabel: label,
           originalMode: 'sparks',
           originalStyle: styleLabel,
-          originalUserIntent: prompt || label,
+          originalUserIntent: internalPrompt,
           rootActionType: actionType,
           rootActionLabel: label,
           rootStyleLabel: styleLabel,
           selectedStyle,
           styleLabel,
-          rootUserIntent: prompt || label,
-          rootSourceMessage: prompt || label,
-          actionPrompt: prompt || label,
-          sourceUserMessage: prompt || label,
-          prompt: prompt || label,
+          rootUserIntent: internalPrompt,
+          rootSourceMessage: visibleText,
+          actionPrompt: internalPrompt,
+          sourceUserMessage: visibleText,
+          prompt: internalPrompt,
+          message: internalPrompt,
+          customContext: contextText,
+          manualContext: contextText,
+          contextText,
+          context: contextText,
+          hasCustomContext: Boolean(contextText),
+          contextMode: isWithoutContext ? 'without_context' : contextText ? 'with_context' : '',
+          withoutContext: isWithoutContext,
+          noCustomContext: isWithoutContext,
+          noUserContext: isWithoutContext,
           targetGender,
           relationshipType,
           memoryContext,
@@ -5123,14 +5147,84 @@ useEffect(() => {
       setLastFocusedSparksOption(focusedOptionContext);
     }
 
+    if (action.type === 'insight_action') {
+      const insightAction = action.insightAction || {};
+      const actionId = String(insightAction.id || '').trim();
+      const actionLabel = String(insightAction.label || 'Insight').trim();
+      const targetMode =
+        actionId === 'ideal_message' || actionId === 'softer' || actionId === 'bolder'
+          ? 'sparks'
+          : 'insight';
+      const sourceMessage = action.message || {};
+      const previousInsightText = String(
+        actionId === 'details'
+          ? sourceMessage.insightDetails || sourceMessage.previousInsightText || sourceMessage.content || ''
+          : sourceMessage.previousInsightText || sourceMessage.content || ''
+      ).trim();
+      const originalUserMessage = String(
+        sourceMessage.originalUserMessage ||
+          [...messages].reverse().find((msg) => msg?.role === 'user')?.content ||
+          ''
+      ).trim();
+      const visibleText =
+        actionId === 'details'
+          ? 'Quero ver mais detalhes'
+          : actionLabel;
+      const internalPrompt = [
+        `Acao de Insight escolhida: ${actionLabel}.`,
+        insightAction.prompt || '',
+        originalUserMessage ? `Pedido original do usuario: ${originalUserMessage}` : '',
+        previousInsightText ? `Analise anterior da Emy: ${previousInsightText}` : '',
+        actionId === 'ideal_message' || actionId === 'softer' || actionId === 'bolder'
+          ? 'Agora gere mensagens prontas curtas para o usuario copiar. Nao explique.'
+          : 'Responda como Insight curto, visual e acionavel. Nao faca textao.',
+      ].filter(Boolean).join('\n\n');
+
+      setEmyMode(targetMode);
+      setActiveMode(null);
+      setPendingMemoryDetail(null);
+      setSparksSessionActive(targetMode === 'sparks');
+      setSparksInputActive(false);
+
+      sendToEmy(visibleText, null, {
+        overrideMode: targetMode,
+        payloadExtras: {
+          ...emyPersonalizationExtras,
+          action: 'insight_action',
+          adaptiveAction: 'insight_action',
+          insightActionId: actionId,
+          insightActionLabel: actionLabel,
+          previousInsightText,
+          originalUserMessage,
+          prompt: internalPrompt,
+          message: internalPrompt,
+          featureAction: 'insight_action',
+          userVisibleActionText: visibleText,
+        },
+      });
+
+      return;
+    }
+
     if (action.type === 'welcome_quick_action') {
-      setWelcomeQuickActionsLocked(false);
+      const welcomeAction = action.action || null;
+
       setEmyMode('sparks');
       setActiveMode(null);
       setPendingMemoryDetail(null);
       setSparksSessionActive(true);
-      setSparksInputActive(false);
-      handleSparksQuickAction(action.action);
+
+      if (action.contextMode === 'with_context') {
+        setPendingWelcomeContextAction(welcomeAction);
+        setWelcomeQuickActionsLocked(false);
+        setSparksInputActive(true);
+        setForceOpenTextKey((value) => value + 1);
+      } else {
+        setPendingWelcomeContextAction(null);
+        setWelcomeQuickActionsLocked(false);
+        setSparksInputActive(false);
+        handleSparksQuickAction(welcomeAction, '', 'without_context');
+      }
 
       setTimeout(() => {
         scrollToBottom('smooth');
@@ -5331,6 +5425,7 @@ useEffect(() => {
     setIsEditingTitle(false);
     setEditingTitleValue('');
     setPendingMemoryDetail(null);
+    setPendingWelcomeContextAction(null);
     setTargetGender('neutral');
     setRelationshipType('unknown');
     loadedConvIdRef.current = null;
@@ -6356,13 +6451,19 @@ return (
   onSparksInputChange={setSparksInputActive}
   forceOpenTextKey={forceOpenTextKey}
   onSparksQuickAction={handleSparksQuickAction}
-  pendingContextMode={Boolean(pendingContextRequest)}
+  pendingContextMode={Boolean(pendingContextRequest || pendingWelcomeContextAction)}
   pendingContextLabel={
-    pendingContextRequest
+    pendingWelcomeContextAction
+      ? `${pendingWelcomeContextAction.label || 'Começar'} · Contexto`
+      : pendingContextRequest
       ? `${pendingContextRequest.suggestion?.categoryLabel ? `${pendingContextRequest.suggestion.categoryLabel} · ` : ''}${pendingContextRequest.suggestion?.title || 'Ação'}`
       : ''
   }
-  pendingContextPlaceholder="Digite o contexto para a Emy usar"
+  pendingContextPlaceholder={
+    pendingWelcomeContextAction
+      ? 'Conte o contexto para a Emy usar'
+      : 'Digite o contexto para a Emy usar'
+  }
   onCancelPendingContext={handleCancelPendingContext}
   sparksUseMemories={sparksUseMemories}
   onToggleSparksMemories={() => {
