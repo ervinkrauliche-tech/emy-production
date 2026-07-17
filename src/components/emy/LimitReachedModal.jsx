@@ -4,8 +4,30 @@ import { Zap, ArrowRight, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 
-export default function LimitReachedModal({ isOpen, onClose, credits = 0, onUseCredits }) {
+export default function LimitReachedModal({
+  isOpen,
+  onClose,
+  credits = 0,
+  onUseCredits,
+  onOpenSubscription,
+}) {
   if (!isOpen) return null;
+
+  const plansButton = (
+    <motion.span
+      whileTap={{ scale: 0.97 }}
+      className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center gap-2"
+      style={{
+        background: 'linear-gradient(135deg, rgba(212,175,55,0.18), rgba(184,150,31,0.14))',
+        border: '1px solid rgba(212,175,55,0.28)',
+        color: '#D4AF37',
+      }}
+    >
+      <span>✨</span>
+      Ver planos e créditos
+      <ArrowRight className="w-4 h-4" />
+    </motion.span>
+  );
 
   return (
     <AnimatePresence>
@@ -89,21 +111,22 @@ aria-label="Fechar aviso de limite"
               </motion.button>
             )}
 
-            <Link to={createPageUrl('Subscription')} className="no-underline" onClick={onClose}>
-              <motion.div
-                whileTap={{ scale: 0.97 }}
-                className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center gap-2"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(212,175,55,0.18), rgba(184,150,31,0.14))',
-                  border: '1px solid rgba(212,175,55,0.28)',
-                  color: '#D4AF37',
+            {typeof onOpenSubscription === 'function' ? (
+              <button
+                type="button"
+                className="w-full text-left"
+                onClick={() => {
+                  onClose();
+                  onOpenSubscription();
                 }}
               >
-                <span>✨</span>
-                Ver planos e créditos
-                <ArrowRight className="w-4 h-4" />
-              </motion.div>
-            </Link>
+                {plansButton}
+              </button>
+            ) : (
+              <Link to={createPageUrl('Subscription')} className="no-underline" onClick={onClose}>
+                {plansButton}
+              </Link>
+            )}
 
             {credits <= 0 && (
               <button

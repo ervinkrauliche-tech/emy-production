@@ -1145,7 +1145,7 @@ function OptionPill({
             : hovered
             ? `0 0 14px ${tagStyle.glow}, 0 2px 8px rgba(0,0,0,0.3)`
             : '0 6px 18px rgba(0,0,0,0.20)',
-          padding: '10px 12px',
+          padding: 'calc(10px * var(--emy-chat-message-font-scale, 1)) calc(12px * var(--emy-chat-message-font-scale, 1))',
           overflow: 'visible',
           position: 'relative',
           zIndex: 2,
@@ -1168,13 +1168,20 @@ function OptionPill({
 
         <div
           className="flex flex-col items-start"
-          style={{ paddingRight: 30, position: 'relative', zIndex: 10 }}
+          style={{
+            paddingRight: 'calc(30px * var(--emy-chat-message-font-scale, 1))',
+            position: 'relative',
+            zIndex: 10,
+          }}
         >
           <span
-            className="flex-1 text-[13px] leading-snug"
+            className="flex-1 leading-snug"
             style={{
               color: isSelected ? '#F5F7FB' : '#E2E5EE',
               fontWeight: isSelected ? 520 : 400,
+              fontSize: 'calc(13px * var(--emy-chat-message-font-scale, 1))',
+              lineHeight: 1.36,
+              overflowWrap: 'anywhere',
             }}
           >
             {text}
@@ -1460,12 +1467,13 @@ function SparksBubble({ message, onAction, isLatest }) {
       {/* Título discreto */}
       {intro && (
         <div
-          className="text-[12.6px] mb-2"
+          className="mb-2"
           style={{
             color: '#F0F2F8',
             marginLeft: 2,
             lineHeight: 1.32,
             width: 'calc(100% - 8px)',
+            fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
           }}
         >
           <MindFormattedContent
@@ -2519,7 +2527,7 @@ function TextBubble({ message, isUser, isLatest }) {
     background:
       'linear-gradient(135deg, rgba(212,175,55,0.82) 0%, rgba(184,150,31,0.86) 52%, rgba(142,111,32,0.90) 100%)',
     color: '#0B0D12',
-    padding: '7px 10px',
+    padding: 'calc(7px * var(--emy-chat-message-font-scale, 1)) calc(10px * var(--emy-chat-message-font-scale, 1))',
     border: '1px solid rgba(255,236,160,0.14)',
     boxShadow:
       '0 10px 26px rgba(0,0,0,0.20), 0 4px 18px rgba(212,175,55,0.16), inset 0 1px 0 rgba(255,255,255,0.18)',
@@ -2573,6 +2581,7 @@ function TextBubble({ message, isUser, isLatest }) {
             style={{
               letterSpacing: '0.001em',
               lineHeight: 1.34,
+              overflowWrap: 'anywhere',
             }}
           >
             {text}
@@ -2588,6 +2597,7 @@ function TextBubble({ message, isUser, isLatest }) {
             color: '#F0F2F8',
             lineHeight: 1.32,
             fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
+            overflowWrap: 'anywhere',
           }}
         >
           <MindFormattedContent

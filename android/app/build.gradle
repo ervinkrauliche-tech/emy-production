@@ -8,8 +8,8 @@ android {
         applicationId "com.base69acd7590b31bc48d103fbcf.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2121961
-versionName "2.121961.0"
+        versionCode 2121962
+versionName "2.121962.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         aaptOptions {

@@ -574,8 +574,8 @@ function AdaptiveSparksEmptyState({
 
   return (
     <div
-      className="min-h-[calc(100dvh-230px)] flex flex-col justify-end px-1 pb-4"
-      style={{ paddingTop: 36 }}
+      className="flex flex-col px-1 pb-4"
+      style={{ paddingTop: 'calc(var(--emy-safe-top) + 88px)' }}
     >
       <motion.div
         initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}

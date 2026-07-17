@@ -11,6 +11,7 @@ import EmptyChat from '@/components/emy/EmptyChat';
 import SideMenu from '@/components/emy/SideMenu';
 import UsageLimitHint from '@/components/emy/UsageLimitHint';
 import LimitReachedModal from '@/components/emy/LimitReachedModal';
+import SubscriptionOverlay from '@/components/emy/SubscriptionOverlay';
 import ConversationTitleHeader, { SparksFirstThinkingIndicator } from '@/components/emy/ConversationTitleHeader';
 import AdaptiveSparksEmptyState from '@/components/emy/AdaptiveSparksEmptyState';
 import { buildFrontendSparkFallbackOptions as buildSparkFallback } from '@/utils/sparkFallbackOptions';
@@ -42,7 +43,7 @@ const DESKTOP_CENTERED_START_STYLE = {
 };
 
 const CHAT_TOP_SPACE = 98;
-const CHAT_EMPTY_TOP_SPACE = 78;
+const CHAT_EMPTY_TOP_SPACE = 0;
 const CHAT_BOTTOM_SPACE = 82;
 const CHAT_BOTTOM_SPACE_SPARKS = 70;
 const EMY_SIGNUP_WELCOME_PENDING_KEY = 'emy_signup_welcome_pending';
@@ -2445,6 +2446,31 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const previousHtmlOverflow = html.style.overflow;
+    const previousBodyOverflow = body.style.overflow;
+    const previousHtmlHeight = html.style.height;
+    const previousBodyHeight = body.style.height;
+
+    html.scrollTop = 0;
+    body.scrollTop = 0;
+    window.scrollTo(0, 0);
+
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    html.style.height = '100%';
+    body.style.height = '100%';
+
+    return () => {
+      html.style.overflow = previousHtmlOverflow;
+      body.style.overflow = previousBodyOverflow;
+      html.style.height = previousHtmlHeight;
+      body.style.height = previousBodyHeight;
+    };
+  }, []);
+
+  useEffect(() => {
     const handleDesktopMenuRequest = () => setMenuOpen(true);
     window.addEventListener('emy:request-menu-open-from-sidemenu', handleDesktopMenuRequest);
     return () => window.removeEventListener('emy:request-menu-open-from-sidemenu', handleDesktopMenuRequest);
@@ -2518,6 +2544,7 @@ export default function Home() {
   const [beforeSendText, setBeforeSendText] = useState('');
   const [situationsOpen, setSituationsOpen] = useState(false);
   const [deluxePlanOpen, setDeluxePlanOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
   const [dismissedFollowUpKey, setDismissedFollowUpKey] = useState('');
   const [dismissedEvolutionKey, setDismissedEvolutionKey] = useState('');
   const [anxietyNudge, setAnxietyNudge] = useState(null);
@@ -4310,6 +4337,30 @@ const handleChatTouchEnd = useCallback((event) => {
       setPendingMemoryDetail(null);
     }
   }, [emyMode]);
+
+  const sideMenuConversations = useMemo(() => {
+    if (!Array.isArray(conversations)) return [];
+
+    if (!currentConvIdState) return conversations;
+
+    const targetPayload = buildConversationTargetPayload(targetGender);
+    const relationshipPayload = buildConversationRelationshipPayload(relationshipType);
+
+    return conversations.map((conv) => {
+      if (String(conv.id) !== String(currentConvIdState)) return conv;
+
+      return {
+        ...conv,
+        ...targetPayload,
+        ...relationshipPayload,
+      };
+    });
+  }, [
+    conversations,
+    currentConvIdState,
+    targetGender,
+    relationshipType,
+  ]);
 
   useEffect(() => {
   if (!currentConvIdState) {
@@ -6109,7 +6160,7 @@ return (
         onClose={() => setMenuOpen(false)}
         onNewChat={handleNewChat}
         onChangePassword={() => {}}
-        conversations={conversations}
+        conversations={sideMenuConversations}
         projects={projects}
         activeProjectId={null}
         currentConvId={currentConvIdState}
@@ -6281,6 +6332,7 @@ return (
       <LimitReachedModal
         isOpen={currentPlan !== 'deluxe' && limitModalOpen}
         onClose={() => setLimitModalOpen(false)}
+        onOpenSubscription={() => setSubscriptionOpen(true)}
         credits={user?.credits || 0}
         plan={currentPlan}
         messagesToday={safeUsedToday}
@@ -6302,6 +6354,12 @@ return (
             });
           }, 80);
         }}
+      />
+
+      <SubscriptionOverlay
+        isOpen={subscriptionOpen}
+        onClose={() => setSubscriptionOpen(false)}
+        user={user}
       />
 
       <div

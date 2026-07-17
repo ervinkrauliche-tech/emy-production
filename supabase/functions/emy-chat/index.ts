@@ -575,6 +575,129 @@ function getTextField(body: JsonRecord, keys: string[]) {
   return '';
 }
 
+function isAllowedShortCasualInput(value: string) {
+  const compact = value.replace(/[^a-z0-9]/g, '');
+
+  if (!compact) return true;
+  if (/^(oi|ola|opa|ei|eai|sim|s|nao|n|ok|okay|blz|beleza|bomdia|boatarde|boanoite)$/i.test(compact)) return true;
+  if (/^(kkk+|ha(ha)+|he(he)+|rsrs+|hmm+|hum+)$/i.test(compact)) return true;
+
+  return false;
+}
+
+function hasCommonPortugueseFragment(token: string) {
+  return [
+    'que',
+    'com',
+    'pra',
+    'para',
+    'voce',
+    'vc',
+    'ela',
+    'ele',
+    'emy',
+    'bom',
+    'boa',
+    'dia',
+    'tarde',
+    'noite',
+    'oi',
+    'tudo',
+    'bem',
+    'como',
+    'me',
+    'te',
+    'se',
+    'de',
+    'do',
+    'da',
+    'na',
+    'no',
+    'ta',
+    'to',
+    'quero',
+    'pode',
+    'fala',
+    'responde',
+  ].some((fragment) => token.includes(fragment));
+}
+
+function looksLikeRandomToken(token: string) {
+  if (token.length < 4) return false;
+  if (isAllowedShortCasualInput(token)) return false;
+
+  if (/^(.{1,3})\1+$/i.test(token)) return true;
+
+  const letters = token.replace(/[^a-z]/g, '');
+  if (letters.length < 4) return false;
+
+  const vowels = (letters.match(/[aeiou]/g) || []).length;
+  const consonants = letters.length - vowels;
+  const hasRareKeyboardLetters = /[kwxy]/.test(letters);
+  const hasCommonFragment = hasCommonPortugueseFragment(letters);
+  const consonantRatio = consonants / letters.length;
+  const hasLongConsonantCluster = /[bcdfghjklmnpqrstvwxyz]{4,}/.test(letters);
+
+  if (hasLongConsonantCluster) return true;
+  if (hasRareKeyboardLetters && !hasCommonFragment) return true;
+  if (!hasCommonFragment && consonantRatio >= 0.72) return true;
+
+  return false;
+}
+
+function looksLikeAccidentalRandomInput(body: JsonRecord) {
+  if (body.imageBase64 || body.image || body.file || body.attachment) return false;
+
+  const rawText = getTextField(body, ['message', 'text', 'prompt', 'userText', 'input']);
+  const normalized = normalizeSearchText(rawText);
+  const compact = normalized.replace(/[^a-z0-9]/g, '');
+
+  if (compact.length < 4) return false;
+  if (isAllowedShortCasualInput(normalized)) return false;
+  if (/\?/.test(rawText) && compact.length >= 6) return false;
+
+  const tokens = normalized
+    .split(/[^a-z0-9]+/g)
+    .map((token) => token.trim())
+    .filter(Boolean);
+
+  if (!tokens.length || tokens.length > 4 || compact.length > 24) return false;
+
+  const randomTokens = tokens.filter(looksLikeRandomToken);
+  if (tokens.length === 1) return randomTokens.length === 1;
+
+  const repeatedTokens = new Set(tokens).size < tokens.length;
+  return repeatedTokens || randomTokens.length >= Math.ceil(tokens.length / 2);
+}
+
+function buildAccidentalRandomInputResponse(body: JsonRecord) {
+  const mode = normalizeMode(body);
+  const message = 'Acho que você digitou sem querer. Consegue mandar de novo do jeito que queria perguntar?';
+
+  return {
+    success: true,
+    message,
+    reply: message,
+    resolvedMode: mode,
+    conversationTitle: 'Mensagem confusa',
+    title: 'Mensagem confusa',
+    options: [],
+    insightActions: [],
+    suggestions: [],
+    quickActions: [],
+    memoryCommand: false,
+    memorySaved: false,
+    memoryUsed: false,
+    memoryLabel: null,
+    memoryPlan: null,
+    memory: null,
+    adaptiveSparks: false,
+    memoryNeedsDetail: false,
+    detailQuestion: null,
+    pendingMemoryDetail: null,
+  };
+}
+
 function getBooleanField(value: unknown) {
   return value === true || value === 'true' || value === 1 || value === '1';
 }
@@ -1413,6 +1536,60 @@ function normalizeSparkResultMessage(rawMessage: string, body: JsonRecord = {}) 
   return normalizeText(rawMessage) || getShortSparkMessage(body, rawMessage);
 }
 
+function hasSparksMemoryContext(body: JsonRecord = {}) {
+  const directMemory = getTextField(body, [
+    'sparksMemory',
+    'selectedMemoryText',
+    'memoryContext',
+    'activeMemoryText',
+  ]);
+  const selectedMemory = body.selectedMemory;
+  const selectedMemoryText = isRecord(selectedMemory)
+    ? getTextField(selectedMemory, ['content', 'text', 'memory', 'title'])
+    : '';
+
+  return Boolean(
+    directMemory ||
+      selectedMemoryText ||
+      (Array.isArray(body.selectedMemories) && body.selectedMemories.length > 0) ||
+      (Array.isArray(body.memories) && body.memories.length > 0)
+  );
+}
+
+function buildSparksAssistantIntro(body: JsonRecord = {}, rawMessage = '') {
+  const intent = normalizeSearchText([
+    rawMessage,
+    getTextField(body, ['message', 'prompt', 'userText', 'input']),
+    getTextField(body, ['rootActionType', 'originalActionType', 'actionType', 'quickActionId']),
+    getTextField(body, ['rootActionLabel', 'originalActionLabel', 'actionLabel', 'quickActionLabel', 'title']),
+  ].filter(Boolean).join(' '));
+  const hasCustomContext = Boolean(getTextField(body, ['customContext', 'contextText', 'manualContext', 'temporaryContext', 'extraContext', 'context']));
+  const contextNote = hasSparksMemoryContext(body)
+    ? ' Usei a memoria como inspiracao.'
+    : hasCustomContext
+      ? ' Usei seu contexto como base.'
+      : '';
+  const action = getRootActionType(body, rawMessage || intent);
+
+  if (action === 'light_flirt' || /flertar|flerte|ousad|charmos/.test(intent)) {
+    return `Aqui vao algumas opcoes leves para flertar sem parecer forcado.${contextNote}`;
+  }
+
+  if (action === 'reply_message' || /como respondo|como responder|o que eu mando|oq eu mando|ela falou|ele falou|ela disse|ele disse/.test(intent)) {
+    return `Eu iria por uma resposta simples e natural. Aqui vao algumas opcoes para copiar ou ajustar.${contextNote}`;
+  }
+
+  if (action === 'keep_interest' || /continuar|manter|morrer|morreu|papo morreu|assunto morreu|proximo passo|next_step/.test(intent)) {
+    return `Eu seguiria com um gancho leve, sem explicar demais. Aqui vao algumas opcoes para continuar.${contextNote}`;
+  }
+
+  if (action === 'start_subject' || /puxar assunto|comecar conversa|abrir conversa|comecar assunto/.test(intent)) {
+    return `Aqui vao algumas ideias para puxar assunto de um jeito natural.${contextNote}`;
+  }
+
+  return `Separei algumas opcoes prontas para voce copiar ou ajustar.${contextNote}`;
+}
+
 function extractCounterpartMessageFromText(value: unknown) {
   const raw = normalizeText(value);
   if (!raw) return '';
@@ -1602,6 +1779,8 @@ function buildSparkActionRules(body: JsonRecord = {}) {
     'Use no maximo 3 tags por conjunto e deixe algumas opcoes sem tag quando houver varias opcoes.',
     'Nunca marque todas as opcoes com "Mais natural" e nunca use o mesmo tagType em todas.',
     'O campo message deve ser uma introducao curta e contextual criada por voce. Varie conforme intencao, personalidade e contexto; nao use frase fixa.',
+    'O campo message nunca deve ser a mensagem pronta que o usuario vai copiar. Ele deve introduzir ou explicar rapidamente o caminho escolhido.',
+    'A mensagem pronta para enviar para a outra pessoa deve ficar exclusivamente em options[].text.',
   ];
   const actionRules: Record<string, string[]> = {
     keep_interest: [
@@ -2588,6 +2767,7 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     'Voce e a Emy, uma assistente de IA para relacionamentos, comunicacao afetiva e mensagens.',
     'Responda sempre em portugues brasileiro, com tom humano, natural e ajustado as preferencias do usuario.',
     'Nao mencione backend, OpenAI, Supabase, prompt interno ou detalhes tecnicos.',
+    'Se a mensagem do usuario parecer caracteres aleatorios, teclado acidental ou texto sem sentido, nao invente contexto. Responda de forma curta pedindo para ele digitar novamente.',
     ...contextLines,
     ...sparkPreferencesLines,
     ...refinementLines,
@@ -2739,6 +2919,10 @@ function normalizeOpenAIResult(
           body,
         )
       : [];
+  const finalMessage =
+    resolvedMode === 'sparks' && options.length > 0
+      ? buildSparksAssistantIntro(body, rawMessage)
+      : message;
   const suggestions = isAdaptiveSuggestions
     ? normalizeSuggestions(modelData.suggestions || modelData.quickActions, memories)
     : Array.isArray(modelData.suggestions)
@@ -2748,8 +2932,8 @@ function normalizeOpenAIResult(
   return {
     ...modelData,
     success: modelData.success !== false,
-    message,
-    reply: normalizeText(modelData.reply) || message,
+    message: finalMessage,
+    reply: finalMessage,
     resolvedMode,
     conversationTitle: normalizeText(modelData.conversationTitle) || title,
     title: normalizeText(modelData.title) || title,
@@ -3160,12 +3344,20 @@ Deno.serve(async (req) => {
         if (internalNoChargeResult) {
           response = jsonResponse(internalNoChargeResult);
         } else {
-          const naturalMemoryResult = await handleNaturalMemoryCommand(payload, userId);
+          const randomInputResult = looksLikeAccidentalRandomInput(payload)
+            ? buildAccidentalRandomInputResponse(payload)
+            : null;
 
-          if (naturalMemoryResult) {
-            response = jsonResponse(naturalMemoryResult);
+          if (randomInputResult) {
+            response = jsonResponse(randomInputResult);
           } else {
-            response = await callOpenAI(payload, userId);
+            const naturalMemoryResult = await handleNaturalMemoryCommand(payload, userId);
+
+            if (naturalMemoryResult) {
+              response = jsonResponse(naturalMemoryResult);
+            } else {
+              response = await callOpenAI(payload, userId);
+            }
           }
         }
       }

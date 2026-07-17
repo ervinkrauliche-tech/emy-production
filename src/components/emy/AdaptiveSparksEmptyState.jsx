@@ -1017,14 +1017,11 @@ export default function AdaptiveSparksEmptyState({
   };
 
   const handleStyleClick = (item, itemId, option, extra = {}) => {
-    if (loading) return;
-
     const { payloadItem, payloadOption, customContext } = buildSparksPayload(item, option, extra);
     onSuggestionClick?.(payloadItem, payloadOption, customContext);
   };
 
   const handleContextRequest = (item) => {
-    if (loading) return;
     const baseOption = visibleStyleOptions[0] || STYLE_BY_ID.natural;
     const option = {
       ...baseOption,
@@ -1043,7 +1040,6 @@ export default function AdaptiveSparksEmptyState({
       <div className="mb-2">
         <button
           type="button"
-          disabled={loading}
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -1169,7 +1165,7 @@ export default function AdaptiveSparksEmptyState({
               layout
               initial={{ opacity: 0, y: 8 }}
               animate={{
-                opacity: loading ? 0.55 : 1,
+                opacity: 1,
                 y: 0,
               }}
               transition={{
@@ -1229,7 +1225,6 @@ style={{
 {isExpanded && (
   <motion.button
     type="button"
-    disabled={loading}
     onClick={(event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1385,7 +1380,6 @@ style={{
                                   <motion.button
                                     {...expandedItemMotion}
                                     type="button"
-                                    disabled={loading}
                                     onClick={(event) => {
                                       event.preventDefault();
                                       event.stopPropagation();
@@ -1448,7 +1442,6 @@ style={{
                                                   key={`${child.id}-${option.id}`}
                                                   {...expandedItemMotion}
                                                   type="button"
-                                                  disabled={loading}
                                                   onClick={() => handleStyleClick(child, child.id, option)}
                                                   whileTap={{ scale: 0.972 }}
                                                   className="w-full rounded-[12px] px-2.5 py-2 text-center"
@@ -1514,7 +1507,6 @@ style={{
                                   key={option.id}
                                   {...expandedItemMotion}
                                   type="button"
-                                  disabled={loading}
                                   onClick={() => handleStyleClick(item, itemId, option)}
                                   whileTap={{ scale: 0.972 }}
                                   className="w-full rounded-[12px] px-2.5 py-2 text-center"
@@ -1643,7 +1635,7 @@ style={{
               layout
               initial={{ opacity: 0, y: 8 }}
               animate={{
-                opacity: loading ? 0.55 : 1,
+                opacity: 1,
                 y: 0,
               }}
               transition={{
@@ -1703,7 +1695,6 @@ style={{
 {isExpanded && (
   <motion.button
     type="button"
-    disabled={loading}
     onClick={(event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1856,7 +1847,6 @@ style={{
                                 key={option.id}
                                 {...expandedItemMotion}
                                 type="button"
-                                disabled={loading}
                                 onClick={() => handleStyleClick(item, itemId, option)}
                                 whileTap={{ scale: 0.972 }}
                                 className="w-full rounded-[12px] px-2.5 py-2 text-center"

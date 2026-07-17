@@ -101,15 +101,6 @@ const IDEAS_SHORTCUTS = [
 
 const isIdeasMode = (mode) => mode === 'ideas';
 
-function shouldEnterCreateNewLine() {
-  if (typeof window === 'undefined') return false;
-
-  const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches;
-  const narrowViewport = Number(window.visualViewport?.width || window.innerWidth || 0) < 768;
-
-  return Boolean(coarsePointer || narrowViewport);
-}
-
 function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [activeShortcut, setActiveShortcut] = useState(null);
@@ -747,7 +738,14 @@ function normalizeSparksMemoryItem(memory) {
 }
 
 // Seletor de memória em bottom sheet: não fica mais empurrando o rodapé.
-function SparksMemorySelector({ memories = [], selectedMemory, onSelect, onClose }) {
+function SparksMemorySelector({
+  memories = [],
+  selectedMemory,
+  onSelect,
+  onClose,
+  title = 'Memória da Sparks',
+  description = 'Escolha um detalhe para guiar as próximas mensagens.',
+}) {
   const [query, setQuery] = useState('');
 
   const normalizedMemories = useMemo(() => {
@@ -844,13 +842,13 @@ function SparksMemorySelector({ memories = [], selectedMemory, onSelect, onClose
                 className="text-[15px] font-bold leading-tight"
                 style={{ color: '#F5F7FB', letterSpacing: '-0.01em' }}
               >
-                Memória da Sparks
+                {title}
               </p>
               <p
                 className="mt-1 text-[11px] leading-snug"
                 style={{ color: '#8E95A8' }}
               >
-                Escolha um detalhe para guiar as próximas mensagens.
+                {description}
               </p>
             </div>
 
@@ -1440,8 +1438,7 @@ function SparksBar({
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
-      !e.isComposing &&
-      !shouldEnterCreateNewLine()
+      !e.isComposing
     ) {
       e.preventDefault();
       handleSend();
@@ -1461,25 +1458,32 @@ function SparksBar({
   return (
     <div className="w-full" style={{ paddingBottom: 0 }}>
       <AnimatePresence initial={false} mode="wait">
-        {!textOpen && !panelOpen && (
+        {!textOpen && (
           <motion.div
             key="sparks-closed"
             initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: 1, y: panelOpen ? -8 : 0 }}
             exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mx-auto flex w-full max-w-[560px] items-center gap-2 px-6 pt-2 min-h-[44px] sm:px-4">
+            <div
+              className="mx-auto flex w-full max-w-[520px] items-start gap-2 px-5 sm:px-6 lg:max-w-[560px] lg:px-6"
+              style={{
+                paddingTop: 8,
+                minHeight: 44,
+              }}
+            >
               <motion.button
                 whileTap={{ scale: 0.88 }}
                 onClick={() => {
-                  setPanelOpen(true);
+                  setPanelOpen((value) => !value);
                   setMemoryOpen(false);
                   setTargetOpen(false);
                 }}
                 disabled={disabled}
-                className="flex-shrink-0 w-[38px] h-[38px] rounded-full flex items-center justify-center"
+                className="flex-shrink-0 w-[40px] h-[40px] rounded-full flex items-center justify-center"
                 style={{
+                  marginTop: 0,
                   background:
                     'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
                   border: '1px solid rgba(255,255,255,0.095)',
@@ -1490,55 +1494,16 @@ function SparksBar({
                   opacity: disabled ? 0.68 : 1,
                 }}
               >
-                <Plus
-                  className="w-[16px] h-[16px]"
-                  style={{ color: disabled ? '#4B5563' : '#A0A6B0' }}
-                />
-              </motion.button>
-
-              <motion.button
-                whileTap={{ scale: 0.88 }}
-                onClick={() => setMemoryOpen((value) => !value)}
-                disabled={disabled}
-                className="relative flex-shrink-0 w-[38px] h-[38px] rounded-full flex items-center justify-center overflow-hidden"
-                style={{
-                  background: hasSparksMemory
-                    ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
-                    : memoryOpen
-                    ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
-                    : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                  border: hasSparksMemory
-                    ? '1px solid rgba(212,175,55,0.26)'
-                    : memoryOpen
-                    ? '1px solid rgba(167,139,250,0.22)'
-                    : '1px solid rgba(255,255,255,0.095)',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
-                  boxShadow: hasSparksMemory
-                    ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.10)'
-                    : memoryOpen
-                    ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.09)'
-                    : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                  opacity: disabled ? 0.68 : 1,
-                }}
-                aria-label="Memórias da Emy"
-              >
-                <Brain
+                {panelOpen ? (
+                  <X
+                    className="w-[15px] h-[15px]"
+                    strokeWidth={2.35}
+                    style={{ color: disabled ? '#4B5563' : '#F5F7FB' }}
+                  />
+                ) : (
+                  <Plus
                     className="w-[16px] h-[16px]"
-                  style={{
-                    color: hasSparksMemory ? '#D4AF37' : memoryOpen ? '#A78BFA' : '#A0A6B0',
-                  }}
-                />
-
-                {(hasSparksMemory || memoryOpen) && (
-                  <span
-                    className="absolute bottom-[5px] right-[5px] h-1.5 w-1.5 rounded-full"
-                    style={{
-                      background: hasSparksMemory ? '#D4AF37' : '#A78BFA',
-                      boxShadow: hasSparksMemory
-                        ? '0 0 7px rgba(212,175,55,0.55)'
-                        : '0 0 7px rgba(167,139,250,0.50)',
-                    }}
+                    style={{ color: disabled ? '#4B5563' : '#A0A6B0' }}
                   />
                 )}
               </motion.button>
@@ -1546,8 +1511,9 @@ function SparksBar({
               {!hideQuickActions && (
                 <div
                   style={{
+                    marginTop: 6,
                     width: '1px',
-                    height: '28px',
+                    height: '26px',
                     background:
                       'linear-gradient(180deg, transparent, rgba(212,175,55,0.55), transparent)',
                     flexShrink: 0,
@@ -1556,14 +1522,16 @@ function SparksBar({
               )}
 
               {!hideQuickActions && (
-                <div
-                  className="flex-1 min-w-0 overflow-x-auto hide-scrollbar"
-                  style={{
-                    WebkitMaskImage:
-                      'linear-gradient(90deg, black 0%, black 85%, transparent 100%)',
-                    maskImage: 'linear-gradient(90deg, black 0%, black 85%, transparent 100%)',
-                  }}
-                >
+                <div className="flex-1 min-w-0">
+                  <div
+                    className="overflow-x-auto hide-scrollbar"
+                    style={{
+                      WebkitMaskImage:
+                        'linear-gradient(90deg, transparent 0%, black 9%, black 88%, transparent 100%)',
+                      maskImage:
+                        'linear-gradient(90deg, transparent 0%, black 9%, black 88%, transparent 100%)',
+                    }}
+                  >
                   <div className="flex items-center gap-2 pr-4">
                     {visibleQuickActions.map((action, index) => (
                       <motion.button
@@ -1574,14 +1542,21 @@ function SparksBar({
                         whileTap={!disabled ? { scale: 0.88 } : {}}
                         disabled={disabled}
                         onClick={() => handleQuickAction(action)}
-                        className="flex items-center gap-2 px-3.5 h-[38px] rounded-full whitespace-nowrap flex-shrink-0 text-[12.5px] font-bold"
+                        className="flex items-center gap-2 px-3.5 rounded-full whitespace-nowrap flex-shrink-0 text-[12.5px] font-bold"
                         style={{
+                          height: 40,
                           background:
-                            'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                          border: '1px solid rgba(255,255,255,0.095)',
+                            hasSparksMemory
+                              ? 'linear-gradient(180deg, rgba(42,34,22,0.82), rgba(18,20,28,0.74))'
+                              : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
+                          border: hasSparksMemory
+                            ? '1px solid rgba(212,175,55,0.20)'
+                            : '1px solid rgba(255,255,255,0.095)',
                           color: '#F1F2F6',
                           boxShadow:
-                            '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
+                            hasSparksMemory
+                              ? '0 8px 22px rgba(0,0,0,0.24), 0 0 15px rgba(212,175,55,0.07), inset 0 1px 0 rgba(255,255,255,0.045)'
+                              : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
                           backdropFilter: 'blur(18px)',
                           WebkitBackdropFilter: 'blur(18px)',
                         }}
@@ -1597,7 +1572,59 @@ function SparksBar({
                       </motion.button>
                     ))}
                   </div>
+                  </div>
                 </div>
+              )}
+
+              {!hideQuickActions && (
+                <motion.button
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => setMemoryOpen((value) => !value)}
+                  disabled={disabled}
+                  className="relative flex-shrink-0 w-[40px] h-[40px] rounded-full flex items-center justify-center overflow-hidden"
+                  style={{
+                    marginTop: 0,
+                    background: hasSparksMemory
+                      ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
+                      : memoryOpen
+                      ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
+                      : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
+                    border: hasSparksMemory
+                      ? '1px solid rgba(212,175,55,0.26)'
+                      : memoryOpen
+                      ? '1px solid rgba(167,139,250,0.22)'
+                      : '1px solid rgba(255,255,255,0.095)',
+                    backdropFilter: 'blur(18px)',
+                    WebkitBackdropFilter: 'blur(18px)',
+                    boxShadow: hasSparksMemory
+                      ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.10)'
+                      : memoryOpen
+                      ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.09)'
+                      : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
+                    opacity: disabled ? 0.68 : 1,
+                  }}
+                  aria-label={hasSparksMemory ? 'Memória ativa' : 'Memórias da Emy'}
+                  title={hasSparksMemory ? 'Memória ativa' : 'Memórias da Emy'}
+                >
+                  <Brain
+                    className="w-[16px] h-[16px]"
+                    style={{
+                      color: hasSparksMemory ? '#D4AF37' : memoryOpen ? '#A78BFA' : '#A0A6B0',
+                    }}
+                  />
+
+                  {(hasSparksMemory || memoryOpen) && (
+                    <span
+                      className="absolute bottom-[5px] right-[5px] h-1.5 w-1.5 rounded-full"
+                      style={{
+                        background: hasSparksMemory ? '#D4AF37' : '#A78BFA',
+                        boxShadow: hasSparksMemory
+                          ? '0 0 7px rgba(212,175,55,0.55)'
+                          : '0 0 7px rgba(167,139,250,0.50)',
+                      }}
+                    />
+                  )}
+                </motion.button>
               )}
             </div>
           </motion.div>
@@ -1610,7 +1637,7 @@ function SparksBar({
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
             transition={{ duration: 0.20, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto w-full max-w-[520px] px-9 pt-2 sm:px-6"
+            className="mx-auto w-full max-w-[520px] px-5 pt-1 sm:px-6 lg:max-w-[560px] lg:px-6"
           >
             <div
               className="px-0 py-0"
@@ -1622,76 +1649,12 @@ function SparksBar({
                 WebkitBackdropFilter: 'none',
               }}
             >
-              <div className="grid grid-cols-[1fr_1fr_38px] gap-1.5">
-                <motion.button
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => {
-                    setPanelOpen(false);
-                    setTargetOpen(false);
-                    setRelationshipOpen(false);
-                    setMemoryOpen(true);
-                  }}
-                  disabled={disabled}
-                  className="h-10 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-bold"
-                  style={{
-                    background: hasSparksMemory
-                      ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
-                      : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                    border: hasSparksMemory
-                      ? '1px solid rgba(212,175,55,0.20)'
-                      : '1px solid rgba(255,255,255,0.095)',
-                    color: hasSparksMemory ? '#D4AF37' : '#DDE1EA',
-                    boxShadow: hasSparksMemory
-                      ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
-                      : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                    backdropFilter: 'blur(18px)',
-                    WebkitBackdropFilter: 'blur(18px)',
-                  }}
-                >
-                  <Brain size={13.5} strokeWidth={2.1} />
-                  Memória
-                </motion.button>
-                <motion.button
-                  whileTap={{ scale: 0.96 }}
-                  onClick={handleEditActions}
-                  disabled={disabled}
-                  className="h-10 rounded-full flex items-center justify-center gap-1.5 text-[11px] font-bold"
-                  style={{
-                    background: 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))',
-                    border: '1px solid rgba(167,139,250,0.16)',
-                    color: '#C4B5FD',
-                    boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.08)',
-                    backdropFilter: 'blur(18px)',
-                    WebkitBackdropFilter: 'blur(18px)',
-                  }}
-                >
-                  <Pencil size={13.5} strokeWidth={2.1} />
-                  Editar
-                </motion.button>
-                <motion.button
-                  whileTap={{ scale: 0.90 }}
-                  onClick={() => setPanelOpen(false)}
-                  className="h-10 rounded-full flex items-center justify-center"
-                  style={{
-                    background: 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                    border: '1px solid rgba(255,255,255,0.095)',
-                    color: '#8E95A8',
-                    boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                    backdropFilter: 'blur(18px)',
-                    WebkitBackdropFilter: 'blur(18px)',
-                  }}
-                  aria-label="Fechar painel"
-                >
-                  <X size={15} strokeWidth={2.2} />
-                </motion.button>
-              </div>
-
-              <div className="mt-2 grid grid-cols-4 gap-2">
+              <div className="flex items-center justify-center gap-2 overflow-x-auto hide-scrollbar pb-0.5">
                 {[
-                  { id: 'type', label: 'Digitar', icon: Pencil, onClick: openTextInput },
+                  { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: handleEditActions, tone: 'purple' },
+                  { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
                   { id: 'mic', label: 'Microfone', icon: Mic, onClick: handleMic },
-                  { id: 'photo', label: 'Foto', icon: Image, onClick: () => handleAttach('gallery') },
-                  { id: 'file', label: 'Arquivo', icon: FolderOpen, onClick: () => handleAttach('files') },
+                  { id: 'type', label: 'Digitar', icon: Pencil, onClick: openTextInput, tone: 'gold' },
                 ].map((item, index) => {
                   const Icon = item.icon;
 
@@ -1704,18 +1667,49 @@ function SparksBar({
                       whileTap={{ scale: 0.94 }}
                       onClick={item.onClick}
                       disabled={disabled}
-                      className="h-[58px] rounded-[17px] flex flex-col items-center justify-center gap-1"
+                      className="h-9 min-w-[78px] rounded-full flex items-center justify-center gap-1.5 px-2.5 text-[10px] font-bold sm:h-10 sm:min-w-[88px] sm:text-[10.5px] lg:h-11 lg:min-w-[92px] lg:px-3 lg:text-[11px]"
                       style={{
-                        background: 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                        border: '1px solid rgba(255,255,255,0.095)',
-                        boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
+                        background: item.tone === 'gold'
+                          ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
+                          : item.tone === 'purple'
+                          ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
+                          : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
+                        border: item.tone === 'gold'
+                          ? '1px solid rgba(212,175,55,0.20)'
+                          : item.tone === 'purple'
+                          ? '1px solid rgba(167,139,250,0.16)'
+                          : '1px solid rgba(255,255,255,0.095)',
+                        boxShadow: item.tone === 'gold'
+                          ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
+                          : item.tone === 'purple'
+                          ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.08)'
+                          : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
                         opacity: disabled ? 0.45 : 1,
                         backdropFilter: 'blur(18px)',
                         WebkitBackdropFilter: 'blur(18px)',
                       }}
                     >
-                      <Icon size={16} strokeWidth={2.05} style={{ color: '#C4B5FD' }} />
-                      <span className="text-[10px] font-semibold leading-none" style={{ color: '#8E95A8' }}>
+                      <Icon
+                        size={14.5}
+                        strokeWidth={2.1}
+                        style={{
+                          color: item.tone === 'gold'
+                            ? '#D4AF37'
+                            : item.tone === 'purple'
+                            ? '#C4B5FD'
+                            : '#A0A6B0',
+                        }}
+                      />
+                      <span
+                        className="whitespace-nowrap leading-none"
+                        style={{
+                          color: item.tone === 'gold'
+                            ? '#D4AF37'
+                            : item.tone === 'purple'
+                            ? '#C4B5FD'
+                            : '#DDE1EA',
+                        }}
+                      >
                         {item.label}
                       </span>
                     </motion.button>
@@ -1734,7 +1728,7 @@ function SparksBar({
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mx-auto w-full max-w-[520px] px-9 pt-2 sm:px-6">
+            <div className="mx-auto w-full max-w-[520px] px-5 pt-2 sm:px-6 lg:px-9">
               <motion.div
                 animate={
                   focused
@@ -1745,7 +1739,7 @@ function SparksBar({
                     : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
                 }
                 transition={{ duration: 0.22 }}
-                className="flex items-center gap-2 rounded-[26px] px-2.5 min-h-[44px] relative z-30"
+                className="flex items-center gap-2 rounded-[24px] px-2.5 min-h-[40px] relative z-30"
                 style={{
                   background: 'rgba(17,19,26,0.90)',
                   backdropFilter: 'blur(20px)',
@@ -1754,8 +1748,8 @@ function SparksBar({
                     ? '1px solid rgba(160,165,180,0.16)'
                     : '1px solid rgba(160,165,180,0.095)',
                   alignItems: 'center',
-                  paddingTop: 8,
-                  paddingBottom: 8,
+                  paddingTop: 6,
+                  paddingBottom: 6,
                 }}
               >
                 <div className="flex items-center justify-center flex-shrink-0">
@@ -1766,11 +1760,11 @@ function SparksBar({
                       setPanelOpen(true);
                     }}
                     disabled={disabled}
-                    className="w-[30px] h-[30px] rounded-full flex items-center justify-center"
+                    className="w-[28px] h-[28px] rounded-full flex items-center justify-center"
                     style={{ background: 'transparent' }}
                     aria-label="Abrir ações"
                   >
-                    <Plus className="w-[16px] h-[16px]" strokeWidth={2.45} style={{ color: '#F5F7FB' }} />
+                    <Plus className="w-[15px] h-[15px]" strokeWidth={2.45} style={{ color: '#F5F7FB' }} />
                   </motion.button>
                 </div>
 
@@ -1813,13 +1807,13 @@ function SparksBar({
                         whileTap={{ scale: 0.82 }}
                         onClick={handleSend}
                         disabled={disabled}
-                        className="w-[30px] h-[30px] rounded-full flex items-center justify-center flex-shrink-0"
+                        className="w-[28px] h-[28px] rounded-full flex items-center justify-center flex-shrink-0"
                         style={{
                           background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
                           boxShadow: '0 0 14px rgba(167,139,250,0.18)',
                         }}
                       >
-                        <Send className="w-[13px] h-[13px] text-white" style={{ marginLeft: 1 }} />
+                        <Send className="w-[12px] h-[12px] text-white" style={{ marginLeft: 1 }} />
                       </motion.button>
                     ) : (
                       <motion.button
@@ -1831,11 +1825,11 @@ function SparksBar({
                         whileTap={{ scale: 0.82 }}
                         onClick={closeAll}
                         disabled={disabled}
-                        className="w-[30px] h-[30px] rounded-full flex items-center justify-center flex-shrink-0"
+                        className="w-[28px] h-[28px] rounded-full flex items-center justify-center flex-shrink-0"
                         style={{ background: 'transparent' }}
                         aria-label="Fechar digitação"
                       >
-                        <X className="w-[15px] h-[15px]" strokeWidth={2.45} style={{ color: '#F5F7FB' }} />
+                        <X className="w-[14px] h-[14px]" strokeWidth={2.45} style={{ color: '#F5F7FB' }} />
                       </motion.button>
                     )}
                   </AnimatePresence>
@@ -1969,16 +1963,21 @@ function SparksMemoryPanel({ hasSparksMemory, sparksMemory, onSparksMemoryChange
 }
 
 const ATTACH_OPTIONS = [
-  { id: 'camera', icon: Camera, label: 'Câmera' },
-  { id: 'gallery', icon: Image, label: 'Fotos' },
-  { id: 'files', icon: FolderOpen, label: 'Arquivos' },
+  { id: 'media', icon: FolderOpen, label: 'Anexar' },
 ];
 
-function AttachPanel({ onSelect, includeSparksHome = false, includeMemory = false }) {
+function AttachPanel({
+  onSelect,
+  includeSparksHome = false,
+  includeCamera = false,
+  includeMemory = false,
+  hasSparksMemory = false,
+}) {
   const options = [
+    ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
+    ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
     ...(includeMemory ? [{ id: 'memory', icon: Brain, label: 'Memórias' }] : []),
-    ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
   ];
 
   return (
@@ -1994,8 +1993,8 @@ function AttachPanel({ onSelect, includeSparksHome = false, includeMemory = fals
         boxShadow: 'none',
       }}
     >
-      <div className="mx-auto w-full max-w-[520px] px-9 pt-2 pb-0 sm:px-6">
-        <div className="grid grid-cols-4 gap-2">
+      <div className="mx-auto w-full max-w-[520px] px-5 pt-2 pb-0 sm:px-6 lg:px-9">
+        <div className="flex items-center justify-center gap-2 overflow-x-auto hide-scrollbar">
         {options.map((opt, i) => (
           <motion.button
             key={opt.id}
@@ -2008,21 +2007,39 @@ function AttachPanel({ onSelect, includeSparksHome = false, includeMemory = fals
             }}
             whileTap={{ scale: 0.94 }}
             onClick={() => onSelect(opt.id)}
-            className="h-[58px] flex flex-col items-center justify-center gap-1 rounded-[17px]"
+            className="h-11 min-w-[92px] flex items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold"
             style={{
-              background: 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-              border: '1px solid rgba(255,255,255,0.095)',
-              boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
+              background: opt.id === 'sparks_home'
+                ? hasSparksMemory
+                  ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
+                  : 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
+                : opt.id === 'memory'
+                ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
+                : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
+              border: opt.id === 'sparks_home'
+                ? hasSparksMemory
+                  ? '1px solid rgba(212,175,55,0.22)'
+                  : '1px solid rgba(167,139,250,0.16)'
+                : opt.id === 'memory'
+                ? '1px solid rgba(212,175,55,0.20)'
+                : '1px solid rgba(255,255,255,0.095)',
+              boxShadow: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory)
+                ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
+                : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
               backdropFilter: 'blur(18px)',
               WebkitBackdropFilter: 'blur(18px)',
             }}
           >
-            <opt.icon size={16} strokeWidth={2.05} style={{ color: '#C4B5FD' }} />
+            <opt.icon
+              size={14.5}
+              strokeWidth={2.1}
+              style={{ color: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory) ? '#D4AF37' : opt.id === 'sparks_home' ? '#C4B5FD' : '#A0A6B0' }}
+            />
             <span
-              className="text-[10px] font-semibold leading-none"
-              style={{ color: '#8E95A8' }}
+              className="whitespace-nowrap leading-none"
+              style={{ color: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory) ? '#D4AF37' : opt.id === 'sparks_home' ? '#C4B5FD' : '#DDE1EA' }}
             >
-              {opt.label === 'Arquivos' ? 'Arquivo' : opt.label}
+              {opt.label}
             </span>
           </motion.button>
         ))}
@@ -2450,6 +2467,10 @@ function NormalBar({
   const handleAttachSelect = (id) => {
     setAttachOpen(false);
 
+    if (id === 'media') {
+      setTimeout(() => fileRef.current?.click(), 80);
+      return;
+    }
 
     if (id === 'camera') {
       setTimeout(() => cameraRef.current?.click(), 80);
@@ -2492,8 +2513,7 @@ function NormalBar({
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
-      !e.isComposing &&
-      !shouldEnterCreateNewLine()
+      !e.isComposing
     ) {
       e.preventDefault();
       handleSend();
@@ -2522,7 +2542,11 @@ function NormalBar({
   return (
     <div className="relative w-full">
       <div
-        className="mx-auto w-full max-w-[520px] px-9 pt-2 sm:px-6"
+        className={`mx-auto pt-2 ${
+          isSparksSession
+            ? 'w-full max-w-[520px] px-5 sm:px-6 lg:px-9'
+            : 'w-[calc(100%-76px)] max-w-[420px] px-0 sm:w-[calc(100%-120px)] sm:max-w-[430px]'
+        }`}
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
           background: 'transparent',
@@ -2630,7 +2654,7 @@ function NormalBar({
                 : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
             }
             transition={{ duration: 0.22 }}
-            className="flex flex-1 min-w-0 items-end gap-2 rounded-[26px] px-2.5 min-h-[44px] relative z-30"
+            className="flex flex-1 min-w-0 items-end gap-2 rounded-[24px] px-2.5 min-h-[40px] relative z-30"
             style={{
               background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
@@ -2641,8 +2665,8 @@ function NormalBar({
                 ? '1px solid rgba(160,165,180,0.13)'
                 : '1px solid rgba(160,165,180,0.095)',
               alignItems: 'flex-end',
-              paddingTop: 8,
-              paddingBottom: 8,
+              paddingTop: 6,
+              paddingBottom: 6,
             }}
           >
           <motion.button
@@ -2659,18 +2683,18 @@ function NormalBar({
             disabled={false}
             animate={attachOpen || pendingContextMode ? { rotate: pendingContextMode ? 0 : 45, backgroundColor: 'rgba(122,62,255,0.12)' } : { rotate: 0, backgroundColor: 'transparent' }}
             transition={{ duration: 0.22 }}
-            className="flex-shrink-0 w-[30px] h-[30px] rounded-full flex items-center justify-center self-end"
+            className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-end"
             aria-label={pendingContextMode ? 'Cancelar contexto' : 'Anexar'}
           >
             {pendingContextMode ? (
               <X
-                className="w-[15px] h-[15px]"
+                className="w-[14px] h-[14px]"
                 strokeWidth={2.45}
                 style={{ color: '#F5F7FB' }}
               />
             ) : (
               <Plus
-                className="w-[16px] h-[16px]"
+                className="w-[15px] h-[15px]"
                 strokeWidth={2.45}
                 style={{ color: attachOpen ? '#FFFFFF' : '#F5F7FB' }}
               />
@@ -2702,7 +2726,7 @@ function NormalBar({
               paddingTop: 0,
               paddingBottom: 0,
               display: 'block',
-              transform: 'translateY(-4px)',
+              transform: 'translateY(-3px)',
             }}
             disabled={disabled}
           />
@@ -2718,7 +2742,7 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={handleSend}
                 disabled={sendBlocked}
-                className="flex-shrink-0 w-[30px] h-[30px] rounded-full flex items-center justify-center self-end"
+                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-end"
                 style={{
                   background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
                   boxShadow: '0 0 14px rgba(167,139,250,0.18)',
@@ -2727,7 +2751,7 @@ function NormalBar({
                 }}
               >
                 <Send
-                  className="w-[13px] h-[13px] text-white"
+                  className="w-[12px] h-[12px] text-white"
                   style={{ marginLeft: 1 }}
                 />
               </motion.button>
@@ -2742,14 +2766,14 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={onToggleMemory}
                 disabled={disabled}
-                className="flex-shrink-0 w-[30px] h-[30px] rounded-full flex items-center justify-center self-end"
+                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-end"
                 style={{
                   backgroundColor: 'transparent',
                 }}
                 aria-label="Memórias da Emy Sparks"
               >
                 <Brain
-                  className="w-[13px] h-[13px]"
+                  className="w-[12px] h-[12px]"
                   style={{ color: hasSparksMemory ? '#D4AF37' : memoryOpen ? '#A78BFA' : '#7A62FF' }}
                 />
               </motion.button>
@@ -2763,7 +2787,7 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={handleMicClick}
                 disabled={disabled || uploadingAudio}
-                className="flex-shrink-0 w-[30px] h-[30px] rounded-full flex items-center justify-center relative self-end"
+                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center relative self-end"
                 style={{
                   backgroundColor: recording
                     ? 'rgba(239,68,68,0.12)'
@@ -2813,7 +2837,7 @@ function NormalBar({
                       transition={{ duration: 0.15 }}
                     >
                       <Mic
-                        className="w-[15px] h-[15px]"
+                        className="w-[14px] h-[14px]"
                         strokeWidth={2.45}
                         style={{
                           color: uploadingAudio ? '#FFFFFF' : '#F5F7FB',
@@ -2828,7 +2852,7 @@ function NormalBar({
           </motion.div>
 
           <AnimatePresence initial={false}>
-            {isResponding && (
+            {isResponding ? (
               <motion.button
                 type="button"
                 key="cancel-response"
@@ -2838,7 +2862,7 @@ function NormalBar({
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onCancelResponse}
-                className="relative z-30 flex-shrink-0 w-[44px] h-[44px] rounded-[22px] flex items-center justify-center"
+                className="relative z-30 flex-shrink-0 w-[40px] h-[40px] rounded-[20px] flex items-center justify-center"
                 style={{
                   background: 'linear-gradient(180deg, rgba(32,24,27,0.92), rgba(18,20,28,0.88))',
                   border: '1px solid rgba(239,68,68,0.22)',
@@ -2854,7 +2878,52 @@ function NormalBar({
                   style={{ color: '#FCA5A5', fill: '#FCA5A5' }}
                 />
               </motion.button>
-            )}
+            ) : isSparksSession ? (
+              <motion.button
+                type="button"
+                key="memory-state"
+                initial={{ opacity: 0, x: 14, scale: 0.82 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 14, scale: 0.82 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                whileTap={{ scale: 0.9 }}
+                onClick={onToggleMemory}
+                disabled={disabled}
+                className="relative z-30 flex-shrink-0 w-[40px] h-[40px] rounded-[20px] flex items-center justify-center"
+                style={{
+                  background: hasSparksMemory
+                    ? 'linear-gradient(180deg, rgba(44,38,24,0.92), rgba(18,20,28,0.88))'
+                    : 'linear-gradient(180deg, rgba(29,32,43,0.86), rgba(17,19,28,0.82))',
+                  border: hasSparksMemory
+                    ? '1px solid rgba(212,175,55,0.26)'
+                    : '1px solid rgba(255,255,255,0.095)',
+                  boxShadow: hasSparksMemory
+                    ? '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(212,175,55,0.12)'
+                    : '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.045)',
+                  color: hasSparksMemory ? '#D4AF37' : '#A0A6B0',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                  opacity: disabled ? 0.6 : 1,
+                }}
+                aria-label={hasSparksMemory ? 'Memória ativa' : 'Ativar memória'}
+                title={hasSparksMemory ? 'Memória ativa' : 'Ativar memória'}
+              >
+                <Brain
+                  className="w-[16px] h-[16px]"
+                  strokeWidth={2.2}
+                  style={{ color: hasSparksMemory ? '#D4AF37' : '#A0A6B0' }}
+                />
+                {hasSparksMemory && (
+                  <span
+                    className="absolute bottom-[8px] right-[8px] h-1.5 w-1.5 rounded-full"
+                    style={{
+                      background: '#D4AF37',
+                      boxShadow: '0 0 8px rgba(212,175,55,0.75)',
+                    }}
+                  />
+                )}
+              </motion.button>
+            ) : null}
           </AnimatePresence>
         </div>
 
@@ -2873,7 +2942,9 @@ function NormalBar({
             <AttachPanel
               onSelect={handleAttachSelect}
               includeSparksHome={isSparksSession}
-              includeMemory={isSparksSession}
+              includeCamera={!isSparksSession}
+              includeMemory={!isSparksSession}
+              hasSparksMemory={hasSparksMemory}
             />
           </motion.div>
         )}
@@ -3141,10 +3212,16 @@ export default function ChatInput({
             />
 
             <AnimatePresence>
-              {emyMode === 'sparks' && sparksMemoryOpen && (
+              {sparksMemoryOpen && (
                 <SparksMemorySelector
                   memories={memories}
                   selectedMemory={selectedSparksMemory}
+                  title={emyMode === 'sparks' ? 'Memória da Sparks' : 'Memória da Emy'}
+                  description={
+                    emyMode === 'sparks'
+                      ? 'Escolha um detalhe para guiar as próximas mensagens.'
+                      : 'Escolha uma memória para a Emy considerar nesta conversa.'
+                  }
                   onSelect={(mem) => {
                     setSelectedSparksMemory(mem);
                     onSparksMemoryChange?.(mem?.text || mem?.label || '');

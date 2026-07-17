@@ -504,6 +504,48 @@ function stripCopyableOptionsFromAssistantText(value = '') {
   return cleaned;
 }
 
+function buildSparksAssistantIntro({
+  userText = '',
+  payloadExtras = {},
+  customContextText = '',
+  hasMemory = false,
+} = {}) {
+  const intent = normalizeIntentText([
+    userText,
+    payloadExtras?.rootActionType,
+    payloadExtras?.originalActionType,
+    payloadExtras?.actionType,
+    payloadExtras?.quickActionId,
+    payloadExtras?.quickActionLabel,
+    payloadExtras?.actionLabel,
+    payloadExtras?.title,
+  ].filter(Boolean).join(' '));
+
+  const contextNote = hasMemory
+    ? ' Usei a memória como inspiração.'
+    : customContextText
+      ? ' Usei seu contexto como base.'
+      : '';
+
+  if (/\b(flertar|flerte|flirt|mais ousada|ousad[ao]|charmoso|charmosa)\b/.test(intent)) {
+    return `Aqui vão algumas opções leves para flertar sem parecer forçado.${contextNote}`;
+  }
+
+  if (wantsReplyToExistingMessage(intent)) {
+    return `Eu iria por uma resposta simples e natural. Aqui vão algumas opções para copiar ou ajustar.${contextNote}`;
+  }
+
+  if (/\b(continuar|manter|morrer|morreu|assunto morreu|papo morreu|proximo passo|próximo passo|next_step|keep_interest)\b/.test(intent)) {
+    return `Eu seguiria com um gancho leve, sem explicar demais. Aqui vão algumas opções para continuar.${contextNote}`;
+  }
+
+  if (wantsConversationStarter(intent) || /\b(start_subject|comecar|começar|puxar assunto|abrir conversa)\b/.test(intent)) {
+    return `Aqui vão algumas ideias para puxar assunto de um jeito natural.${contextNote}`;
+  }
+
+  return `Separei algumas opções prontas para você copiar ou ajustar.${contextNote}`;
+}
+
 function splitInsightSentences(value = '') {
   return String(value || '')
     .replace(/\s+/g, ' ')
@@ -2069,6 +2111,20 @@ export function createSendToEmy({
         responseMode === 'sparks' &&
         normalizedOptions.length > 0 &&
         isSparksTopicGuidanceQuestion(userText);
+      const sparksAssistantIntro =
+        responseMode === 'sparks' && normalizedOptions.length > 0
+          ? buildSparksAssistantIntro({
+              userText,
+              payloadExtras,
+              customContextText,
+              hasMemory: Boolean(
+                shouldUseSelectedMemory ||
+                  selectedMemoryText ||
+                  data?.memoryUsed ||
+                  data?.memoryLabel
+              ),
+            })
+          : '';
       const safeContent = looksLikeRawEmyJson(rawAssistantContent)
         ? RAW_EMY_JSON_FALLBACK
         : shouldUseTopicGuidanceIntro
@@ -2077,7 +2133,7 @@ export function createSendToEmy({
           ? insightPayload.content
         : normalizedOptions.length === 0 && isOptionsHeaderText(cleanAssistantIntro)
           ? 'Me conta um pouco mais para eu te ajudar melhor.'
-          : cleanAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
+          : sparksAssistantIntro || cleanAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
       const emyMessage = { role: 'assistant', content: safeContent, conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', originalUserMessage: userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
       const finalMessages = [...newMessages, emyMessage];
       const isMemoryCommand = Boolean(data?.memoryCommand);
