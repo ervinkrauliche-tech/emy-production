@@ -2562,6 +2562,7 @@ export default function Home() {
   const suppressContentAutoScrollUntilRef = useRef(0);
   const stickToBottomRef = useRef(true);
   const [bottomBarHeight, setBottomBarHeight] = useState(96);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const loadedConvIdRef = useRef(null);
   const pullStartYRef = useRef(null);
   const pullDistanceRef = useRef(0);
@@ -4563,6 +4564,30 @@ const startAutoScroll = useCallback(
 );
 
 useEffect(() => {
+  const updateKeyboardState = () => {
+    if (typeof window === 'undefined') return;
+
+    const viewportHeight = Number(window.visualViewport?.height || window.innerHeight || 0);
+    const layoutHeight = Number(window.innerHeight || viewportHeight || 0);
+    const keyboardGap = layoutHeight - viewportHeight;
+
+    setKeyboardOpen(keyboardGap > 120);
+  };
+
+  updateKeyboardState();
+
+  window.visualViewport?.addEventListener?.('resize', updateKeyboardState);
+  window.visualViewport?.addEventListener?.('scroll', updateKeyboardState);
+  window.addEventListener('resize', updateKeyboardState);
+
+  return () => {
+    window.visualViewport?.removeEventListener?.('resize', updateKeyboardState);
+    window.visualViewport?.removeEventListener?.('scroll', updateKeyboardState);
+    window.removeEventListener('resize', updateKeyboardState);
+  };
+}, []);
+
+useEffect(() => {
   const bottomBar = bottomBarRef.current;
 
   if (!bottomBar) return;
@@ -6490,7 +6515,7 @@ return (
         className="absolute bottom-0 left-0 right-0 z-20"
         style={{
           background: 'transparent',
-          paddingBottom: 'var(--emy-safe-bottom)',
+          paddingBottom: keyboardOpen ? 0 : 'var(--emy-safe-bottom)',
         }}
       >
         <div className="mx-auto w-full max-w-[680px] lg:max-w-[760px]">
