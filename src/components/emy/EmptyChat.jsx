@@ -25,7 +25,7 @@ const MODE_CONFIG = {
         id: 'analyze_conv',
         label: 'Analisar conversa',
         subtitle: 'Entender sinais e intenção',
-        prompt: 'Quero analisar uma conversa. Vou te contar o que aconteceu.',
+        prompt: 'Peça para o usuário enviar a conversa, print ou resumo do que aconteceu antes de fazer qualquer análise.',
       },
       {
         id: 'send_print',
@@ -37,13 +37,13 @@ const MODE_CONFIG = {
         id: 'read_signals',
         label: 'Ela demonstrou interesse?',
         subtitle: 'Ler abertura e distância',
-        prompt: 'Quero entender os sinais que ela está me mandando.',
+        prompt: 'Peça para o usuário enviar a mensagem, conversa ou situação concreta antes de dizer se ela demonstrou interesse.',
       },
       {
         id: 'read_intent',
         label: 'O que ela quis dizer?',
         subtitle: 'Interpretar a mensagem',
-        prompt: 'Quero saber o que ela quis dizer com uma mensagem.',
+        prompt: 'Peça para o usuário colar a mensagem dela ou explicar o contexto antes de interpretar o que ela quis dizer.',
       },
     ],
   },
@@ -688,6 +688,9 @@ export default function EmptyChat({
       `O usuario clicou no card "${visibleText}".`,
       subtitle ? `Descricao do card: ${subtitle}.` : '',
       item?.prompt ? `Intencao original do card: ${item.prompt}.` : '',
+      emyMode === 'insight'
+        ? 'Se este card pedir analise, sinais, interesse ou interpretacao sem trazer uma mensagem/conversa concreta, nao invente. Peça em uma frase curta para o usuario enviar o print, mensagem ou resumo do que esta acontecendo.'
+        : '',
       'Use a Emy/persona ativa e o contexto recente da conversa.',
       'Nao trate isso como texto digitado manualmente.',
     ].filter(Boolean).join('\n')).trim();

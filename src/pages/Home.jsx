@@ -24,10 +24,12 @@ import { useModeSelect as _useModeSelect } from '@/hooks/useModeSelect';
 import { getMindAutomaticActionPayload as _extGetMindAction, isMindConversationPlanRequest as _extIsMindPlan, buildMindConversationPlanPayload as _extBuildMindPlan } from '@/utils/mindActionPayloads';
 import { getLocalArchivedConversationIds as _getLocalArchived, isConversationArchived as _isConvArchived, normalizeConversationTitle } from '@/utils/conversationUtils';
 import {
-  DEFAULT_SPARK_PREFERENCES,
-  normalizeSparkPreferences,
-  buildSparkPreferencesInstructions,
-} from '@/utils/sparkPreferences';
+  EMY_PERSONALIZATION_STORAGE_KEY,
+  DEFAULT_EMY_PERSONALIZATION,
+  normalizeEmyPersonalization,
+  buildEmyPersonalizationPayload,
+  buildEmyPersonalizationExtras,
+} from '@/config/emyPersonalization';
 import { createSendToEmy } from '@/hooks/useSendToEmy';
 import { createPageUrl } from '@/utils';
 import { useAuth } from '@/lib/AuthContext';
@@ -1959,44 +1961,6 @@ async function compressImageBase64(base64, maxWidth = 900, quality = 0.72) {
   });
 }
 
-const EMY_PERSONALIZATION_STORAGE_KEY = 'emy_personalization';
-
-const DEFAULT_EMY_PERSONALIZATION = {
-  tone: 'premium',
-  responseLength: 'balanced',
-  language: 'young',
-  goal: 'conquer',
-  emoji: 'few',
-  honestFeedback: true,
-  avoidLongTexts: true,
-  anxietyGuard: true,
-  useMemoriesWhenUseful: true,
-  sparkPreferences: DEFAULT_SPARK_PREFERENCES,
-};
-
-function normalizeEmyPersonalization(value = {}) {
-  return {
-    ...DEFAULT_EMY_PERSONALIZATION,
-    ...(value || {}),
-    honestFeedback:
-      typeof value?.honestFeedback === 'boolean'
-        ? value.honestFeedback
-        : DEFAULT_EMY_PERSONALIZATION.honestFeedback,
-    avoidLongTexts:
-      typeof value?.avoidLongTexts === 'boolean'
-        ? value.avoidLongTexts
-        : DEFAULT_EMY_PERSONALIZATION.avoidLongTexts,
-    anxietyGuard:
-      typeof value?.anxietyGuard === 'boolean'
-        ? value.anxietyGuard
-        : DEFAULT_EMY_PERSONALIZATION.anxietyGuard,
-    useMemoriesWhenUseful:
-      typeof value?.useMemoriesWhenUseful === 'boolean'
-        ? value.useMemoriesWhenUseful
-        : DEFAULT_EMY_PERSONALIZATION.useMemoriesWhenUseful,
-    sparkPreferences: normalizeSparkPreferences(value?.sparkPreferences),
-  };
-}
 
 function getEmyPersonalizationStorageKey(user) {
   return user?.id
@@ -2033,110 +1997,6 @@ function getStoredEmyPersonalization(user = null) {
   }
 }
 
-function getEmyPersonalizationLabelMap(personalization = {}) {
-  const p = normalizeEmyPersonalization(personalization);
-
-  const toneLabels = {
-    premium: 'premium, equilibrada e elegante',
-    direct: 'direta, objetiva e sem enrolação',
-    warm: 'acolhedora, calma e cuidadosa',
-    strategic: 'estratégica, inteligente e focada no melhor movimento',
-    fun: 'divertida, leve e jovem',
-  };
-
-  const lengthLabels = {
-    quick: 'respostas rápidas e curtas',
-    balanced: 'respostas equilibradas, claras e sem textão',
-    detailed: 'respostas mais detalhadas quando fizer sentido',
-  };
-
-  const languageLabels = {
-    young: 'linguagem jovem, natural e de WhatsApp',
-    neutral: 'linguagem neutra e simples',
-    mature: 'linguagem mais madura e calma',
-    elegant: 'linguagem mais elegante e refinada',
-  };
-
-  const goalLabels = {
-    conquer: 'ajudar a conquistar e criar conexão',
-    answer_better: 'ajudar a responder melhor e com naturalidade',
-    understand_signals: 'ajudar a entender sinais, interesse e contexto',
-    vent: 'ajudar a desabafar e organizar sentimentos',
-    anxiety: 'ajudar a não agir por ansiedade',
-  };
-
-  const emojiLabels = {
-    none: 'não use emojis nas respostas',
-    few: 'use pouco emoji; no máximo um quando combinar e sem exagerar',
-    moderate: 'pode usar emojis para deixar a resposta mais expressiva quando o contexto permitir',
-  };
-
-  return {
-    toneLabel: toneLabels[p.tone] || toneLabels.premium,
-    lengthLabel: lengthLabels[p.responseLength] || lengthLabels.balanced,
-    languageLabel: languageLabels[p.language] || languageLabels.young,
-    goalLabel: goalLabels[p.goal] || goalLabels.conquer,
-    emojiLabel: emojiLabels[p.emoji] || emojiLabels.few,
-  };
-}
-
-function buildEmyPersonalizationPrompt(personalization = {}) {
-  const p = normalizeEmyPersonalization(personalization);
-  const labels = getEmyPersonalizationLabelMap(p);
-
-  const rules = [
-    `Tom preferido: ${labels.toneLabel}.`,
-    `Tamanho preferido: ${labels.lengthLabel}.`,
-    `Linguagem preferida: ${labels.languageLabel}.`,
-    `Objetivo principal do usuário: ${labels.goalLabel}.`,
-    `Uso de emojis: ${labels.emojiLabel}.`,
-  ];
-
-  if (p.honestFeedback) {
-    rules.push('Seja sincera com cuidado quando o usuário estiver exagerando ou errando.');
-  }
-
-  if (p.avoidLongTexts) {
-    rules.push('Evite respostas longas demais; priorize clareza e leitura fácil no celular.');
-  }
-
-  if (p.anxietyGuard) {
-    rules.push('Ajude o usuário a não agir por ansiedade, especialmente em demora, vácuo ou insegurança.');
-  }
-
-  if (p.useMemoriesWhenUseful) {
-    rules.push('Use memórias apenas quando fizer sentido e sem forçar.');
-  } else {
-    rules.push('Evite usar memórias salvas automaticamente, a menos que o usuário ative uma memória específica.');
-  }
-
-  rules.push(`Preferências específicas do Sparks: ${buildSparkPreferencesInstructions(p.sparkPreferences)}.`);
-
-  return rules.join('\n');
-}
-
-function buildEmyPersonalizationPayload(personalization = {}) {
-  const normalized = normalizeEmyPersonalization(personalization);
-  const labels = getEmyPersonalizationLabelMap(normalized);
-
-  return {
-    ...normalized,
-    ...labels,
-    sparkPreferences: normalizeSparkPreferences(normalized.sparkPreferences),
-    instructions: buildEmyPersonalizationPrompt(normalized),
-  };
-}
-
-function buildEmyPersonalizationExtras(personalization = {}) {
-  const payload = buildEmyPersonalizationPayload(personalization);
-
-  return {
-    emyPersonalization: payload,
-    personalization: payload,
-    personalizationInstructions: payload.instructions,
-    sparkPreferences: payload.sparkPreferences,
-  };
-}
 
 
 
@@ -2433,6 +2293,168 @@ function buildFocusedSparksOptionContext(action = {}) {
     sourceUserMessage,
     previousAssistantOptions,
   };
+}
+
+const INSIGHT_SHORTCUT_CONTEXT_LABELS = [
+  'analisar conversa',
+  'ela demonstrou interesse',
+  'ela demonstrou interesse?',
+  'o que ela quis dizer',
+  'o que ela quis dizer?',
+  'sinais',
+  'quero ver os sinais dessa analise',
+  'quero ver os sinais dessa análise',
+  'interpretacao',
+  'interpretação',
+  'quero entender a interpretacao',
+  'quero entender a interpretação',
+  'proximo passo',
+  'próximo passo',
+  'qual e o proximo passo',
+  'qual é o próximo passo',
+  'mensagem ideal',
+  'me da uma mensagem ideal',
+  'me dá uma mensagem ideal',
+  'analise completa',
+  'análise completa',
+  'quero a analise completa',
+  'quero a análise completa',
+  'quero ver mais detalhes',
+];
+
+function normalizeInsightContextLabel(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[?!.:,;"'`´~^()[\]{}]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isOnlyInsightShortcutContext(value = '') {
+  const normalized = normalizeInsightContextLabel(value);
+  if (!normalized) return true;
+
+  return INSIGHT_SHORTCUT_CONTEXT_LABELS.some((label) => {
+    const normalizedLabel = normalizeInsightContextLabel(label);
+    return normalized === normalizedLabel || normalized === `quero ${normalizedLabel}`;
+  });
+}
+
+function hasConcreteInsightContextText(value = '') {
+  const raw = String(value || '').trim();
+  const normalized = normalizeInsightContextLabel(raw);
+  if (!normalized || isOnlyInsightShortcutContext(raw)) return false;
+
+  const words = normalized.split(/\s+/).filter(Boolean);
+  const hasQuotedMessage = /["“”'`]/.test(raw) && words.length >= 4;
+  const mentionsCounterpartAction =
+    /\b(ela|ele|a pessoa|meu ex|minha ex|ficante|crush|namorad[ao]|amig[ao])\b/.test(normalized) &&
+    /\b(disse|falou|mandou|respondeu|perguntou|visualizou|sumiu|curtiu|comentou|chamou|convidou|bloqueou|apagou)\b/.test(normalized);
+  const mentionsConversationArtifact =
+    /\b(conversa|mensagem|print|screenshot|resumo|contexto|situacao|audio|foto)\b/.test(normalized) &&
+    words.length >= 7;
+
+  return hasQuotedMessage || mentionsCounterpartAction || mentionsConversationArtifact || words.length >= 12;
+}
+
+function hasPartialInsightContextText(value = '') {
+  const raw = String(value || '').trim();
+  const normalized = normalizeInsightContextLabel(raw);
+  if (!normalized || isOnlyInsightShortcutContext(raw)) return false;
+  if (hasConcreteInsightContextText(raw)) return false;
+
+  const words = normalized.split(/\s+/).filter(Boolean);
+  const mentionsRelationshipEvent =
+    /\b(brigamos|discutimos|terminamos|voltamos|sumiu|visualizou|respondeu|chamou|conversamos|ficamos|encontramos|sai|saimos|ficante|ex|crush|namorad[ao]|amig[ao])\b/.test(normalized);
+  const mentionsPartialSituation =
+    /\b(ontem|hoje|agora|depois|antes|mensagem|conversa|situacao|clima|interesse|duvida|frio|fria|seco|seca|estranho|estranha)\b/.test(normalized);
+
+  return (words.length >= 2 && mentionsRelationshipEvent) || (words.length >= 4 && mentionsPartialSituation) || words.length >= 5;
+}
+
+function buildNoContextInsightActionInstruction(actionId = '', actionLabel = 'Insight') {
+  const common = [
+    `O usuario escolheu "${actionLabel}", mas ainda nao existe conversa, print, mensagem ou resumo suficiente para analisar.`,
+    'Nao finja que analisou uma situacao real. Nao invente sinais, intencoes ou sentimentos.',
+  ];
+
+  if (actionId === 'signals' || actionId === 'interest') {
+    return [
+      ...common,
+      'Explique sinais comuns de interesse, reciprocidade, distancia e entusiasmo em blocos curtos.',
+      'Finalize perguntando qual desses sinais mais parece com a situacao que o usuario esta vivendo.',
+    ].join('\n');
+  }
+
+  if (actionId === 'ideal_message') {
+    return [
+      ...common,
+      'Nao gere mensagem ficticia.',
+      'Diga que ainda precisa entender a situacao e peça um print, a ultima mensagem ou um resumo rapido.',
+    ].join('\n');
+  }
+
+  if (actionId === 'next_step' || actionId === 'best_approach' || actionId === 'avoid') {
+    return [
+      ...common,
+      'Explique quais informacoes importam antes de decidir uma estrategia: o que foi dito, tom, ritmo, resposta da outra pessoa e objetivo do usuario.',
+      'Finalize pedindo a ultima mensagem ou um resumo curto.',
+    ].join('\n');
+  }
+
+  if (actionId === 'complete_analysis' || actionId === 'details') {
+    return [
+      ...common,
+      'Explique quais aspectos a Insight normalmente analisa: tom, interesse, reciprocidade, intencao, ritmo, emocoes e possiveis interpretacoes.',
+      'Finalize convidando o usuario a enviar a conversa, print ou resumo.',
+    ].join('\n');
+  }
+
+  return [
+    ...common,
+    'Ensine como interpretar esse tipo de situacao de forma geral, sem personalizar no vazio.',
+    'Finalize pedindo a mensagem, print ou resumo necessario para uma analise personalizada.',
+  ].join('\n');
+}
+
+function normalizeUsedInsightAction(action = {}) {
+  const id = String(action?.id || action?.label || '').trim();
+  const label = String(action?.label || id).trim();
+
+  if (!id || !label) return null;
+
+  return {
+    id,
+    label,
+    prompt: String(action?.prompt || '').trim(),
+    mode: String(action?.mode || 'insight').trim(),
+    usedAt: action?.usedAt || new Date().toISOString(),
+  };
+}
+
+function markInsightActionUsedInMessages(messages = [], usage = {}) {
+  const sourceMessageId = String(usage?.sourceMessageId || '').trim();
+  const usedAction = normalizeUsedInsightAction(usage?.action || usage?.insightAction || usage);
+
+  if (!sourceMessageId || !usedAction) return messages;
+
+  return messages.map((message) => {
+    if (String(message?.id || '').trim() !== sourceMessageId) return message;
+
+    const previousUsed = Array.isArray(message?.usedInsightActions)
+      ? message.usedInsightActions
+      : [];
+    const withoutDuplicate = previousUsed.filter(
+      (action) => String(action?.id || action?.label || '').trim() !== usedAction.id
+    );
+
+    return {
+      ...message,
+      usedInsightActions: [...withoutDuplicate, usedAction],
+    };
+  });
 }
 
 export default function Home() {
@@ -3551,7 +3573,7 @@ const saveEditedTitle = useCallback(async () => {
       await emyApi.entities.Project.create({
         name: cleanName.substring(0, 48),
         conversation_ids: [String(currentConvIdState)],
-        icon_emoji: 'ðŸ“',
+        icon_emoji: 'Ã°Å¸“Â',
         icon_color: '#8E95A8',
       });
 
@@ -3608,7 +3630,7 @@ const saveEditedTitle = useCallback(async () => {
       }
 
       if (type === 'restart') {
-        handleNewChat();
+        handleClearCurrentConversation({ reason: 'restart' });
         return;
       }
 
@@ -3679,20 +3701,28 @@ const saveEditedTitle = useCallback(async () => {
     safeSessionRemove(EMY_HOME_RETURN_SESSION_KEY);
   }, []);
 
-  const handleClearCurrentConversation = useCallback(() => {
+  const handleClearCurrentConversation = useCallback((options = {}) => {
+    const isRestart = options?.reason === 'restart';
     const hasContent =
       messages.length > 0 ||
       Boolean(currentConvIdState) ||
       Boolean(String(currentTitle || '').trim());
 
     if (!hasContent) {
-      showConversationTitleToast('Conversa vazia', 'Nada para limpar');
+      showConversationTitleToast(
+        isRestart ? 'Conversa pronta' : 'Conversa vazia',
+        isRestart ? 'Você já está no início' : 'Nada para limpar'
+      );
       return;
     }
 
     const shouldClear =
       typeof window === 'undefined' ||
-      window.confirm('Limpar esta conversa? As mensagens deste chat serão removidas.');
+      window.confirm(
+        isRestart
+          ? 'Reiniciar esta conversa? As mensagens deste chat serão removidas.'
+          : 'Limpar esta conversa? As mensagens deste chat serão removidas.'
+      );
 
     if (!shouldClear) return;
 
@@ -3715,16 +3745,25 @@ const saveEditedTitle = useCallback(async () => {
     setIsEditingTitle(false);
     setEditingTitleValue('');
     setPendingMemoryDetail(null);
+    setPendingContextRequest(null);
+    setPendingWelcomeContextAction(null);
     setSparksSessionActive(false);
     setSparksInputActive(false);
     setActiveMode(null);
+    setAdaptiveSparksSuggestions([]);
+    setSparksMemory('');
+    setLastFocusedSparksOption(null);
     setMemoryNudgeIndex(0);
+    setChatInputResetKey((prev) => prev + 1);
 
     if (!currentConvIdState) {
       loadedConvIdRef.current = null;
       setCurrentConvId(null);
       window.history.replaceState({}, '', window.location.pathname);
-      showConversationTitleToast('Conversa limpa', 'Pronta para recomeçar');
+      showConversationTitleToast(
+        isRestart ? 'Conversa reiniciada' : 'Conversa limpa',
+        'Pronta para recomeçar'
+      );
       return;
     }
 
@@ -3753,7 +3792,10 @@ const saveEditedTitle = useCallback(async () => {
       data: clearPayload,
     });
 
-    showConversationTitleToast('Conversa limpa', 'Mensagens removidas');
+    showConversationTitleToast(
+      isRestart ? 'Conversa reiniciada' : 'Conversa limpa',
+      'Mensagens removidas'
+    );
   }, [
     clearHomeReturnSnapshot,
     currentConvIdState,
@@ -4802,6 +4844,12 @@ useEffect(() => {
           currentPersona: activeEmyMode,
           personaId: activeEmyMode,
           forceResponseMode: activeEmyMode,
+          ...(activeEmyMode === 'insight'
+            ? {
+                insightContextState: 'without_context',
+                insightHasContext: false,
+              }
+            : {}),
         },
       });
 
@@ -5227,40 +5275,119 @@ Se precisar de gancho, use abertura neutra de conversa.`
       const insightAction = action.insightAction || {};
       const actionId = String(insightAction.id || '').trim();
       const actionLabel = String(insightAction.label || 'Insight').trim();
-      const targetMode =
-        actionId === 'ideal_message' || actionId === 'softer' || actionId === 'bolder'
-          ? 'sparks'
-          : 'insight';
+      const targetMode = 'insight';
       const sourceMessage = action.message || {};
+      const sourceMessageId = String(
+        action.sourceMessageId ||
+          insightAction.sourceMessageId ||
+          sourceMessage.id ||
+          ''
+      ).trim();
+      const sourceUserMessageId = String(
+        action.sourceUserMessageId ||
+          insightAction.sourceUserMessageId ||
+          sourceMessage.sourceUserMessageId ||
+          ''
+      ).trim();
+      const sourceUserMessage = sourceUserMessageId
+        ? messages.find((msg) => msg?.id === sourceUserMessageId)
+        : null;
+      const sourceUserMessageText = String(sourceUserMessage?.content || '').trim();
+      const sourceHasImage = Boolean(
+        sourceUserMessage?.imageBase64 ||
+          sourceUserMessage?.imageUrl ||
+          sourceMessage.imageBase64 ||
+          sourceMessage.imageUrl
+      );
       const previousInsightText = String(
-        actionId === 'details'
+        actionId === 'details' || actionId === 'complete_analysis'
           ? sourceMessage.insightDetails || sourceMessage.previousInsightText || sourceMessage.content || ''
           : sourceMessage.previousInsightText || sourceMessage.content || ''
       ).trim();
-      const originalUserMessage = String(
+      const rawOriginalUserMessage = String(
         sourceMessage.originalUserMessage ||
-          [...messages].reverse().find((msg) => msg?.role === 'user')?.content ||
+          sourceUserMessageText ||
           ''
       ).trim();
+      const fallbackConcreteUserMessage = sourceUserMessageId
+        ? null
+        : [...messages].reverse().find((msg) => msg?.role === 'user' && hasConcreteInsightContextText(msg?.content));
+      const originalUserMessage = hasConcreteInsightContextText(rawOriginalUserMessage) || sourceHasImage
+        ? rawOriginalUserMessage
+        : String(fallbackConcreteUserMessage?.content || '').trim();
+      const hasPartialInsightContext = Boolean(
+        sourceMessage.insightContextState === 'partial_context' ||
+          hasPartialInsightContextText(sourceUserMessageText) ||
+          hasPartialInsightContextText(rawOriginalUserMessage) ||
+          hasPartialInsightContextText(originalUserMessage)
+      );
+      const hasInsightContext = Boolean(
+        sourceMessage.insightHasContext === true ||
+          sourceMessage.insightContextState === 'with_context' ||
+          sourceHasImage ||
+          hasConcreteInsightContextText(sourceUserMessageText) ||
+          hasConcreteInsightContextText(rawOriginalUserMessage) ||
+          hasConcreteInsightContextText(originalUserMessage)
+      );
+      const insightContextState = hasInsightContext
+        ? 'with_context'
+        : hasPartialInsightContext
+          ? 'partial_context'
+          : 'without_context';
+      const concreteInsightContext = [
+        sourceHasImage ? 'O usuario enviou uma imagem/print para analise.' : '',
+        hasConcreteInsightContextText(sourceUserMessageText) ? `Mensagem de origem do usuario: ${sourceUserMessageText}` : '',
+        !hasInsightContext && hasPartialInsightContextText(sourceUserMessageText) ? `Contexto parcial do usuario: ${sourceUserMessageText}` : '',
+        hasConcreteInsightContextText(rawOriginalUserMessage) && rawOriginalUserMessage !== sourceUserMessageText
+          ? `Contexto original do usuario: ${rawOriginalUserMessage}`
+          : '',
+        !hasInsightContext && hasPartialInsightContextText(rawOriginalUserMessage) && rawOriginalUserMessage !== sourceUserMessageText
+          ? `Contexto parcial original: ${rawOriginalUserMessage}`
+          : '',
+      ].filter(Boolean).join('\n');
       const visibleText =
-        actionId === 'details'
+        insightAction.visibleText ||
+        (actionId === 'details' || actionId === 'complete_analysis'
           ? 'Quero ver mais detalhes'
-          : actionLabel;
+          : actionLabel);
+      const insightActionUsage = {
+        sourceMessageId,
+        action: normalizeUsedInsightAction({
+          id: actionId,
+          label: actionLabel,
+          prompt: insightAction.prompt || insightAction.internalPrompt || '',
+          mode: insightAction.mode || 'insight',
+        }),
+      };
+      const insightContext = [
+        sourceMessageId ? `sourceMessageId: ${sourceMessageId}` : '',
+        sourceUserMessageId ? `sourceUserMessageId: ${sourceUserMessageId}` : '',
+        (hasInsightContext || hasPartialInsightContext) && originalUserMessage ? `Pergunta original do usuario: ${originalUserMessage}` : '',
+        (hasInsightContext || hasPartialInsightContext) && concreteInsightContext ? concreteInsightContext : '',
+        (hasInsightContext || hasPartialInsightContext) && previousInsightText ? `Resposta Insight de origem: ${previousInsightText}` : '',
+      ].filter(Boolean).join('\n\n');
       const internalPrompt = [
-        `Acao de Insight escolhida: ${actionLabel}.`,
-        insightAction.prompt || '',
-        originalUserMessage ? `Pedido original do usuario: ${originalUserMessage}` : '',
-        previousInsightText ? `Analise anterior da Emy: ${previousInsightText}` : '',
-        actionId === 'ideal_message' || actionId === 'softer' || actionId === 'bolder'
-          ? 'Agora gere mensagens prontas curtas para o usuario copiar. Nao explique.'
-          : 'Responda como Insight curto, visual e acionavel. Nao faca textao.',
+        `Aprofundamento de Insight escolhido: ${actionLabel}.`,
+        insightAction.internalPrompt || insightAction.prompt || '',
+        insightContext ? `Contexto da analise de origem:\n${insightContext}` : '',
+        hasInsightContext
+          ? 'Responda somente ao aprofundamento solicitado, preservando a mesma situacao analisada. Nao reinicie o assunto e nao repita toda a analise anterior.'
+          : hasPartialInsightContext
+            ? 'Existe contexto parcial, mas ainda faltam dados importantes. Mostre o que ja deu para entender, o que ainda falta e peça a proxima informacao necessaria. Nao finja uma analise completa.'
+            : buildNoContextInsightActionInstruction(actionId, actionLabel),
+        actionId === 'ideal_message'
+          ? hasInsightContext
+            ? 'Entregue somente uma mensagem pronta curta, natural e adequada ao contexto. Nao explique antes.'
+            : 'Nao entregue mensagem pronta sem contexto real.'
+          : 'Responda como Insight curto, estruturado, visual e acionavel.',
       ].filter(Boolean).join('\n\n');
 
       setEmyMode(targetMode);
       setActiveMode(null);
       setPendingMemoryDetail(null);
-      setSparksSessionActive(targetMode === 'sparks');
+      setSparksSessionActive(false);
       setSparksInputActive(false);
+      setMessages((prev) => markInsightActionUsedInMessages(prev, insightActionUsage));
 
       sendToEmy(visibleText, null, {
         overrideMode: targetMode,
@@ -5270,6 +5397,13 @@ Se precisar de gancho, use abertura neutra de conversa.`
           adaptiveAction: 'insight_action',
           insightActionId: actionId,
           insightActionLabel: actionLabel,
+          insightActionUsage,
+          sourceMessageId,
+          sourceUserMessageId,
+          insightContext,
+          concreteInsightContext,
+          insightContextState,
+          insightHasContext: hasInsightContext,
           previousInsightText,
           originalUserMessage,
           prompt: internalPrompt,
@@ -6076,6 +6210,18 @@ const scrollTopSpacer = isEmptyChatState ? CHAT_EMPTY_TOP_SPACE : CHAT_TOP_SPACE
 const bottomSpacerHeight = isEmptyChatState
   ? 8
   : Math.max(chatBottomSpace, bottomBarHeight + 10);
+const emptyBottomOffset = Math.max(bottomBarHeight || 0, 92);
+const chatContentStyle = isEmptyChatState
+  ? {
+      minHeight: `calc(100dvh - var(--emy-safe-top) - ${emptyBottomOffset}px)`,
+      paddingTop: 'calc(var(--emy-safe-top) + 76px)',
+      paddingBottom: emptyBottomOffset,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      boxSizing: 'border-box',
+    }
+  : { paddingBottom: 0 };
 
 return (
     <div
@@ -6205,9 +6351,13 @@ return (
     paddingBottom: 0,
   }}
 >
-        <div style={{ height: `calc(${scrollTopSpacer}px + var(--emy-safe-top))` }} />
+        <div
+          style={{
+            height: isEmptyChatState ? 0 : `calc(${scrollTopSpacer}px + var(--emy-safe-top))`,
+          }}
+        />
 
-        <div ref={scrollContentRef} className="mx-auto w-full max-w-[680px] px-4 pb-4" style={{ paddingBottom: 0 }}>
+        <div ref={scrollContentRef} className="mx-auto w-full max-w-[680px] px-4 pb-4" style={chatContentStyle}>
         {messages.length > 0 && (
           <ConversationTitleHeader
             currentTitle={currentTitle}
@@ -6288,7 +6438,7 @@ return (
             </>
           )}
 
-          <div style={{ height: bottomSpacerHeight, flexShrink: 0 }} />
+          <div style={{ height: isEmptyChatState ? 0 : bottomSpacerHeight, flexShrink: 0 }} />
 
 <div ref={scrollAnchorRef} style={{ height: 1, flexShrink: 0 }} />
         </div>
@@ -6537,9 +6687,9 @@ return (
   pendingContextMode={Boolean(pendingContextRequest || pendingWelcomeContextAction)}
   pendingContextLabel={
     pendingWelcomeContextAction
-      ? `${pendingWelcomeContextAction.label || 'Começar'} · Contexto`
+      ? pendingWelcomeContextAction.label || 'Começar'
       : pendingContextRequest
-      ? `${pendingContextRequest.suggestion?.categoryLabel ? `${pendingContextRequest.suggestion.categoryLabel} · ` : ''}${pendingContextRequest.suggestion?.title || 'Ação'}`
+      ? pendingContextRequest.suggestion?.title || pendingContextRequest.suggestion?.categoryLabel || 'Ação'
       : ''
   }
   pendingContextPlaceholder={

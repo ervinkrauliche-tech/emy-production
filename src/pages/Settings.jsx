@@ -28,107 +28,19 @@ import {
   applySparkPreferencesToText,
 } from '@/utils/sparkPreferences';
 import {
+  EMY_PERSONALIZATION_STORAGE_KEY as PERSONALIZATION_STORAGE_KEY,
+  PERSONALIZATION_GROUPS,
+  DEFAULT_EMY_PERSONALIZATION,
+  normalizeEmyPersonalization,
+  getPersonalizationOptionLabel,
+  getPersonalizationOptionDescription,
+} from '@/config/emyPersonalization';
+import {
   CHAT_MESSAGE_TEXT_SIZE_OPTIONS,
   getStoredChatMessageTextSize,
   saveChatMessageTextSize,
 } from '@/utils/chatAppearance';
 
-const PERSONALIZATION_STORAGE_KEY = 'emy_personalization';
-
-const DEFAULT_PERSONALIZATION = {
-  tone: 'premium',
-  responseLength: 'balanced',
-  language: 'young',
-  goal: 'conquer',
-  emoji: 'few',
-  honestFeedback: true,
-  avoidLongTexts: true,
-  anxietyGuard: true,
-  useMemoriesWhenUseful: true,
-  sparkPreferences: DEFAULT_SPARK_PREFERENCES,
-};
-
-const PERSONALIZATION_GROUPS = [
-  {
-    key: 'tone',
-    title: 'Tom da Emy',
-    subtitle: 'Como ela fala com você',
-    options: [
-      { value: 'premium', label: 'Premium', description: 'Equilibrada, elegante e natural', example: 'Boa para respostas bonitas sem exagero' },
-      { value: 'direct', label: 'Direta', description: 'Vai ao ponto, sem enrolar', example: 'Boa quando você quer decidir rápido' },
-      { value: 'warm', label: 'Acolhedora', description: 'Mais calma, cuidadosa e humana', example: 'Boa para insegurança, ansiedade ou desabafo' },
-      { value: 'strategic', label: 'Estratégica', description: 'Foco no melhor movimento', example: 'Boa para entender o que fazer depois' },
-      { value: 'fun', label: 'Divertida', description: 'Mais leve, jovem e solta', example: 'Boa para conversas descontraídas' },
-    ],
-  },
-  {
-    key: 'responseLength',
-    title: 'Tamanho das respostas',
-    subtitle: 'Quanto a Emy desenvolve',
-    options: [
-      { value: 'quick', label: 'Rápidas', description: 'Curtas e objetivas', example: 'Uma resposta direta para usar agora' },
-      { value: 'balanced', label: 'Equilibradas', description: 'Claras sem virar textão', example: 'Explica o suficiente sem cansar' },
-      { value: 'detailed', label: 'Detalhadas', description: 'Mais contexto e análise', example: 'Mostra motivo, leitura e próximo passo' },
-    ],
-  },
-  {
-    key: 'language',
-    title: 'Linguagem',
-    subtitle: 'Jeito das palavras',
-    options: [
-      { value: 'young', label: 'Jovem', description: 'Natural e WhatsApp', example: 'Usa vc, tom leve e frases menos formais' },
-      { value: 'neutral', label: 'Neutra', description: 'Mais universal', example: 'Funciona bem em quase qualquer situação' },
-      { value: 'mature', label: 'Madura', description: 'Mais séria e calma', example: 'Boa para conversas delicadas ou importantes' },
-      { value: 'elegant', label: 'Elegante', description: 'Mais refinada', example: 'Boa para não parecer comum ou impulsivo' },
-    ],
-  },
-  {
-    key: 'goal',
-    title: 'Objetivo',
-    subtitle: 'O que você quer melhorar',
-    options: [
-      { value: 'conquer', label: 'Conquistar', description: 'Criar conexão e interesse', example: 'Ajuda a puxar assunto e manter clima bom' },
-      { value: 'answer_better', label: 'Responder melhor', description: 'Mensagens mais naturais', example: 'Ajuda a responder sem parecer forçado' },
-      { value: 'understand_signals', label: 'Entender sinais', description: 'Ler atitudes e contexto', example: 'Ajuda a interpretar demora, sumiço ou mudança de tom' },
-      { value: 'vent', label: 'Desabafar', description: 'Organizar sentimentos', example: 'Ajuda a clarear o que você está sentindo' },
-      { value: 'anxiety', label: 'Evitar ansiedade', description: 'Não agir no impulso', example: 'Ajuda a esperar, respirar e escolher melhor' },
-    ],
-  },
-  {
-    key: 'emoji',
-    title: 'Emojis',
-    subtitle: 'Quanto emoji aparece nas respostas',
-    options: [
-      { value: 'none', label: 'Não usar emoji', description: 'Texto limpo, sem carinhas ou símbolos', example: 'Ideal para uma resposta mais séria e discreta' },
-      { value: 'few', label: 'Usar pouco emoji', description: 'No máximo um emoji quando combinar', example: 'Mantém premium sem parecer seco' },
-      { value: 'moderate', label: 'Usar emojis', description: 'Pode usar emojis para deixar mais expressivo', example: 'Bom para conversa leve, fofa ou divertida' },
-    ],
-  },
-];
-
-function normalizePersonalization(value = {}) {
-  return {
-    ...DEFAULT_PERSONALIZATION,
-    ...(value || {}),
-    honestFeedback:
-      typeof value?.honestFeedback === 'boolean'
-        ? value.honestFeedback
-        : DEFAULT_PERSONALIZATION.honestFeedback,
-    avoidLongTexts:
-      typeof value?.avoidLongTexts === 'boolean'
-        ? value.avoidLongTexts
-        : DEFAULT_PERSONALIZATION.avoidLongTexts,
-    anxietyGuard:
-      typeof value?.anxietyGuard === 'boolean'
-        ? value.anxietyGuard
-        : DEFAULT_PERSONALIZATION.anxietyGuard,
-    useMemoriesWhenUseful:
-      typeof value?.useMemoriesWhenUseful === 'boolean'
-        ? value.useMemoriesWhenUseful
-        : DEFAULT_PERSONALIZATION.useMemoriesWhenUseful,
-    sparkPreferences: normalizeSparkPreferences(value?.sparkPreferences),
-  };
-}
 
 function getPersonalizationStorageKey(user) {
   return user?.id
@@ -170,20 +82,20 @@ function getStoredPersonalization(user) {
       profile?.emyPersonalization || profile?.personalization;
 
     if (profilePersonalization) {
-      return normalizePersonalization(profilePersonalization);
+      return normalizeEmyPersonalization(profilePersonalization);
     }
 
     const raw =
       localStorage.getItem(getPersonalizationStorageKey(user)) ||
       localStorage.getItem(PERSONALIZATION_STORAGE_KEY);
-    return raw ? normalizePersonalization(JSON.parse(raw)) : DEFAULT_PERSONALIZATION;
+    return raw ? normalizeEmyPersonalization(JSON.parse(raw)) : DEFAULT_EMY_PERSONALIZATION;
   } catch {
-    return DEFAULT_PERSONALIZATION;
+    return DEFAULT_EMY_PERSONALIZATION;
   }
 }
 
 function saveStoredPersonalization(user, personalization) {
-  const normalized = normalizePersonalization(personalization);
+  const normalized = normalizeEmyPersonalization(personalization);
 
   try {
     localStorage.setItem(
@@ -200,18 +112,6 @@ function saveStoredPersonalization(user, personalization) {
   } catch {}
 
   return normalized;
-}
-
-function getOptionLabel(groupKey, value) {
-  const group = PERSONALIZATION_GROUPS.find((item) => item.key === groupKey);
-  const option = group?.options?.find((item) => item.value === value);
-  return option?.label || 'Padrão';
-}
-
-function getOptionDescription(groupKey, value) {
-  const group = PERSONALIZATION_GROUPS.find((item) => item.key === groupKey);
-  const option = group?.options?.find((item) => item.value === value);
-  return option?.description || group?.subtitle || '';
 }
 
 function getSparkOptionLabel(groupKey, value) {
@@ -260,7 +160,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
     getStoredPersonalization(null)
   );
   const [sparkPreferences, setSparkPreferences] = useState(() =>
-    normalizeSparkPreferences(getStoredPersonalization(null).sparkPreferences)
+    normalizeSparkPreferences(getStoredPersonalization(null).sparks)
   );
   const [sparkFeedback, setSparkFeedback] = useState('');
 
@@ -334,14 +234,14 @@ export default function Settings({ embedded = false, onClose } = {}) {
         const stored = getStoredPersonalization(freshUser);
         setUser(freshUser);
         setPersonalization(stored);
-        setSparkPreferences(normalizeSparkPreferences(stored.sparkPreferences));
+        setSparkPreferences(normalizeSparkPreferences(stored.sparks));
       })
       .catch(() => {});
   }, []);
 
   const updatePersonalization = (patch) => {
     setPersonalization((current) => {
-      const next = normalizePersonalization({ ...current, ...patch });
+      const next = normalizeEmyPersonalization({ ...current, ...patch });
       return saveStoredPersonalization(user, next);
     });
   };
@@ -354,14 +254,14 @@ export default function Settings({ embedded = false, onClose } = {}) {
   const handleSaveSparkPreferences = () => {
     const normalized = normalizeSparkPreferences(sparkPreferences);
     setSparkPreferences(normalized);
-    updatePersonalization({ sparkPreferences: normalized });
+    updatePersonalization({ sparks: normalized });
     showSparkFeedback('Preferências salvas');
   };
 
   const handleRestoreSparkPreferences = () => {
     const defaults = normalizeSparkPreferences(DEFAULT_SPARK_PREFERENCES);
     setSparkPreferences(defaults);
-    updatePersonalization({ sparkPreferences: defaults });
+    updatePersonalization({ sparks: defaults });
     showSparkFeedback('Padrão restaurado');
   };
 
@@ -653,8 +553,8 @@ export default function Settings({ embedded = false, onClose } = {}) {
             <SettingRow
               key={group.key}
               title={group.title}
-              subtitle={getOptionDescription(group.key, personalization[group.key]) || group.subtitle}
-              value={getOptionLabel(group.key, personalization[group.key])}
+              subtitle={getPersonalizationOptionDescription(group.key, personalization[group.key]) || group.subtitle}
+              value={getPersonalizationOptionLabel(group.key, personalization[group.key])}
               onClick={() => setActiveSheet(group)}
             />
           ))}

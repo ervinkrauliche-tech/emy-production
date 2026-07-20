@@ -1457,6 +1457,15 @@ function SparksBar({
 
   return (
     <div className="w-full" style={{ paddingBottom: 0 }}>
+      <AnimatePresence>
+        {hasSparksMemory && (
+          <ActiveMemoryBadge
+            visible
+            onClick={() => setMemoryOpen((value) => !value)}
+          />
+        )}
+      </AnimatePresence>
+
       <AnimatePresence initial={false} mode="wait">
         {!textOpen && (
           <motion.div
@@ -1527,9 +1536,9 @@ function SparksBar({
                     className="overflow-x-auto hide-scrollbar"
                     style={{
                       WebkitMaskImage:
-                        'linear-gradient(90deg, transparent 0%, black 9%, black 88%, transparent 100%)',
+                        'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
                       maskImage:
-                        'linear-gradient(90deg, transparent 0%, black 9%, black 88%, transparent 100%)',
+                        'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
                     }}
                   >
                   <div className="flex items-center gap-2 pr-4">
@@ -1576,7 +1585,7 @@ function SparksBar({
                 </div>
               )}
 
-              {!hideQuickActions && (
+              {false && !hideQuickActions && (
                 <motion.button
                   whileTap={{ scale: 0.88 }}
                   onClick={() => setMemoryOpen((value) => !value)}
@@ -1655,6 +1664,7 @@ function SparksBar({
                   { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
                   { id: 'mic', label: 'Microfone', icon: Mic, onClick: handleMic },
                   { id: 'type', label: 'Digitar', icon: Pencil, onClick: openTextInput, tone: 'gold' },
+                  { id: 'memory', label: 'Memórias', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
                 ].map((item, index) => {
                   const Icon = item.icon;
 
@@ -1959,6 +1969,39 @@ function SparksMemoryPanel({ hasSparksMemory, sparksMemory, onSparksMemoryChange
         </button>
       </div>
     </div>
+  );
+}
+
+function ActiveMemoryBadge({ visible, onClick }) {
+  if (!visible) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 5, scale: 0.96 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      className="mx-auto mb-1.5 flex w-full max-w-[520px] px-5 sm:px-6 lg:px-9"
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold"
+        style={{
+          color: '#D4AF37',
+          background: 'linear-gradient(180deg, rgba(44,38,24,0.72), rgba(18,20,28,0.66))',
+          border: '1px solid rgba(212,175,55,0.22)',
+          boxShadow: '0 8px 18px rgba(0,0,0,0.22), 0 0 12px rgba(212,175,55,0.08)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          cursor: 'pointer',
+        }}
+        aria-label="Abrir memórias"
+      >
+        <Brain size={12.5} strokeWidth={2.2} />
+        <span className="truncate">Memória</span>
+      </button>
+    </motion.div>
   );
 }
 
@@ -2622,24 +2665,50 @@ function NormalBar({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
               transition={{ duration: 0.18 }}
-              className="mb-1.5 flex items-center justify-center px-2"
+              className="mx-auto mb-1.5 flex w-full max-w-[520px] items-center justify-start gap-2 px-5 sm:px-6 lg:px-9"
             >
+              {hasSparksMemory && (
+                <button
+                  type="button"
+                  onClick={onToggleMemory}
+                  className="inline-flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold"
+                  style={{
+                    color: '#D4AF37',
+                    background: 'linear-gradient(180deg, rgba(44,38,24,0.72), rgba(18,20,28,0.66))',
+                    border: '1px solid rgba(212,175,55,0.22)',
+                    boxShadow: '0 8px 18px rgba(0,0,0,0.22), 0 0 12px rgba(212,175,55,0.08)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                  }}
+                  aria-label="Abrir memórias"
+                >
+                  <Brain size={12.5} strokeWidth={2.2} />
+                  <span className="truncate">Memória</span>
+                </button>
+              )}
+
               <div
-                className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1"
+                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1"
                 style={{
                   background: 'rgba(122,62,255,0.10)',
                   border: '1px solid rgba(167,139,250,0.18)',
                   color: '#C4B5FD',
                 }}
               >
-                <span className="text-[10px] font-semibold whitespace-nowrap">
-                  Contexto para
-                </span>
                 <span className="truncate text-[10.5px] font-bold" style={{ maxWidth: 220 }}>
                   {pendingContextLabel || 'Emy Sparks'}
                 </span>
               </div>
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {hasSparksMemory && !pendingContextMode && (
+            <ActiveMemoryBadge
+              visible
+              onClick={onToggleMemory}
+            />
           )}
         </AnimatePresence>
 
@@ -2878,7 +2947,7 @@ function NormalBar({
                   style={{ color: '#FCA5A5', fill: '#FCA5A5' }}
                 />
               </motion.button>
-            ) : isSparksSession ? (
+            ) : false && isSparksSession ? (
               <motion.button
                 type="button"
                 key="memory-state"
@@ -2943,7 +3012,7 @@ function NormalBar({
               onSelect={handleAttachSelect}
               includeSparksHome={isSparksSession}
               includeCamera={!isSparksSession}
-              includeMemory={!isSparksSession}
+              includeMemory
               hasSparksMemory={hasSparksMemory}
             />
           </motion.div>

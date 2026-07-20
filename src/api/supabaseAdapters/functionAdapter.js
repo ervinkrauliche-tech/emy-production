@@ -1,5 +1,6 @@
 import { getSupabaseClient, supabaseConfig } from '@/api/supabaseClient';
 import { withEmyRequestId } from '@/utils/emyRequestId';
+import { classifyEmyError } from '@/utils/emyErrorMessages';
 
 export const functionAdapterStatus = 'supabase-edge-functions';
 
@@ -19,18 +20,45 @@ function normalizeFunctionName(name) {
 }
 
 function buildFunctionError(name, error, data) {
-  const message =
+  const errorCode =
+    data?.errorCode ||
+    data?.code ||
+    error?.code ||
+    error?.errorCode ||
     data?.error ||
-    data?.message ||
-    error?.message ||
-    `[functionAdapter] ${name} failed.`;
-  const wrapped = new Error(message);
+    classifyEmyError(error);
+  const wrapped = new Error(`[functionAdapter] ${name} failed.`);
 
-  wrapped.name = 'SupabaseFunctionError';
+  wrapped.name = 'EmyApiError';
+  wrapped.code = errorCode || 'server_error';
+  wrapped.errorCode = errorCode || 'server_error';
   wrapped.functionName = name;
   wrapped.data = data || null;
   wrapped.originalError = error || null;
   wrapped.status = error?.context?.status || error?.status;
+  wrapped.technicalMessage =
+    error?.technicalMessage ||
+    data?.details ||
+    data?.error ||
+    data?.message ||
+    error?.message ||
+    `[functionAdapter] ${name} failed.`;
+
+  return wrapped;
+}
+
+function buildNetworkFunctionError(name, error) {
+  const isTimeout = error?.name === 'AbortError';
+  const wrapped = new Error(`[functionAdapter] ${name} request failed.`);
+
+  wrapped.name = 'EmyApiError';
+  wrapped.code = isTimeout ? 'timeout' : 'network_error';
+  wrapped.errorCode = wrapped.code;
+  wrapped.functionName = name;
+  wrapped.status = null;
+  wrapped.data = null;
+  wrapped.originalError = error || null;
+  wrapped.technicalMessage = error?.message || String(error || 'Network request failed.');
 
   return wrapped;
 }
@@ -66,23 +94,32 @@ async function invokeEmyChat(payload = {}, options = {}) {
     });
   }
 
-  const response = await fetch(`${supabaseConfig.url}/functions/v1/emy-chat`, {
-    method: options.method || 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-      apikey: supabaseConfig.anonKey,
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
-    signal: options.signal,
-  });
+  let response;
+
+  try {
+    response = await fetch(`${supabaseConfig.url}/functions/v1/emy-chat`, {
+      method: options.method || 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+        apikey: supabaseConfig.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(body),
+      signal: options.signal,
+    });
+  } catch (error) {
+    throw buildNetworkFunctionError('emy-chat', error);
+  }
 
   const data = await readFunctionResponse(response);
 
   if (!response.ok || data?.success === false) {
-    const error = new Error(data?.error || data?.message || `[functionAdapter] emy-chat failed.`);
+    const error = new Error(`[functionAdapter] emy-chat failed.`);
     error.status = response.status;
+    error.code = data?.errorCode || data?.code || data?.error;
+    error.errorCode = data?.errorCode || data?.code || data?.error;
+    error.technicalMessage = data?.details || data?.error || data?.message;
     throw buildFunctionError('emy-chat', error, data);
   }
 

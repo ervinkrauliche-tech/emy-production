@@ -1063,8 +1063,7 @@ export default function AdaptiveSparksEmptyState({
 
   return (
     <div
-      className="flex flex-col px-1 pb-10"
-      style={{ paddingTop: 'clamp(28px, 7vh, 74px)' }}
+      className="flex flex-col px-1 pb-2"
     >
       <motion.div
         initial={{ opacity: 0, y: 10 }}
@@ -1207,10 +1206,18 @@ export default function AdaptiveSparksEmptyState({
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => toggleExpandedCard(itemId)}
+                onClick={() => {
+                  if (!isExpanded) {
+                    handleContextRequest(item);
+                  }
+                  toggleExpandedCard(itemId);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
+                    if (!isExpanded) {
+                      handleContextRequest(item);
+                    }
                     toggleExpandedCard(itemId);
                   }
                 }}
@@ -1677,10 +1684,18 @@ style={{
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => toggleExpandedCard(itemId, { keepActionEditorOpen: true })}
+                onClick={() => {
+                  if (!isExpanded) {
+                    handleContextRequest(item);
+                  }
+                  toggleExpandedCard(itemId, { keepActionEditorOpen: true });
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
+                    if (!isExpanded) {
+                      handleContextRequest(item);
+                    }
                     toggleExpandedCard(itemId, { keepActionEditorOpen: true });
                   }
                 }}

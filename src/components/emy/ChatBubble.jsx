@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Check, Zap, Send, Sparkles, Star, ClipboardCheck, MessageCircle } from 'lucide-react';
 import {
@@ -1655,6 +1655,34 @@ function SparksBubble({ message, onAction, isLatest }) {
 }
 
 const INSIGHT_LABEL_STYLES = {
+  objetivo: {
+    bg: 'rgba(167,139,250,0.09)',
+    border: 'rgba(167,139,250,0.26)',
+    color: '#C4B5FD',
+    dot: '#A78BFA',
+  },
+
+  analise: {
+    bg: 'rgba(52,211,153,0.08)',
+    border: 'rgba(52,211,153,0.23)',
+    color: '#6EE7B7',
+    dot: '#34D399',
+  },
+
+  estrategia: {
+    bg: 'rgba(139,92,246,0.10)',
+    border: 'rgba(139,92,246,0.28)',
+    color: '#C4B5FD',
+    dot: '#8B5CF6',
+  },
+
+  plano: {
+    bg: 'rgba(139,92,246,0.10)',
+    border: 'rgba(139,92,246,0.28)',
+    color: '#C4B5FD',
+    dot: '#8B5CF6',
+  },
+
   conclus: {
     bg: 'rgba(167,139,250,0.09)',
     border: 'rgba(167,139,250,0.26)',
@@ -2154,15 +2182,440 @@ function MindFormattedContent({ text, isTyping }) {
 }
 
 
-function parseInsightBlocks(text) {
-  return String(text || '')
+const INSIGHT_SECTION_TITLES = [
+  'minha sugestao',
+  'minha sugestão',
+  'pontos principais',
+  'o que voce pode fazer',
+  'o que você pode fazer',
+  'o que observar',
+  'exemplos',
+  'dicas',
+  'erros comuns',
+  'definicao',
+  'definição',
+  'como identificar',
+  'quando acontece',
+  'mensagem sugerida',
+  'por que funciona',
+  'outra opcao',
+  'outra opção',
+  'situacao a',
+  'situação a',
+  'situacao b',
+  'situação b',
+  'diferencas',
+  'diferenças',
+  'minha conclusao',
+  'minha conclusão',
+  'nao consegui concluir',
+  'não consegui concluir',
+  'o que preciso entender',
+  'o que voce pode enviar',
+  'o que você pode enviar',
+  'antes de comecar',
+  'antes de começar',
+  'o contexto faz diferenca',
+  'o contexto faz diferença',
+  'como posso ajudar',
+  'quanto mais detalhes',
+  'para fazer uma boa analise',
+  'para fazer uma boa análise',
+  'o que preciso analisar',
+  'o que ja entendi',
+  'o que já entendi',
+  'o que ainda falta',
+  'o que preciso confirmar',
+  'proxima informacao importante',
+  'próxima informação importante',
+  'o que pode mudar a analise',
+  'o que pode mudar a análise',
+  'primeira impressao',
+  'primeira impressão',
+  'o que percebi',
+  'o que isso significa',
+  'pontos positivos',
+  'pontos de atencao',
+  'pontos de atenção',
+  'minha recomendacao',
+  'minha recomendação',
+  'exemplo',
+  'objetivo',
+  'analise',
+  'análise',
+  'o que fazer',
+  'proximo passo',
+  'próximo passo',
+  'analise dos sinais',
+  'análise dos sinais',
+  'possiveis interpretacoes',
+  'possíveis interpretações',
+  'o que evitar',
+  'estrategia',
+  'estratégia',
+  'plano de acao',
+  'plano de ação',
+  'conclusao',
+  'conclusão',
+  'roteiro sugerido',
+  'o que a mensagem demonstra',
+  'sinais positivos',
+  'sinais negativos',
+  'minha interpretacao',
+  'minha interpretação',
+  'como agir',
+  'situacao',
+  'situação',
+  'o que eu faria',
+];
+
+function normalizeInsightSectionLabel(value = '') {
+  return String(value || '')
+    .replace(/\*\*/g, '')
+    .replace(/:$/, '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function isKnownInsightSectionLabel(value = '') {
+  const normalized = normalizeInsightSectionLabel(value);
+  return INSIGHT_SECTION_TITLES.some(
+    (label) =>
+      normalizeInsightSectionLabel(label) === normalized
+  );
+}
+
+function getInsightPresentationState(message = {}) {
+  const state = String(message?.insightContextState || '').trim();
+  if (state === 'partial_context') return 'partial_context';
+  if (state === 'without_context' || message?.insightHasContext === false) return 'without_context';
+  if (state === 'with_context' || message?.insightHasContext === true) return 'with_context';
+
+  return 'with_context';
+}
+
+const WITHOUT_CONTEXT_SECTION_LABELS = [
+  'O que preciso entender',
+  'O que você pode enviar',
+  'Antes de começar',
+  'Para fazer uma boa análise',
+];
+
+const PARTIAL_CONTEXT_SECTION_LABELS = [
+  'O que já entendi',
+  'O que ainda falta',
+  'O que preciso confirmar',
+  'Próxima informação importante',
+];
+
+const INSIGHT_RESPONSE_STRUCTURES = {
+  context_collection: WITHOUT_CONTEXT_SECTION_LABELS,
+  partial_context: PARTIAL_CONTEXT_SECTION_LABELS,
+  tutorial: ['O que observar', 'Exemplos', 'Dicas', 'Erros comuns'],
+  explanation: ['Definição', 'Como identificar', 'Quando acontece', 'O que fazer'],
+  strategy: ['Objetivo', 'Estratégia', 'Minha sugestão', 'Próximo passo'],
+  ready_message: ['Mensagem sugerida', 'Por que funciona', 'Outra opção'],
+  comparison: ['Situação A', 'Situação B', 'Diferenças', 'Minha conclusão'],
+  error: ['Não consegui concluir', 'O que você pode fazer'],
+  empty: ['Não consegui concluir', 'O que você pode fazer'],
+  full_analysis: [
+    'Primeira impressão',
+    'O que percebi',
+    'O que isso significa',
+    'Pontos positivos',
+    'Pontos de atenção',
+    'Minha interpretação',
+    'Minha recomendação',
+    'Próximo passo',
+    'Conclusão',
+  ],
+};
+
+function isInsightTechnicalFailureText(value = '') {
+  return /\b(failed to fetch|networkerror|typeerror|axioserror|unhandled|stack trace|timeout|internal server error|edge function|exception|fetch failed|load failed)\b/i.test(
+    String(value || '')
+  );
+}
+
+function getInsightStructureLabels(category = '', contextState = 'with_context') {
+  if (INSIGHT_RESPONSE_STRUCTURES[category]) return INSIGHT_RESPONSE_STRUCTURES[category];
+  if (contextState === 'without_context') return INSIGHT_RESPONSE_STRUCTURES.context_collection;
+  if (contextState === 'partial_context') return INSIGHT_RESPONSE_STRUCTURES.partial_context;
+  return INSIGHT_RESPONSE_STRUCTURES.full_analysis;
+}
+
+function inferInsightResponseCategory(message = {}, text = '', contextState = 'with_context') {
+  const explicit = String(message?.insightResponseCategory || '').trim();
+  if (explicit && INSIGHT_RESPONSE_STRUCTURES[explicit]) {
+    if (contextState === 'without_context' && explicit === 'full_analysis') return 'context_collection';
+    if (contextState === 'partial_context' && explicit === 'full_analysis') return 'partial_context';
+    return explicit;
+  }
+
+  const source = String(text || message?.content || message?.reply || '').trim();
+  const normalized = normalizeInsightSectionLabel([
+    source,
+    message?.originalUserMessage,
+    message?.featureLabel,
+  ].filter(Boolean).join(' '));
+
+  if (!source) return 'empty';
+  if (isInsightTechnicalFailureText(source)) return 'error';
+  if (/\b(comparar|comparacao|diferenca|versus| vs )\b/.test(normalized)) return 'comparison';
+  if (/\b(o que significa|definicao|conceito|ghosting|breadcrumbing|love bombing|red flag|green flag)\b/.test(normalized)) return 'explanation';
+  if (/\b(como identificar|como saber|como perceber|sinais comuns|dicas)\b/.test(normalized)) return 'tutorial';
+  if (contextState === 'without_context') return 'context_collection';
+  if (/\b(mensagem|responder|resposta pronta|como responder|o que mando|o que enviar)\b/.test(normalized)) return 'ready_message';
+  if (/\b(estrategia|melhor abordagem|como agir|proximo passo|o que faco|o que fazer)\b/.test(normalized)) return 'strategy';
+  if (contextState === 'partial_context') return 'partial_context';
+
+  return 'full_analysis';
+}
+
+function getInsightDisplayTextForCategory(text = '', category = '') {
+  const clean = String(text || '').trim();
+
+  if (category === 'error' || isInsightTechnicalFailureText(clean)) {
+    return [
+      '**Não consegui concluir:** Houve um problema temporário ao processar sua solicitação.',
+      '**O que você pode fazer:** • tentar novamente; • verificar a conexão; • reenviar a imagem ou conversa.',
+    ].join('\n');
+  }
+
+  if (category === 'empty' || !clean) {
+    return [
+      '**Não consegui concluir:** A resposta não veio completa desta vez.',
+      '**O que você pode fazer:** Tente novamente ou envie a conversa de outro jeito.',
+    ].join('\n');
+  }
+
+  return clean;
+}
+
+function shouldReplaceInsightAnalysisLabel(label = '') {
+  const normalized = normalizeInsightSectionLabel(label);
+
+  return [
+    'primeira impressao',
+    'o que percebi',
+    'o que isso significa',
+    'pontos positivos',
+    'pontos de atencao',
+    'minha interpretacao',
+    'minha recomendacao',
+    'conclusao',
+    'situacao',
+    'analise',
+    'o que eu faria',
+    'como agir',
+  ].includes(normalized);
+}
+
+function chooseProgressiveInsightLabel(block = {}, index = 0, contextState = 'with_context') {
+  const currentLabel = String(block?.label || '').trim();
+  if (contextState === 'with_context') return currentLabel;
+
+  const labels = contextState === 'partial_context'
+    ? PARTIAL_CONTEXT_SECTION_LABELS
+    : WITHOUT_CONTEXT_SECTION_LABELS;
+
+  if (!currentLabel || shouldReplaceInsightAnalysisLabel(currentLabel)) {
+    return labels[Math.min(index, labels.length - 1)];
+  }
+
+  return currentLabel;
+}
+
+function chooseInsightStructureLabel(block = {}, index = 0, category = '', contextState = 'with_context') {
+  const currentLabel = String(block?.label || '').trim();
+  const labels = getInsightStructureLabels(category, contextState);
+  const normalizedCurrent = normalizeInsightSectionLabel(currentLabel);
+  const isAllowed = labels.some((label) => normalizeInsightSectionLabel(label) === normalizedCurrent);
+
+  if (isAllowed) return currentLabel;
+
+  if (category === 'full_analysis' && currentLabel && !shouldReplaceInsightAnalysisLabel(currentLabel)) {
+    return currentLabel;
+  }
+
+  return labels[Math.min(index, labels.length - 1)] || currentLabel;
+}
+
+function parseInsightTitleLine(line = '') {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return null;
+
+  const markdownWithBody = trimmed.match(/^\*\*([^*]{2,64}?):\*\*\s*(.+)$/);
+  if (markdownWithBody) {
+    return { label: markdownWithBody[1].trim(), body: markdownWithBody[2].trim() };
+  }
+
+  const markdownTitle = trimmed.match(/^\*\*([^*]{2,64}?)\*\*:?\s*(.*)$/);
+  if (markdownTitle) {
+    return { label: markdownTitle[1].trim().replace(/:$/, ''), body: markdownTitle[2].trim() };
+  }
+
+  const colonTitle = trimmed.match(/^([^:]{2,56}):\s*(.*)$/);
+  if (colonTitle && isKnownInsightSectionLabel(colonTitle[1])) {
+    return { label: colonTitle[1].trim(), body: colonTitle[2].trim() };
+  }
+
+  return null;
+}
+
+function splitInsightSentencesForDisplay(value = '') {
+  const compact = String(value || '').replace(/\s+/g, ' ').trim();
+  return compact.match(/[^.!?]+[.!?]+|[^.!?]+$/g)
+    ?.map((sentence) => sentence.trim())
+    .filter(Boolean) || [];
+}
+
+function looksLikeInsightExample(value = '') {
+  const text = String(value || '').toLowerCase();
+  return /["“”]/.test(value) || /\b(exemplo|mensagem|responder|dizer|mandar|enviar)\b/.test(text);
+}
+
+function looksLikeInsightRecommendation(value = '') {
+  const text = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  return /\b(melhor|recomendo|evite|evitar|proximo|passo|voce pode|pode tentar|vai com calma|mantem|mantenha|responda|pergunte)\b/.test(text);
+}
+
+function buildScannableInsightBlocks(text = '', contextState = 'with_context') {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+
+  const lines = clean
     .split('\n')
-    .filter((l) => l.trim())
-    .map((line) => {
-      const match = line.match(/^\*\*(.+?):\*\*\s*(.+)$/);
-      if (match) return { label: match[1], body: match[2] };
-      return { label: null, body: line };
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const hasList = lines.some((line) => /^[•\-*]\s+/.test(line));
+
+  if (hasList) {
+    const intro = [];
+    const list = [];
+    const after = [];
+    let inList = false;
+
+    lines.forEach((line) => {
+      if (/^[•\-*]\s+/.test(line)) {
+        inList = true;
+        list.push(line.replace(/^[\-*]\s+/, '• '));
+        return;
+      }
+
+      if (inList) after.push(line);
+      else intro.push(line);
     });
+
+    return [
+      intro.length ? { label: 'Primeira impressão', body: intro.join('\n') } : null,
+      list.length ? { label: 'Pontos principais', body: list.join('\n') } : null,
+      after.length ? { label: looksLikeInsightRecommendation(after.join(' ')) ? 'Próximo passo' : 'Conclusão', body: after.join('\n') } : null,
+    ].filter(Boolean);
+  }
+
+  const sentences = splitInsightSentencesForDisplay(clean);
+  if (sentences.length <= 1 && clean.length < 180) {
+    return [{ label: null, body: clean }];
+  }
+
+  const blocks = [];
+  const remaining = [...sentences];
+  const first = remaining.shift();
+
+  if (first) {
+    blocks.push({ label: 'Primeira impressão', body: first });
+  }
+
+  const recommendationIndex = remaining.findIndex(looksLikeInsightRecommendation);
+  const recommendation = recommendationIndex >= 0 ? remaining.splice(recommendationIndex, 1)[0] : '';
+
+  const exampleIndex = remaining.findIndex(looksLikeInsightExample);
+  const example = exampleIndex >= 0 ? remaining.splice(exampleIndex, 1)[0] : '';
+
+  if (remaining.length > 0) {
+    const meaning = remaining.splice(0, Math.min(2, remaining.length)).join(' ');
+    if (meaning) {
+      blocks.push({ label: 'O que isso significa', body: meaning });
+    }
+  }
+
+  if (recommendation) {
+    blocks.push({ label: 'Minha recomendação', body: recommendation });
+  }
+
+  if (example) {
+    blocks.push({ label: 'Exemplo', body: example });
+  }
+
+  if (remaining.length > 0 && blocks.length < 4) {
+    blocks.push({ label: 'Conclusão', body: remaining.join(' ') });
+  }
+
+  return blocks.slice(0, 4).filter((block) => block.body);
+}
+
+function normalizeInsightBlocksForContext(blocks = [], contextState = 'with_context', category = '') {
+  return blocks.map((block, index) => ({
+    ...block,
+    label: chooseInsightStructureLabel(block, index, category, contextState),
+  }));
+}
+
+function parseInsightBlocks(text, contextState = 'with_context', category = '') {
+  const normalizedText = String(text || '')
+    .replace(/\s+(\d+\.\s+(?=\*\*|[A-ZÁÉÍÓÚÂÊÔÃÕÇ]))/g, '\n$1')
+    .replace(/(\d+\.\s+)\*\*([^*]{2,64}?)\*\*:\s*/g, '**$2:** ');
+
+  const lines = normalizedText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const blocks = [];
+  let current = null;
+
+  const flushCurrent = () => {
+    if (!current) return;
+    const body = String(current.body || '').trim();
+    blocks.push({ label: current.label, body });
+    current = null;
+  };
+
+  for (const line of lines) {
+    const title = parseInsightTitleLine(line);
+
+    if (title) {
+      flushCurrent();
+      current = { label: title.label, body: title.body };
+      continue;
+    }
+
+    if (current) {
+      current.body = [current.body, line].filter(Boolean).join('\n');
+    } else {
+      blocks.push({ label: null, body: line });
+    }
+  }
+
+  flushCurrent();
+
+  const parsedBlocks = blocks.filter((block) => block.body || block.label);
+  const hasStructuredBlocks = parsedBlocks.some((block) => block.label);
+
+  if (hasStructuredBlocks) return normalizeInsightBlocksForContext(parsedBlocks, contextState, category);
+
+  return normalizeInsightBlocksForContext(
+    buildScannableInsightBlocks(normalizedText),
+    contextState,
+    category
+  );
 }
 
 function parseScore(raw) {
@@ -2210,7 +2663,51 @@ function parseSugestao(raw) {
   return { mainText, sugestao };
 }
 
-function InsightBlockAnimated({ block, animate, onDone }) {
+function InsightSectionBody({ label = '', text = '', showCursor = false }) {
+  const normalizedLabel = normalizeInsightSectionLabel(label);
+  const cleanText = String(text || '').trim();
+  const isExample =
+    normalizedLabel.includes('exemplo') ||
+    (/["“”]/.test(cleanText) && cleanText.length <= 220);
+
+  if (isExample) {
+    return (
+      <blockquote
+        className="mt-2 rounded-[14px] px-3 py-2"
+        style={{
+          background: 'rgba(167,139,250,0.055)',
+          borderLeft: '2px solid rgba(167,139,250,0.42)',
+          color: '#E8EAF0',
+          lineHeight: 1.42,
+          fontSize: '1em',
+          overflowWrap: 'anywhere',
+          whiteSpace: 'pre-wrap',
+        }}
+      >
+        <BoldText text={cleanText} baseColor="#E8EAF0" />
+        {showCursor && <Cursor />}
+      </blockquote>
+    );
+  }
+
+  return (
+    <p
+      className="leading-snug mt-1.5"
+      style={{
+        color: '#DDE1EA',
+        lineHeight: 1.43,
+        fontSize: '1em',
+        overflowWrap: 'anywhere',
+        whiteSpace: 'pre-wrap',
+      }}
+    >
+      <BoldText text={cleanText} baseColor="#DDE1EA" />
+      {showCursor && <Cursor />}
+    </p>
+  );
+}
+
+function InsightSection({ block, animate, onDone, isLast }) {
   const s = getInsightStyle(block.label || '');
   const { displayed, done } = useTypewriter(block.body, animate);
 
@@ -2220,40 +2717,76 @@ function InsightBlockAnimated({ block, animate, onDone }) {
 
   if (!block.label) {
     return (
-      <p className="leading-snug mb-0.5" style={{ color: '#9AA0B0', lineHeight: 1.36, fontSize: '1em' }}>
-        <BoldText text={animate ? displayed : block.body} baseColor="#9AA0B0" />
-        {animate && !done && <Cursor />}
-      </p>
+      <div
+        className={isLast ? '' : 'pb-3 mb-3'}
+        style={{
+          borderBottom: isLast ? 'none' : '1px solid rgba(255,255,255,0.045)',
+        }}
+      >
+        <InsightSectionBody
+          text={animate ? displayed : block.body}
+          showCursor={animate && !done}
+        />
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -6 }}
-      animate={{ opacity: 1, x: 0 }}
+    <motion.section
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22 }}
-      className="flex items-start gap-2 rounded-xl px-2.5 py-1.5"
-      style={{ background: s.bg, border: `1px solid ${s.border}` }}
+      className={isLast ? '' : 'pb-3 mb-3'}
+      style={{
+        borderBottom: isLast ? 'none' : '1px solid rgba(255,255,255,0.045)',
+      }}
     >
-      <span
-        className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1.5"
-        style={{ backgroundColor: s.dot }}
-      />
-
-      <div className="flex-1 min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0">
         <span
-          className="text-[9.8px] font-bold uppercase tracking-wide"
+          className="h-1.5 w-1.5 flex-shrink-0 rounded-full"
+          style={{
+            backgroundColor: s.dot,
+            boxShadow: `0 0 10px ${s.dot}33`,
+          }}
+        />
+        <span
+          className="text-[10px] font-bold uppercase tracking-[0.12em]"
           style={{ color: s.color }}
         >
           {block.label}
         </span>
-
-        <p className="leading-snug mt-[2px]" style={{ lineHeight: 1.36, fontSize: '1em' }}>
-          <BoldText text={animate ? displayed : block.body} baseColor="#D8DCE8" />
-          {animate && !done && <Cursor />}
-        </p>
       </div>
-    </motion.div>
+
+      <InsightSectionBody
+        label={block.label}
+        text={animate ? displayed : block.body}
+        showCursor={animate && !done}
+      />
+    </motion.section>
+  );
+}
+
+function StructuredInsightResponse({ blocks, isLatest, activeBlock, onBlockDone }) {
+  return (
+    <div
+      className="w-full"
+      style={{
+        padding: '2px 1px 0',
+      }}
+    >
+      {blocks.map(
+        (block, i) =>
+          i <= activeBlock && (
+            <InsightSection
+              key={i}
+              block={block}
+              animate={isLatest && i === activeBlock}
+              onDone={() => onBlockDone(i)}
+              isLast={i === blocks.length - 1}
+            />
+          )
+      )}
+    </div>
   );
 }
 
@@ -2345,14 +2878,17 @@ function ScoreBlock({ score }) {
   );
 }
 
-function InsightBubble({ message, isLatest }) {
+function InsightBubble({ message, isLatest, onRenderDone }) {
   const raw = message.content || message.reply || '';
+  const insightPresentationState = getInsightPresentationState(message);
+  const insightResponseCategory = inferInsightResponseCategory(message, raw, insightPresentationState);
+  const displayRaw = getInsightDisplayTextForCategory(raw, insightResponseCategory);
 
-  const { cleanText: noScoreText, score } = parseScore(raw);
+  const { cleanText: noScoreText, score } = parseScore(displayRaw);
   const { mainText: text, sugestao } = parseSugestao(noScoreText);
 
   const suggestion = sugestao || message.suggestion || null;
-  const blocks = parseInsightBlocks(text);
+  const blocks = parseInsightBlocks(text, insightPresentationState, insightResponseCategory);
   const hasBlocks = blocks.some((b) => b.label);
 
   const { displayed: plainDisplayed, done: plainDone } = useTypewriter(
@@ -2367,10 +2903,18 @@ function InsightBubble({ message, isLatest }) {
     setActiveBlock(0);
   }, [text, isLatest, hasBlocks]);
 
+  useEffect(() => {
+    if (!isLatest || hasBlocks || !plainDone) return;
+    onRenderDone?.();
+  }, [hasBlocks, isLatest, onRenderDone, plainDone]);
+
   const handleBlockDone = (i) => {
     if (i < blocks.length - 1) {
       setTimeout(() => setActiveBlock(i + 1), 120);
+      return;
     }
+
+    onRenderDone?.();
   };
 
   return (
@@ -2385,19 +2929,12 @@ function InsightBubble({ message, isLatest }) {
       <MemoryBadge message={message} className="mb-2" />
 
       {hasBlocks ? (
-        <div className="flex flex-col gap-1.5">
-          {blocks.map(
-            (block, i) =>
-              i <= activeBlock && (
-                <InsightBlockAnimated
-                  key={i}
-                  block={block}
-                  animate={isLatest && i === activeBlock}
-                  onDone={() => handleBlockDone(i)}
-                />
-              )
-          )}
-        </div>
+        <StructuredInsightResponse
+          blocks={blocks}
+          isLatest={isLatest}
+          activeBlock={activeBlock}
+          onBlockDone={handleBlockDone}
+        />
       ) : (
         <div className="flex items-start justify-between gap-2">
           <p className="leading-snug flex-1" style={{ color: '#F0F0F0', lineHeight: 1.38, fontSize: '1.03em' }}>
@@ -2447,72 +2984,251 @@ function getInsightActionIcon(actionId = '') {
   return Sparkles;
 }
 
-function InsightActionChips({ message, onAction }) {
-  const actions = Array.isArray(message?.insightActions)
-    ? message.insightActions
-        .map((action) => ({
-          ...action,
-          id: String(action?.id || action?.label || '').trim(),
-          label: String(action?.label || '').trim(),
-          prompt: String(action?.prompt || action?.label || '').trim(),
-          mode: String(action?.mode || 'insight').trim(),
-        }))
-        .filter((action) => action.id && action.label)
-        .slice(0, 5)
-    : [];
+function getInsightActionDisplayLabel(action = {}) {
+  const id = String(action?.id || '').trim();
+  const label = String(action?.label || '').trim();
 
+  if (id === 'complete_analysis' || id === 'details') return 'Ver detalhes';
+
+  return label;
+}
+
+function getInsightActionPriority(action = {}, index = 0) {
+  const id = String(action?.id || '').trim();
+  const priorities = {
+    next_step: 100,
+    ideal_message: 95,
+    signals: 90,
+    meaning: 86,
+    interest: 84,
+    intent: 82,
+    tone: 80,
+    emotions: 78,
+    risk: 76,
+    warning_signs: 74,
+    complete_analysis: 70,
+    details: 70,
+    best_approach: 68,
+    observe: 66,
+    avoid: 64,
+  };
+
+  return (priorities[id] || 50) - index * 0.01;
+}
+
+function selectVisibleInsightActions(actions = []) {
+  const deduped = [];
+  const seen = new Set();
+
+  actions.forEach((action) => {
+    const key = String(action?.id || action?.label || '').trim();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    deduped.push(action);
+  });
+
+  if (deduped.length <= 3) return deduped;
+
+  const ranked = deduped
+    .map((action, index) => ({ action, index, priority: getInsightActionPriority(action, index) }))
+    .sort((a, b) => b.priority - a.priority || a.index - b.index);
+
+  const topFour = ranked.slice(0, 4).map((item) => item.action);
+  const canFitFour =
+    topFour.length === 4 &&
+    topFour.reduce((total, action) => total + getInsightActionDisplayLabel(action).length, 0) <= 42;
+
+  return (canFitFour ? topFour : ranked.slice(0, 3).map((item) => item.action))
+    .sort((a, b) => deduped.indexOf(a) - deduped.indexOf(b));
+}
+
+function normalizeInsightActionForUi(action = {}) {
+  return {
+    ...action,
+    id: String(action?.id || action?.label || '').trim(),
+    label: String(action?.label || '').trim(),
+    prompt: String(action?.prompt || action?.label || '').trim(),
+    mode: String(action?.mode || 'insight').trim(),
+  };
+}
+
+function getMessageInsightActions(message = {}) {
+  return Array.isArray(message?.insightActions)
+    ? selectVisibleInsightActions(
+      message.insightActions
+        .map(normalizeInsightActionForUi)
+        .filter((action) => action.id && action.label)
+    )
+    : [];
+}
+
+function getUsedInsightActions(message = {}, availableActions = []) {
+  const availableById = new Map(
+    availableActions.map((action) => [String(action.id || '').trim(), action])
+  );
+  const rawUsed = Array.isArray(message?.usedInsightActions)
+    ? message.usedInsightActions
+    : Array.isArray(message?.insightUsedActions)
+      ? message.insightUsedActions
+      : [];
+  const deduped = [];
+  const seen = new Set();
+
+  rawUsed.forEach((rawAction) => {
+    const normalized = normalizeInsightActionForUi(rawAction);
+    if (!normalized.id || seen.has(normalized.id)) return;
+
+    const available = availableById.get(normalized.id);
+    const merged = {
+      ...(available || {}),
+      ...normalized,
+      label: normalized.label || available?.label || normalized.id,
+    };
+
+    seen.add(normalized.id);
+    deduped.push(merged);
+  });
+
+  return deduped;
+}
+
+function InsightUsedActions({ actions = [], expanded = false }) {
   if (actions.length === 0) return null;
+
+  const displayActions = expanded || actions.length <= 2
+    ? actions.slice(0, 3)
+    : [{ id: 'summary', label: `${actions.length} ações usadas`, summary: true }];
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 4 }}
+      layout
+      initial={{ opacity: 0, y: -2 }}
       animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -2 }}
       transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-      className="mt-2 flex flex-wrap gap-1.5"
+      className="mt-2 flex max-w-full flex-nowrap items-center gap-1.5 overflow-hidden"
+      style={{ paddingBottom: 1 }}
+      data-emy-ignore-timestamp="true"
     >
-      {actions.map((action) => {
-        const Icon = getInsightActionIcon(action.id);
-        const isPrimary = action.id === 'next_step' || action.id === 'ideal_message';
-        const isRisk = action.id === 'risk';
+      {displayActions.map((action) => {
+        const Icon = action.summary ? Check : getInsightActionIcon(action.id);
+        const label = action.summary ? action.label : getInsightActionDisplayLabel(action);
 
         return (
-          <button
+          <span
             key={action.id}
-            type="button"
-            onClick={() =>
-              onAction?.({
-                type: 'insight_action',
-                insightAction: action,
-                message,
-              })
-            }
-            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
+            className="inline-flex h-[28px] min-w-0 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[10px] font-bold"
             style={{
-              background: isRisk
-                ? 'rgba(239,68,68,0.070)'
-                : isPrimary
-                ? 'rgba(122,62,255,0.075)'
-                : 'rgba(21,24,33,0.72)',
-              border: isRisk
-                ? '1px solid rgba(248,113,113,0.17)'
-                : isPrimary
-                ? '1px solid rgba(167,139,250,0.18)'
-                : '1px solid rgba(255,255,255,0.075)',
-              color: isRisk
-                ? '#FCA5A5'
-                : isPrimary
-                ? '#C4B5FD'
-                : 'rgba(232,234,240,0.72)',
-              boxShadow: isPrimary ? '0 0 14px rgba(122,62,255,0.06)' : 'none',
-              WebkitTapHighlightColor: 'transparent',
+              background: 'rgba(122,62,255,0.055)',
+              border: '1px solid rgba(167,139,250,0.13)',
+              color: 'rgba(196,181,253,0.72)',
+              boxShadow: '0 0 12px rgba(122,62,255,0.035)',
             }}
           >
-            <Icon size={12} strokeWidth={2.1} />
-            <span className="whitespace-nowrap">{action.label}</span>
-          </button>
+            <Check size={11} strokeWidth={2.4} className="flex-shrink-0" />
+            {!action.summary && <Icon size={11} strokeWidth={2.1} className="flex-shrink-0 opacity-75" />}
+            <span className="min-w-0 truncate whitespace-nowrap">{label}</span>
+          </span>
         );
       })}
     </motion.div>
+  );
+}
+
+function InsightActionChips({ message, onAction, expanded = true, onInteracted }) {
+  const actions = getMessageInsightActions(message);
+  const usedActions = getUsedInsightActions(message, actions);
+  const usedIds = new Set(usedActions.map((action) => action.id));
+
+  if (actions.length === 0 && usedActions.length === 0) return null;
+
+  return (
+    <AnimatePresence initial={false} mode="popLayout">
+      {expanded ? (
+        <motion.div
+          key="expanded"
+          layout
+          initial={{ opacity: 0, y: -4, height: 0 }}
+          animate={{ opacity: 1, y: 0, height: 'auto' }}
+          exit={{ opacity: 0, y: -4, height: 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-3 flex max-w-full flex-nowrap items-center gap-1.5 overflow-hidden"
+          style={{ paddingBottom: 2 }}
+          data-emy-ignore-timestamp="true"
+        >
+          {actions.map((action) => {
+            const Icon = getInsightActionIcon(action.id);
+            const isPrimary = action.id === 'next_step' || action.id === 'ideal_message';
+            const isRisk = action.id === 'risk';
+            const isUsed = usedIds.has(action.id);
+            const displayLabel = getInsightActionDisplayLabel(action);
+
+            if (isUsed) {
+              return (
+                <span
+                  key={action.id}
+                  className="inline-flex h-[34px] min-w-0 flex-shrink items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
+                  style={{
+                    background: 'rgba(122,62,255,0.055)',
+                    border: '1px solid rgba(167,139,250,0.12)',
+                    color: 'rgba(196,181,253,0.70)',
+                  }}
+                >
+                  <Check size={12} strokeWidth={2.4} />
+                  <span className="min-w-0 truncate whitespace-nowrap">{displayLabel}</span>
+                </span>
+              );
+            }
+
+            return (
+              <button
+                key={action.id}
+                type="button"
+                onClick={() => {
+                  onInteracted?.();
+                  onAction?.({
+                    type: 'insight_action',
+                    insightAction: {
+                      ...action,
+                      sourceMessageId: action.sourceMessageId || message?.id || null,
+                      sourceUserMessageId: action.sourceUserMessageId || message?.sourceUserMessageId || null,
+                    },
+                    message,
+                    sourceMessageId: message?.id || null,
+                    sourceUserMessageId: message?.sourceUserMessageId || null,
+                  });
+                }}
+                className="inline-flex h-[34px] min-w-0 flex-shrink items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
+                style={{
+                  background: isRisk
+                    ? 'rgba(239,68,68,0.070)'
+                    : isPrimary
+                    ? 'rgba(122,62,255,0.075)'
+                    : 'rgba(21,24,33,0.72)',
+                  border: isRisk
+                    ? '1px solid rgba(248,113,113,0.17)'
+                    : isPrimary
+                    ? '1px solid rgba(167,139,250,0.18)'
+                    : '1px solid rgba(255,255,255,0.075)',
+                  color: isRisk
+                    ? '#FCA5A5'
+                    : isPrimary
+                    ? '#C4B5FD'
+                    : 'rgba(232,234,240,0.72)',
+                  boxShadow: isPrimary ? '0 0 14px rgba(122,62,255,0.06)' : 'none',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+              >
+                <Icon size={12} strokeWidth={2.1} />
+                <span className="min-w-0 truncate whitespace-nowrap">{displayLabel}</span>
+              </button>
+            );
+          })}
+        </motion.div>
+      ) : (
+        <InsightUsedActions key="used" actions={usedActions} expanded={false} />
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -2609,17 +3325,6 @@ function TextBubble({ message, isUser, isLatest }) {
         </div>
       )}
 
-      {!text && imageSrc && (
-        <p
-          className="text-[10px] font-medium"
-          style={{
-            color: isUser ? 'rgba(212,175,55,0.55)' : 'rgba(160,166,176,0.45)',
-            marginTop: 2,
-          }}
-        >
-          {message.timestamp || ''}
-        </p>
-      )}
     </div>
   );
 }
@@ -2643,12 +3348,13 @@ function buildAssistantSavedText(message = {}) {
   return content;
 }
 
-function AssistantActionBar({ message, onAction, isLatest }) {
+function AssistantActionBar({ message, onAction, isLatest, variant = 'default' }) {
   const [openResult, setOpenResult] = useState(false);
   const [saved, setSaved] = useState(false);
   const { showActionLabels, revealActionLabels } = useCollapsibleActionLabels(
     `${message?.id || ''}-${message?.timestamp || ''}-${isLatest ? 'latest' : 'old'}`
   );
+  const isInsightVariant = variant === 'insight';
 
   const text = buildAssistantSavedText(message);
   const canUse = Boolean(text);
@@ -2691,9 +3397,9 @@ function AssistantActionBar({ message, onAction, isLatest }) {
   const actionStyle = {
     background: 'transparent',
     border: 'none',
-    color: 'rgba(232,234,240,0.44)',
-    paddingLeft: 7,
-    paddingRight: 7,
+    color: isInsightVariant ? 'rgba(232,234,240,0.36)' : 'rgba(232,234,240,0.44)',
+    paddingLeft: isInsightVariant ? 6 : 7,
+    paddingRight: isInsightVariant ? 6 : 7,
     flexShrink: 0,
     whiteSpace: 'nowrap',
     minWidth: 28,
@@ -2704,13 +3410,22 @@ function AssistantActionBar({ message, onAction, isLatest }) {
       initial={{ opacity: 0, y: 3 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.16 }}
-      className="mt-1 ml-0 mr-0 overflow-x-auto hide-scrollbar"
-      style={{ transform: 'translateX(-3px)', maxWidth: '100%' }}
+      className={isInsightVariant ? 'mt-2 ml-0 mr-0 overflow-hidden' : 'mt-1 ml-0 mr-0 overflow-x-auto hide-scrollbar'}
+      style={{
+        transform: isInsightVariant ? 'none' : 'translateX(-3px)',
+        maxWidth: '100%',
+        ...(isInsightVariant
+          ? {
+              paddingTop: 7,
+              borderTop: '1px solid rgba(255,255,255,0.045)',
+            }
+          : {}),
+      }}
       onPointerDown={revealActionLabels}
       onMouseEnter={revealActionLabels}
       onFocusCapture={revealActionLabels}
     >
-      <div className="inline-flex items-center gap-1 min-w-max">
+      <div className={isInsightVariant ? 'flex max-w-full items-center gap-1.5 whitespace-nowrap' : 'inline-flex items-center gap-1 min-w-max'}>
         <button
           type="button"
           onClick={handleFavorite}
@@ -2719,7 +3434,7 @@ function AssistantActionBar({ message, onAction, isLatest }) {
             ...actionStyle,
             background: saved ? 'rgba(212,175,55,0.075)' : 'transparent',
             border: saved ? '1px solid rgba(212,175,55,0.16)' : 'none',
-            color: saved ? '#D4AF37' : 'rgba(232,234,240,0.48)',
+            color: saved ? '#D4AF37' : isInsightVariant ? 'rgba(232,234,240,0.38)' : 'rgba(232,234,240,0.48)',
             paddingLeft: saved ? 7 : actionStyle.paddingLeft,
             paddingRight: saved ? 7 : actionStyle.paddingRight,
             minWidth: 28,
@@ -2739,7 +3454,7 @@ function AssistantActionBar({ message, onAction, isLatest }) {
           title="Contar o que aconteceu depois"
         >
           <MessageCircle size={11} strokeWidth={2} className="flex-shrink-0" />
-          <ActionLabel show={showActionLabels}>Acomp.</ActionLabel>
+          <ActionLabel show={showActionLabels}>{isInsightVariant ? 'Acompanhar' : 'Acomp.'}</ActionLabel>
         </button>
 
         <button
@@ -2750,7 +3465,7 @@ function AssistantActionBar({ message, onAction, isLatest }) {
           title="Pedir o próximo movimento"
         >
           <Zap size={11} strokeWidth={2} className="flex-shrink-0" />
-          <ActionLabel show={showActionLabels}>Próximo</ActionLabel>
+          <ActionLabel show={showActionLabels}>{isInsightVariant ? 'Continuar' : 'Próximo'}</ActionLabel>
         </button>
 
         <div className="relative">
@@ -2761,7 +3476,7 @@ function AssistantActionBar({ message, onAction, isLatest }) {
             style={{
               ...actionStyle,
               background: openResult ? 'rgba(122,62,255,0.070)' : 'transparent',
-              color: openResult ? '#C4B5FD' : 'rgba(232,234,240,0.48)',
+              color: openResult ? '#C4B5FD' : isInsightVariant ? 'rgba(232,234,240,0.38)' : 'rgba(232,234,240,0.48)',
               minWidth: 28,
             }}
             title="Marcar resultado"
@@ -2807,24 +3522,44 @@ function AssistantActionBar({ message, onAction, isLatest }) {
 }
 
 
-function MessageTimestamp({ message, align = 'left', className = '', style = {} }) {
+function MessageTimestamp({ message, align = 'left', className = '', style = {}, visible = false }) {
   const timestamp = String(message?.timestamp || '').trim();
 
   if (!timestamp) return null;
 
   return (
-    <p
+    <motion.p
+      initial={false}
+      animate={{
+        opacity: visible ? 1 : 0,
+        maxHeight: visible ? 16 : 0,
+        marginTop: visible ? 4 : 0,
+        y: visible ? 0 : -2,
+      }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={`text-[10px] mt-1 font-medium ${className}`}
       style={{
-        color: 'rgba(160,166,176,0.40)',
+        color: align === 'right' ? 'rgba(160,166,176,0.36)' : 'rgba(160,166,176,0.38)',
         textAlign: align,
         marginLeft: align === 'left' ? 2 : 0,
         marginRight: align === 'right' ? 0 : 0,
+        overflow: 'hidden',
+        pointerEvents: 'none',
         ...style,
       }}
     >
       {timestamp}
-    </p>
+    </motion.p>
+  );
+}
+
+function isTimestampRevealBlockedTarget(target) {
+  if (!target || typeof target.closest !== 'function') return false;
+
+  return Boolean(
+    target.closest(
+      'button, a, input, textarea, select, [role="button"], [data-emy-ignore-timestamp]'
+    )
   );
 }
 
@@ -2832,6 +3567,11 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
   useChatMessageTextSize();
 
   const safeMessage = recoverMessageFromRawJson(message);
+  const [timestampVisible, setTimestampVisible] = useState(false);
+  const [insightActionsVisible, setInsightActionsVisible] = useState(false);
+  const [insightRenderDone, setInsightRenderDone] = useState(false);
+  const timestampTimerRef = useRef(null);
+  const insightActionsTimerRef = useRef(null);
   const isUser = safeMessage.role === 'user';
   const isSystemMemory = safeMessage.role === 'system' && safeMessage.systemType === 'memory_activated';
   const isSparks =
@@ -2842,6 +3582,115 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
     (Array.isArray(safeMessage.options) && safeMessage.options.length > 0)
   );
   const isInsight = !isUser && !isSystemMemory && safeMessage.mode === 'insight';
+  const hasInsightActionChoices = isInsight && getMessageInsightActions(safeMessage).length > 0;
+
+  const hideInsightActionsLater = useCallback(() => {
+    if (insightActionsTimerRef.current) {
+      clearTimeout(insightActionsTimerRef.current);
+      insightActionsTimerRef.current = null;
+    }
+
+    insightActionsTimerRef.current = setTimeout(() => {
+      setInsightActionsVisible(false);
+      insightActionsTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  const revealInsightActions = useCallback(() => {
+    if (!hasInsightActionChoices) return;
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('emy:insight-actions-expanded', {
+        detail: { messageId: safeMessage?.id || null },
+      }));
+    }
+
+    setInsightRenderDone(true);
+    setInsightActionsVisible(true);
+    hideInsightActionsLater();
+  }, [hasInsightActionChoices, hideInsightActionsLater, safeMessage?.id]);
+
+  const handleInsightRenderDone = useCallback(() => {
+    setInsightRenderDone(true);
+  }, []);
+
+  const revealTimestamp = () => {
+    if (!safeMessage?.timestamp) return;
+
+    if (timestampTimerRef.current) {
+      clearTimeout(timestampTimerRef.current);
+      timestampTimerRef.current = null;
+    }
+
+    setTimestampVisible(true);
+    timestampTimerRef.current = setTimeout(() => {
+      setTimestampVisible(false);
+      timestampTimerRef.current = null;
+    }, 3000);
+  };
+
+  useEffect(() => {
+    setTimestampVisible(false);
+
+    return () => {
+      if (timestampTimerRef.current) {
+        clearTimeout(timestampTimerRef.current);
+        timestampTimerRef.current = null;
+      }
+    };
+  }, [safeMessage?.id]);
+
+  useEffect(() => {
+    if (!isInsight || !hasInsightActionChoices) {
+      setInsightActionsVisible(false);
+      setInsightRenderDone(false);
+      return;
+    }
+
+    setInsightActionsVisible(Boolean(isLatest));
+    setInsightRenderDone(!isLatest);
+  }, [hasInsightActionChoices, isInsight, isLatest, safeMessage?.id]);
+
+  useEffect(() => {
+    if (!isInsight || !insightActionsVisible || !insightRenderDone) return undefined;
+
+    hideInsightActionsLater();
+
+    return () => {
+      if (insightActionsTimerRef.current) {
+        clearTimeout(insightActionsTimerRef.current);
+        insightActionsTimerRef.current = null;
+      }
+    };
+  }, [hideInsightActionsLater, insightActionsVisible, insightRenderDone, isInsight, safeMessage?.id]);
+
+  useEffect(() => {
+    if (!isInsight || typeof window === 'undefined') return undefined;
+
+    const handleOtherInsightExpanded = (event) => {
+      const expandedMessageId = event?.detail?.messageId || null;
+      if (!expandedMessageId || expandedMessageId === safeMessage?.id) return;
+      setInsightActionsVisible(false);
+    };
+
+    window.addEventListener('emy:insight-actions-expanded', handleOtherInsightExpanded);
+    return () => window.removeEventListener('emy:insight-actions-expanded', handleOtherInsightExpanded);
+  }, [isInsight, safeMessage?.id]);
+
+  useEffect(() => () => {
+    if (insightActionsTimerRef.current) {
+      clearTimeout(insightActionsTimerRef.current);
+      insightActionsTimerRef.current = null;
+    }
+  }, []);
+
+  const handleTimestampReveal = (event) => {
+    if (isTimestampRevealBlockedTarget(event.target)) return;
+    if (isInsight) {
+      revealInsightActions();
+    }
+    revealTimestamp();
+  };
 
   if (isSystemMemory) {
     return (
@@ -2873,18 +3722,19 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
       initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      onPointerUp={handleTimestampReveal}
     >
       {isSparks ? (
         // Sparks: sem container/bolha envolvendo, ocupa toda a largura
         <div className="w-full">
           <SparksBubble message={safeMessage} onAction={onAction} isLatest={isLatest} />
-          <MessageTimestamp message={safeMessage} align="left" />
+          <MessageTimestamp message={safeMessage} align="left" visible={timestampVisible} />
         </div>
       ) : isUser ? (
         // Usuário: bolha dourada compacta à direita
         <div style={{ maxWidth: '82%', marginLeft: 'auto', marginRight: 0 }}>
           <TextBubble message={safeMessage} isUser={true} isLatest={false} />
-          <MessageTimestamp message={safeMessage} align="right" />
+          <MessageTimestamp message={safeMessage} align="right" visible={timestampVisible} />
         </div>
       ) : isInsight ? (
         // Insight: cards organizados, largura quase total
@@ -2893,20 +3743,28 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
             width: 'calc(100% - 8px)',
             marginLeft: 2,
             marginRight: 6,
+            marginBottom: 8,
             fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
           }}
         >
-          <InsightBubble message={safeMessage} isLatest={isLatest} />
-          <InsightActionChips message={safeMessage} onAction={onAction} />
-          <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} />
-          <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} />
+          <InsightBubble message={safeMessage} isLatest={isLatest} onRenderDone={handleInsightRenderDone} />
+          <InsightActionChips
+            message={safeMessage}
+            onAction={onAction}
+            expanded={insightActionsVisible}
+            onInteracted={() => setInsightActionsVisible(false)}
+          />
+          <div style={{ marginTop: 3 }}>
+            <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} variant="insight" />
+          </div>
+          <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} visible={timestampVisible} />
         </div>
       ) : (
         // Mind: sem bolha, ocupa quase toda a largura do chat
         <div style={{ width: 'calc(100% - 4px)', marginLeft: 2, marginRight: 2 }}>
           <TextBubble message={safeMessage} isUser={false} isLatest={isLatest} />
           <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} />
-          <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} />
+          <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} visible={timestampVisible} />
         </div>
       )}
     </motion.div>

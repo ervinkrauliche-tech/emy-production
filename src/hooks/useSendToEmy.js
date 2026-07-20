@@ -6,12 +6,34 @@ import {
   applySparkPreferencesToText,
   normalizeSparkPreferences,
 } from '@/utils/sparkPreferences';
+import { buildEmyPersonalizationPayload } from '@/config/emyPersonalization';
+import {
+  classifyEmyError,
+  getSafeChatErrorMessage,
+  getTechnicalErrorDetails,
+} from '@/utils/emyErrorMessages';
 
 const isLimitError = (err) => {
-  const s = err?.response?.status ?? err?.status ?? 0, d = err?.response?.data ?? err?.data ?? {}, m = String(err?.message ?? ''), dd = String(d?.details ?? '');
-  return [402,429].includes(s) || [d?.error, m, dd].some(v => String(v||'').toLowerCase().includes('limit') || [402,429].some(n => String(v||'').includes(String(n))));
+  if (classifyEmyError(err) === 'usage_blocked') return true;
+
+  const s = err?.response?.status ?? err?.status ?? 0;
+  const d = err?.response?.data ?? err?.data ?? {};
+
+  return Number(s) === 402 || [d?.errorCode, d?.error, d?.code].some((value) =>
+    /limit_reached|usage_not_allowed|insufficient_credits|daily_limit|plan_required|credits_required/i.test(String(value || ''))
+  );
 };
-const getErrorDetail = (err) => { const d = err?.response?.data ?? err?.data ?? {}; return d?.details || d?.message || d?.error || err?.message || 'Erro desconhecido'; };
+
+function logChatSendFailure({ mode, requestId, errorType, error }) {
+  if (!import.meta.env.DEV) return;
+
+  console.error('[emy-chat:send-failed]', {
+    mode,
+    requestId,
+    errorType,
+    technical: getTechnicalErrorDetails(error),
+  });
+}
 const CLIENT_CONTROLLED_USAGE_FIELDS = new Set([
   'userId',
   'user_id',
@@ -52,6 +74,24 @@ const INSIGHT_ACTION_DEFINITIONS = {
     prompt: 'Explique o que isso provavelmente significa, sem exagerar e sem afirmar certeza emocional.',
     mode: 'insight',
   },
+  intent: {
+    id: 'intent',
+    label: 'Intenção',
+    prompt: 'Explique a intenção mais provável por trás dessa mensagem, sem afirmar certeza.',
+    mode: 'insight',
+  },
+  tone: {
+    id: 'tone',
+    label: 'Tom da mensagem',
+    prompt: 'Analise o tom da mensagem dentro do contexto atual, sem repetir a resposta anterior.',
+    mode: 'insight',
+  },
+  observe: {
+    id: 'observe',
+    label: 'O que observar',
+    prompt: 'Mostre o que o usuário deve observar a partir de agora nessa mesma situação.',
+    mode: 'insight',
+  },
   next_step: {
     id: 'next_step',
     label: 'Próximo passo',
@@ -61,8 +101,44 @@ const INSIGHT_ACTION_DEFINITIONS = {
   ideal_message: {
     id: 'ideal_message',
     label: 'Mensagem ideal',
-    prompt: 'Crie mensagens curtas e naturais para responder essa situação.',
-    mode: 'sparks',
+    prompt: 'Crie uma mensagem pronta, curta e natural para responder essa situação. Não explique.',
+    mode: 'insight',
+  },
+  interest: {
+    id: 'interest',
+    label: 'Interesse',
+    prompt: 'Aprofunde os indícios de interesse ou distância nessa mesma análise.',
+    mode: 'insight',
+  },
+  emotions: {
+    id: 'emotions',
+    label: 'Emoções',
+    prompt: 'Analise as emoções possíveis envolvidas nessa conversa, sem exagerar.',
+    mode: 'insight',
+  },
+  warning_signs: {
+    id: 'warning_signs',
+    label: 'Sinais de alerta',
+    prompt: 'Mostre sinais de alerta observáveis nessa situação, se existirem.',
+    mode: 'insight',
+  },
+  best_approach: {
+    id: 'best_approach',
+    label: 'Melhor abordagem',
+    prompt: 'Sugira a melhor abordagem para agir nessa mesma situação.',
+    mode: 'insight',
+  },
+  avoid: {
+    id: 'avoid',
+    label: 'O que evitar',
+    prompt: 'Mostre o que evitar para não piorar essa mesma situação.',
+    mode: 'insight',
+  },
+  complete_analysis: {
+    id: 'complete_analysis',
+    label: 'Análise completa',
+    prompt: 'Expanda a análise em blocos organizados, sem repetir introduções genéricas.',
+    mode: 'insight',
   },
   risk: {
     id: 'risk',
@@ -104,9 +180,18 @@ function normalizeInsightActionId(value = '') {
     .trim();
 
   if (text.includes('signal') || text.includes('sinais') || text.includes('sinal')) return 'signals';
+  if (text.includes('intent') || text.includes('intencao')) return 'intent';
+  if (text.includes('tom')) return 'tone';
+  if (text.includes('observar') || text.includes('observe')) return 'observe';
   if (text.includes('meaning') || text.includes('significa') || text.includes('interpret')) return 'meaning';
   if (text.includes('next') || text.includes('proximo') || text.includes('passo')) return 'next_step';
   if (text.includes('ideal') || text.includes('mensagem') || text.includes('responder agora')) return 'ideal_message';
+  if (text.includes('interesse')) return 'interest';
+  if (text.includes('emoc')) return 'emotions';
+  if (text.includes('alerta')) return 'warning_signs';
+  if (text.includes('abordagem')) return 'best_approach';
+  if (text.includes('evitar')) return 'avoid';
+  if (text.includes('completa')) return 'complete_analysis';
   if (text.includes('risk') || text.includes('risco') || text.includes('cuidado')) return 'risk';
   if (text.includes('detail') || text.includes('detalhe')) return 'details';
   if (text.includes('leve')) return 'softer';
@@ -144,6 +229,44 @@ function omitClientControlledUsageFields(source = {}) {
   return Object.fromEntries(
     Object.entries(source).filter(([key]) => !CLIENT_CONTROLLED_USAGE_FIELDS.has(key))
   );
+}
+
+function normalizeUsedInsightAction(action = {}) {
+  const id = String(action?.id || action?.label || '').trim();
+  const label = String(action?.label || id).trim();
+
+  if (!id || !label) return null;
+
+  return {
+    id,
+    label,
+    prompt: String(action?.prompt || '').trim(),
+    mode: String(action?.mode || 'insight').trim(),
+    usedAt: action?.usedAt || new Date().toISOString(),
+  };
+}
+
+function markInsightActionUsedInMessages(messages = [], usage = {}) {
+  const sourceMessageId = String(usage?.sourceMessageId || '').trim();
+  const usedAction = normalizeUsedInsightAction(usage?.action || usage?.insightAction || usage);
+
+  if (!sourceMessageId || !usedAction) return messages;
+
+  return messages.map((message) => {
+    if (String(message?.id || '').trim() !== sourceMessageId) return message;
+
+    const previousUsed = Array.isArray(message?.usedInsightActions)
+      ? message.usedInsightActions
+      : [];
+    const withoutDuplicate = previousUsed.filter(
+      (action) => String(action?.id || action?.label || '').trim() !== usedAction.id
+    );
+
+    return {
+      ...message,
+      usedInsightActions: [...withoutDuplicate, usedAction],
+    };
+  });
 }
 
 function getUsageRequestId(extraOptions = {}) {
@@ -595,6 +718,7 @@ function compactInsightText(value = '', actionId = '') {
 
   if (actionId === 'signals') return limitInsightLines(text, 5, 430);
   if (actionId === 'risk') return limitInsightLines(text, 4, 360);
+  if (!actionId) return limitInsightLines(text, 8, 920);
 
   const sentenceLimit = actionId === 'meaning' ? 3 : 2;
   const charLimit = actionId === 'meaning' ? 380 : 280;
@@ -618,22 +742,350 @@ function compactInsightText(value = '', actionId = '') {
   };
 }
 
-function buildInsightActions(actionId = '', hasDetails = false, rawActions = []) {
+function getInsightIntentKind(value = '') {
+  const text = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (/\b(comparar|comparacao|comparação|diferenca|diferença|versus| vs )\b/.test(text)) return 'comparison';
+  if (/\b(o que significa|definicao|definição|conceito|ghosting|breadcrumbing|love bombing|red flag|green flag)\b/.test(text)) return 'explanation';
+  if (/\b(como identificar|como saber|como perceber|quais sinais|sinais comuns|dicas)\b/.test(text)) return 'tutorial';
+  if (/\b(mensagem|responder|resposta pronta|como responder|o que mando|o que enviar|me da uma mensagem|me dá uma mensagem)\b/.test(text)) return 'ready_message';
+  if (/\b(demonstrou interesse|tem interesse|interessad|sinais?|gosta de mim|afim)\b/.test(text)) return 'interest';
+  if (/\b(o que .*quis dizer|quis dizer|significa|intencao|intenção|tom da mensagem|interpretar)\b/.test(text)) return 'meaning';
+  if (/\b(analise|analisar|conversa|print|mensagem demonstra|sinais de alerta)\b/.test(text)) return 'analysis';
+  if (/\b(como agir|o que faco|o que faço|proximo passo|próximo passo|melhor abordagem|estrategia|estratégia)\b/.test(text)) return 'action';
+
+  return 'default';
+}
+
+function isTechnicalFailureText(value = '') {
+  return /\b(failed to fetch|networkerror|typeerror|axioserror|unhandled|stack trace|timeout|internal server error|edge function|functions?\.|exception|fetch failed|load failed)\b/i.test(
+    String(value || '')
+  );
+}
+
+function buildInsightSafeErrorContent() {
+  return [
+    '**Não consegui concluir:** Houve um problema temporário ao processar sua solicitação.',
+    '**O que você pode fazer:** • tentar novamente; • verificar a conexão; • reenviar a imagem ou conversa.',
+  ].join('\n');
+}
+
+function buildInsightEmptyContent() {
+  return [
+    '**Não consegui concluir:** A resposta não veio completa desta vez.',
+    '**O que você pode fazer:** Tente novamente ou envie a conversa de outro jeito.',
+  ].join('\n');
+}
+
+function classifyInsightResponseCategory({
+  actionId = '',
+  contextState = 'with_context',
+  explicitCategory = '',
+  rawAssistantContent = '',
+  currentUserText = '',
+  originalUserMessage = '',
+} = {}) {
+  if ([
+    'context_collection',
+    'partial_context',
+    'full_analysis',
+    'tutorial',
+    'explanation',
+    'strategy',
+    'ready_message',
+    'comparison',
+    'error',
+    'empty',
+  ].includes(explicitCategory)) {
+    if (contextState === 'without_context' && explicitCategory === 'full_analysis') return 'context_collection';
+    if (contextState === 'partial_context' && explicitCategory === 'full_analysis') return 'partial_context';
+    return explicitCategory;
+  }
+
+  const sourceText = [
+    actionId,
+    currentUserText,
+    originalUserMessage,
+    rawAssistantContent,
+  ].filter(Boolean).join(' ');
+  const normalized = normalizeInsightContextText(sourceText);
+
+  if (!String(rawAssistantContent || '').trim()) return 'empty';
+  if (isTechnicalFailureText(rawAssistantContent)) return 'error';
+  if (/\b(comparar|comparacao|diferenca|versus| vs )\b/.test(normalized)) return 'comparison';
+  if (/\b(o que significa|definicao|conceito|ghosting|breadcrumbing|love bombing|red flag|green flag)\b/.test(normalized)) return 'explanation';
+  if (/\b(como identificar|como saber|como perceber|sinais comuns|dicas)\b/.test(normalized)) return 'tutorial';
+  if (contextState === 'without_context') return 'context_collection';
+  if (actionId === 'ideal_message' || /\b(mensagem|responder|resposta pronta|como responder|o que mando|o que enviar)\b/.test(normalized)) return 'ready_message';
+  if (/\b(estrategia|melhor abordagem|como agir|proximo passo|o que faco|o que fazer)\b/.test(normalized)) return 'strategy';
+  if (contextState === 'partial_context') return 'partial_context';
+
+  return 'full_analysis';
+}
+
+const INSIGHT_SHORTCUT_ONLY_TEXTS = [
+  'analisar conversa',
+  'ela demonstrou interesse',
+  'ela demonstrou interesse?',
+  'o que ela quis dizer',
+  'o que ela quis dizer?',
+  'sinais',
+  'quero ver os sinais dessa analise',
+  'quero ver os sinais dessa análise',
+  'interpretacao',
+  'interpretação',
+  'quero entender a interpretacao',
+  'quero entender a interpretação',
+  'proximo passo',
+  'próximo passo',
+  'qual e o proximo passo',
+  'qual é o próximo passo',
+  'mensagem ideal',
+  'me da uma mensagem ideal',
+  'me dá uma mensagem ideal',
+  'analise completa',
+  'análise completa',
+  'quero a analise completa',
+  'quero a análise completa',
+  'quero ver mais detalhes',
+];
+
+function normalizeInsightContextText(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[?!.:,;"'`´~^()[\]{}]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isInsightShortcutOnlyText(value = '') {
+  const normalized = normalizeInsightContextText(value);
+  if (!normalized) return true;
+
+  return INSIGHT_SHORTCUT_ONLY_TEXTS.some((shortcut) => {
+    const normalizedShortcut = normalizeInsightContextText(shortcut);
+    return normalized === normalizedShortcut || normalized === `quero ${normalizedShortcut}`;
+  });
+}
+
+function hasConcreteInsightContextText(value = '') {
+  const raw = String(value || '').trim();
+  const normalized = normalizeInsightContextText(raw);
+  if (!normalized || isInsightShortcutOnlyText(raw)) return false;
+
+  const words = normalized.split(/\s+/).filter(Boolean);
+  const hasQuotedMessage = /["“”'`]/.test(raw) && words.length >= 4;
+  const mentionsCounterpartAction =
+    /\b(ela|ele|a pessoa|meu ex|minha ex|ficante|crush|namorad[ao]|amig[ao])\b/.test(normalized) &&
+    /\b(disse|falou|mandou|respondeu|perguntou|visualizou|sumiu|curtiu|comentou|chamou|convidou|bloqueou|apagou)\b/.test(normalized);
+  const mentionsConversationArtifact =
+    /\b(conversa|mensagem|print|screenshot|resumo|contexto|situacao|situacao|audio|foto)\b/.test(normalized) &&
+    words.length >= 7;
+
+  return hasQuotedMessage || mentionsCounterpartAction || mentionsConversationArtifact || words.length >= 12;
+}
+
+function hasPartialInsightContextText(value = '') {
+  const raw = String(value || '').trim();
+  const normalized = normalizeInsightContextText(raw);
+  if (!normalized || isInsightShortcutOnlyText(raw)) return false;
+  if (hasConcreteInsightContextText(raw)) return false;
+
+  const words = normalized.split(/\s+/).filter(Boolean);
+  const mentionsRelationshipEvent =
+    /\b(brigamos|discutimos|terminamos|voltamos|sumiu|visualizou|respondeu|chamou|conversamos|ficamos|encontramos|sai|saimos|ficante|ex|crush|namorad[ao]|amig[ao])\b/.test(normalized);
+  const mentionsPartialSituation =
+    /\b(ontem|hoje|agora|depois|antes|mensagem|conversa|situacao|clima|interesse|duvida|frio|fria|seco|seca|estranho|estranha)\b/.test(normalized);
+
+  return (words.length >= 2 && mentionsRelationshipEvent) || (words.length >= 4 && mentionsPartialSituation) || words.length >= 5;
+}
+
+function getInsightContextState({ explicitState = '', explicitHasContext, hasImage = false, texts = [] } = {}) {
+  if (explicitState === 'partial_context') return 'partial_context';
+  if (explicitState === 'with_context' || explicitHasContext === true || hasImage) return 'with_context';
+  if (explicitState === 'without_context' || explicitHasContext === false) return 'without_context';
+
+  if (texts.some(hasConcreteInsightContextText)) return 'with_context';
+  if (texts.some(hasPartialInsightContextText)) return 'partial_context';
+
+  return 'without_context';
+}
+
+function buildNoContextInsightPrompt(action, intentKind = 'default') {
+  const id = action?.id || '';
+  const label = action?.label || 'Insight';
+  const base = action?.prompt || '';
+
+  const common = [
+    `O usuario escolheu "${label}", mas ainda nao enviou conversa, print, mensagem ou resumo suficiente.`,
+    'Nao finja que analisou uma situacao real. Nao invente sinais, intencoes ou sentimentos.',
+    base,
+    intentKind !== 'default' ? `Tipo de pedido original: ${intentKind}.` : '',
+  ];
+
+  if (id === 'signals' || id === 'interest') {
+    return [
+      ...common,
+      'Explique sinais comuns de interesse, reciprocidade, distancia e entusiasmo em blocos curtos.',
+      'Finalize perguntando qual desses sinais mais parece com a situacao que o usuario esta vivendo.',
+    ].filter(Boolean).join('\n');
+  }
+
+  if (id === 'ideal_message') {
+    return [
+      ...common,
+      'Nao gere mensagem pronta ficticia.',
+      'Diga que precisa entender a situacao para sugerir uma boa mensagem.',
+      'Peça para o usuario enviar um print, a ultima mensagem ou um resumo rapido da conversa.',
+    ].filter(Boolean).join('\n');
+  }
+
+  if (id === 'next_step' || id === 'best_approach' || id === 'avoid') {
+    return [
+      ...common,
+      'Explique quais informacoes importam antes de decidir uma estrategia: o que foi dito, tom, ritmo, resposta da outra pessoa e objetivo do usuario.',
+      'Finalize pedindo a ultima mensagem ou um resumo curto para orientar o proximo passo.',
+    ].filter(Boolean).join('\n');
+  }
+
+  if (id === 'complete_analysis' || id === 'details') {
+    return [
+      ...common,
+      'Explique de forma organizada quais aspectos a Insight analisa: tom, interesse, reciprocidade, intencao, ritmo, emocoes e possiveis interpretacoes.',
+      'Finalize convidando o usuario a enviar a conversa, print ou resumo.',
+    ].filter(Boolean).join('\n');
+  }
+
+  return [
+    ...common,
+    'Ensine como interpretar esse tipo de situacao de forma geral, sem personalizar como se ja tivesse dados.',
+    'Finalize pedindo a mensagem, print ou resumo necessario para uma analise personalizada.',
+  ].filter(Boolean).join('\n');
+}
+
+function buildContextualInsightPrompt(action, intentKind = 'default', contextState = 'with_context') {
+  const label = action?.label || 'Aprofundamento';
+  const base = action?.prompt || '';
+
+  if (contextState === 'without_context') {
+    return buildNoContextInsightPrompt(action, intentKind);
+  }
+
+  if (contextState === 'partial_context') {
+    return [
+      `Aprofunde "${label}", mas trate como contexto parcial.`,
+      base,
+      intentKind !== 'default' ? `Tipo de pedido original: ${intentKind}.` : '',
+      'Mostre o que ja da para entender, o que ainda falta e qual informacao precisa vir agora.',
+      'Nao conclua sentimento, intencao ou recomendacao definitiva sem mensagem, print ou resumo suficiente.',
+    ].filter(Boolean).join('\n');
+  }
+
+  return [
+    `Aprofunde "${label}" usando exclusivamente a analise de origem.`,
+    base,
+    intentKind !== 'default' ? `Tipo de pedido original: ${intentKind}.` : '',
+    'Nao reinicie o assunto. Nao responda de forma generica. Nao repita toda a analise anterior.',
+    'Se faltar contexto real da mensagem ou conversa analisada, peça brevemente para o usuario enviar esse contexto em vez de inventar.',
+  ].filter(Boolean).join('\n');
+}
+
+function buildInsightAction(id, overrides = {}, intentKind = 'default', contextState = 'with_context') {
+  const definition = getInsightActionDefinition(id);
+  if (!definition) return null;
+
+  const action = {
+    ...definition,
+    ...overrides,
+    id: definition.id,
+    actionType: overrides.actionType || definition.id,
+    mode: 'insight',
+  };
+
+  return {
+    ...action,
+    internalPrompt: overrides.internalPrompt || buildContextualInsightPrompt(action, intentKind, contextState),
+    visibleText: overrides.visibleText || `Quero ver ${String(action.label || '').toLowerCase()}`,
+  };
+}
+
+function getDefaultInsightActionIds(intentKind = 'default') {
+  if (intentKind === 'interest') {
+    return [
+      ['signals', { label: 'Sinais', visibleText: 'Quero ver os sinais dessa análise' }],
+      ['meaning', { label: 'Interpretação', visibleText: 'Quero entender a interpretação' }],
+      ['next_step', { label: 'Próximo passo', visibleText: 'Qual é o próximo passo?' }],
+      ['ideal_message', { label: 'Mensagem ideal', visibleText: 'Me dá uma mensagem ideal' }],
+      ['complete_analysis', { label: 'Análise completa', visibleText: 'Quero a análise completa' }],
+    ];
+  }
+
+  if (intentKind === 'meaning') {
+    return [
+      ['meaning', { label: 'Possíveis significados', visibleText: 'Quero ver os possíveis significados' }],
+      ['intent', { label: 'Intenção', visibleText: 'Quero entender a intenção' }],
+      ['tone', { label: 'Tom da mensagem', visibleText: 'Analisa o tom da mensagem' }],
+      ['observe', { label: 'O que observar', visibleText: 'O que devo observar?' }],
+      ['ideal_message', { label: 'Como responder', visibleText: 'Como posso responder?' }],
+    ];
+  }
+
+  if (intentKind === 'analysis') {
+    return [
+      ['interest', { label: 'Interesse', visibleText: 'Analisa o interesse nessa conversa' }],
+      ['emotions', { label: 'Emoções', visibleText: 'Quero entender as emoções' }],
+      ['intent', { label: 'Intenções', visibleText: 'Quero entender as intenções' }],
+      ['warning_signs', { label: 'Sinais de alerta', visibleText: 'Mostra os sinais de alerta' }],
+      ['next_step', { label: 'Próximo passo', visibleText: 'Qual é o próximo passo?' }],
+    ];
+  }
+
+  if (intentKind === 'action') {
+    return [
+      ['best_approach', { label: 'Melhor abordagem', visibleText: 'Qual é a melhor abordagem?' }],
+      ['avoid', { label: 'O que evitar', visibleText: 'O que devo evitar?' }],
+      ['next_step', { label: 'Próximo passo', visibleText: 'Qual é o próximo passo?' }],
+      ['ideal_message', { label: 'Mensagem sugerida', visibleText: 'Me dá uma mensagem sugerida' }],
+    ];
+  }
+
+  return [
+    ['signals', { label: 'Sinais', visibleText: 'Quero ver os sinais dessa análise' }],
+    ['meaning', { label: 'O que significa', visibleText: 'O que isso significa?' }],
+    ['next_step', { label: 'Próximo passo', visibleText: 'Qual é o próximo passo?' }],
+    ['ideal_message', { label: 'Mensagem ideal', visibleText: 'Me dá uma mensagem ideal' }],
+  ];
+}
+
+function buildInsightActions(actionId = '', hasDetails = false, rawActions = [], context = {}) {
+  const intentKind = getInsightIntentKind(
+    [
+      context.originalUserMessage,
+      context.rawAssistantContent,
+      context.currentUserText,
+    ].filter(Boolean).join('\n')
+  );
+  const contextState = getInsightContextState({
+    explicitState: context.insightContextState,
+    explicitHasContext: context.insightHasContext,
+    hasImage: context.hasImage,
+    texts: [
+      context.originalUserMessage,
+      context.currentUserText,
+      context.concreteInsightContext,
+    ],
+  });
+
   const normalizedRaw = Array.isArray(rawActions)
     ? rawActions
         .map((action) => {
           const id = normalizeInsightActionId(action?.id || action?.action || action?.label);
-          const definition = getInsightActionDefinition(id);
-          if (!definition) return null;
-
-          return {
-            ...definition,
-            ...action,
-            id: definition.id,
-            label: action?.label || definition.label,
-            prompt: action?.prompt || definition.prompt,
-            mode: action?.mode || definition.mode,
-          };
+          return buildInsightAction(id, action, intentKind, contextState);
         })
         .filter(Boolean)
     : [];
@@ -642,20 +1094,20 @@ function buildInsightActions(actionId = '', hasDetails = false, rawActions = [])
     return normalizedRaw.slice(0, 5);
   }
 
-  let ids = ['signals', 'meaning', 'next_step', 'ideal_message'];
+  let actionEntries = getDefaultInsightActionIds(intentKind);
 
-  if (actionId === 'signals') ids = ['next_step', 'ideal_message', 'risk'];
-  else if (actionId === 'meaning') ids = ['signals', 'next_step', 'ideal_message'];
-  else if (actionId === 'next_step') ids = ['ideal_message', 'softer', 'bolder'];
-  else if (actionId === 'risk') ids = ['signals', 'next_step', 'ideal_message'];
-  else if (actionId === 'details') ids = ['signals', 'next_step', 'ideal_message'];
+  if (actionId === 'signals') actionEntries = [['next_step', { label: 'Próximo passo' }], ['ideal_message', { label: 'Mensagem ideal' }], ['risk', { label: 'Risco' }]];
+  else if (actionId === 'meaning' || actionId === 'intent' || actionId === 'tone') actionEntries = [['signals', { label: 'Sinais' }], ['next_step', { label: 'Próximo passo' }], ['ideal_message', { label: 'Como responder' }]];
+  else if (actionId === 'next_step' || actionId === 'best_approach' || actionId === 'avoid') actionEntries = [['ideal_message', { label: 'Mensagem sugerida' }], ['risk', { label: 'Risco' }], ['complete_analysis', { label: 'Análise completa' }]];
+  else if (actionId === 'risk' || actionId === 'warning_signs') actionEntries = [['signals', { label: 'Sinais' }], ['next_step', { label: 'Próximo passo' }], ['ideal_message', { label: 'Mensagem ideal' }]];
+  else if (actionId === 'details' || actionId === 'complete_analysis') actionEntries = [['signals', { label: 'Sinais' }], ['next_step', { label: 'Próximo passo' }], ['ideal_message', { label: 'Mensagem ideal' }]];
 
-  if (hasDetails && !ids.includes('details') && actionId !== 'details') {
-    ids.push('details');
+  if (hasDetails && !actionEntries.some(([id]) => id === 'complete_analysis') && actionId !== 'complete_analysis') {
+    actionEntries.push(['complete_analysis', { label: 'Análise completa', visibleText: 'Quero a análise completa' }]);
   }
 
-  return ids
-    .map(getInsightActionDefinition)
+  return actionEntries
+    .map(([id, overrides]) => buildInsightAction(id, overrides, intentKind, contextState))
     .filter(Boolean)
     .slice(0, 5);
 }
@@ -669,17 +1121,53 @@ function normalizeInsightPayload(rawData = {}, rawAssistantContent = '', payload
       rawData?.insightActionId ||
       rawData?.action
   );
-  const compact = compactInsightText(rawAssistantContent, actionId);
+  const contextState = getInsightContextState({
+    explicitState: payloadExtras.insightContextState,
+    explicitHasContext: payloadExtras.insightHasContext,
+    hasImage: Boolean(payloadExtras.imageBase64 || payloadExtras.imageUrl),
+    texts: [
+      payloadExtras.concreteInsightContext,
+      payloadExtras.originalUserMessage,
+      payloadExtras.currentUserText,
+    ],
+  });
+  const category = classifyInsightResponseCategory({
+    actionId,
+    contextState,
+    explicitCategory: rawData?.insightResponseCategory || rawData?.responseCategory || rawData?.category || '',
+    rawAssistantContent,
+    currentUserText: payloadExtras.currentUserText,
+    originalUserMessage: payloadExtras.originalUserMessage,
+  });
+  const categorySafeContent =
+    category === 'error'
+      ? buildInsightSafeErrorContent()
+      : category === 'empty'
+        ? buildInsightEmptyContent()
+        : rawAssistantContent;
+  const compact = compactInsightText(categorySafeContent, actionId);
   const insightActions = buildInsightActions(
     actionId,
     Boolean(compact.details),
-    rawData?.insightActions || rawData?.quickActions
+    rawData?.insightActions || rawData?.quickActions,
+    {
+      originalUserMessage: payloadExtras.originalUserMessage || payloadExtras.currentUserText,
+      currentUserText: payloadExtras.currentUserText,
+      rawAssistantContent,
+      concreteInsightContext: payloadExtras.concreteInsightContext,
+      insightContextState: contextState,
+      insightHasContext: contextState === 'with_context',
+      hasImage: Boolean(payloadExtras.imageBase64 || payloadExtras.imageUrl),
+    }
   );
 
   return {
-    content: compact.content || rawAssistantContent,
+    content: compact.content || categorySafeContent,
     details: compact.details,
     actions: insightActions,
+    contextState,
+    hasContext: contextState === 'with_context',
+    category,
   };
 }
 
@@ -1051,7 +1539,7 @@ function looksLikeTechnicalSparkOption(value = '') {
 }
 
 function getEmojiPreferenceFromPersonalization(personalization = null) {
-  const value = String(personalization?.emoji || '').toLowerCase();
+  const value = String(personalization?.emojiLevel || personalization?.emoji || '').toLowerCase();
   return value === 'moderate' || value === 'few' || value === 'none' ? value : 'few';
 }
 
@@ -1187,6 +1675,15 @@ function createRequestNonce(requestId) {
       : Math.random().toString(16).slice(2);
 
   return [Date.now(), requestId, randomId].join('-');
+}
+
+function createLocalMessageId(prefix = 'msg') {
+  const randomId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(16).slice(2);
+
+  return `${prefix}_${randomId}`;
 }
 
 function getRecentUserMessages(messages = [], currentText = '') {
@@ -1687,6 +2184,7 @@ export function createSendToEmy({
     if (!isRequestStillActive()) { releaseRequest(); return; }
 
     const userMessage = {
+      id: createLocalMessageId('user'),
       role: 'user',
       content: userText,
       imageUrl: imageData?.imageUrl || safeImageBase64 || null,
@@ -1698,7 +2196,11 @@ export function createSendToEmy({
       automaticMindActionLabel: payloadExtras.automaticMindActionLabel || null,
       featureAction: payloadExtras.featureAction || null,
     };
-    const newMessages = [...messages, userMessage];
+    const messagesWithInsightUsage = markInsightActionUsedInMessages(
+      messages,
+      payloadExtras.insightActionUsage
+    );
+    const newMessages = [...messagesWithInsightUsage, userMessage];
     setMessages(newMessages);
     setIsTyping(true);
     const responseVisualStartedAt = Date.now();
@@ -1729,10 +2231,7 @@ export function createSendToEmy({
       !payloadExtras?.actionId &&
       !payloadExtras?.actionType;
 
-    const activeSparkPreferences = normalizeSparkPreferences(
-      payloadExtras.sparkPreferences || emyPersonalization?.sparkPreferences
-    );
-    const activePersonalization =
+    const rawPersonalization =
       payloadExtras.emyPersonalization && typeof payloadExtras.emyPersonalization === 'object'
         ? payloadExtras.emyPersonalization
         : payloadExtras.personalization && typeof payloadExtras.personalization === 'object'
@@ -1740,21 +2239,21 @@ export function createSendToEmy({
           : emyPersonalization && typeof emyPersonalization === 'object'
             ? emyPersonalization
             : null;
-    const activePersonalizationInstructions = firstText(
-      payloadExtras.personalizationInstructions,
-      activePersonalization?.instructions
+    const activePersonalization = rawPersonalization
+      ? buildEmyPersonalizationPayload(rawPersonalization, activeResolvedMode)
+      : null;
+    const activeSparkPreferences = normalizeSparkPreferences(
+      activeResolvedMode === 'sparks' || isSparksRequest
+        ? (
+            activePersonalization?.sparks ||
+            payloadExtras.sparkPreferences ||
+            rawPersonalization?.sparkPreferences ||
+            rawPersonalization?.sparks
+          )
+        : {}
     );
     const personalizationPolicy = activePersonalization
-      ? {
-          emyPersonalization: activePersonalization,
-          personalization: activePersonalization,
-          personalizationInstructions: activePersonalizationInstructions,
-        }
-      : activePersonalizationInstructions
-        ? { personalizationInstructions: activePersonalizationInstructions }
-        : {};
-    const sparkPreferencesPolicy = activeResolvedMode === 'sparks' || isSparksRequest
-      ? { sparkPreferences: activeSparkPreferences }
+      ? { personalization: activePersonalization }
       : {};
 
     const selectedMemoryFromPayload = firstText(
@@ -1864,6 +2363,31 @@ export function createSendToEmy({
         generationAttempt: getRepeatedRequestCount(messages, userText),
         requestTimestamp: new Date().toISOString(),
       };
+      const insightContextState =
+        activeResolvedMode === 'insight'
+          ? getInsightContextState({
+              explicitState: payloadExtras.insightContextState,
+              explicitHasContext: payloadExtras.insightHasContext,
+              hasImage: Boolean(safeImageBase64 || imageData?.imageUrl),
+              texts: [
+                payloadExtras.concreteInsightContext,
+                payloadExtras.originalUserMessage,
+                payloadExtras.sourceUserMessage,
+                payloadExtras.rootSourceMessage,
+                payloadExtras.contextText,
+                userText,
+              ],
+            })
+          : '';
+      const remotePayloadExtras = { ...payloadExtras };
+      delete remotePayloadExtras.insightActionUsage;
+      delete remotePayloadExtras.emyPersonalization;
+      delete remotePayloadExtras.personalization;
+      delete remotePayloadExtras.personalizationInstructions;
+      delete remotePayloadExtras.sparkPreferences;
+      delete remotePayloadExtras.emoji;
+      delete remotePayloadExtras.emojiMode;
+      delete remotePayloadExtras.emojiPreference;
       const payload = {
         message: payloadExtras.message || payloadExtras.internalPrompt || userText,
         mode: activeResolvedMode,
@@ -1884,9 +2408,14 @@ export function createSendToEmy({
         conversationHistory,
         recentMessages: conversationHistory,
         ...(safeImageBase64 ? { imageBase64: safeImageBase64 } : {}),
-        ...payloadExtras,
+        ...(activeResolvedMode === 'insight'
+          ? {
+              insightContextState,
+              insightHasContext: insightContextState === 'with_context',
+            }
+          : {}),
+        ...remotePayloadExtras,
         ...personalizationPolicy,
-        ...sparkPreferencesPolicy,
         ...sparksMemoryPolicy,
         ...variationContext,
       };
@@ -2105,7 +2634,15 @@ export function createSendToEmy({
           : rawAssistantContent;
       const insightPayload =
         responseMode === 'insight'
-          ? normalizeInsightPayload(data, rawAssistantContent, payloadExtras)
+          ? normalizeInsightPayload(data, rawAssistantContent, {
+              ...payloadExtras,
+              currentUserText: userText,
+              originalUserMessage: payloadExtras.originalUserMessage || userText,
+              insightContextState,
+              insightHasContext: insightContextState === 'with_context',
+              imageBase64: safeImageBase64,
+              imageUrl: imageData?.imageUrl || '',
+            })
           : null;
       const shouldUseTopicGuidanceIntro =
         responseMode === 'sparks' &&
@@ -2134,7 +2671,8 @@ export function createSendToEmy({
         : normalizedOptions.length === 0 && isOptionsHeaderText(cleanAssistantIntro)
           ? 'Me conta um pouco mais para eu te ajudar melhor.'
           : sparksAssistantIntro || cleanAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
-      const emyMessage = { role: 'assistant', content: safeContent, conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', originalUserMessage: userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
+      const assistantMessageId = createLocalMessageId('assistant');
+      const emyMessage = { id: assistantMessageId, sourceUserMessageId: userMessage.id, role: 'assistant', content: safeContent, conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', insightContextState: insightPayload?.contextState || '', insightHasContext: Boolean(insightPayload?.hasContext), insightResponseCategory: insightPayload?.category || '', concreteInsightContext: payloadExtras.concreteInsightContext || '', originalUserMessage: responseMode === 'insight' ? payloadExtras.originalUserMessage || userText : userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
       const finalMessages = [...newMessages, emyMessage];
       const isMemoryCommand = Boolean(data?.memoryCommand);
       const isAdaptiveDetailQuestion = Boolean(data?.adaptiveSparks && data?.memoryNeedsDetail && data?.pendingMemoryDetail);
@@ -2192,7 +2730,14 @@ export function createSendToEmy({
         setLimitModalOpen(true);
         return;
       }
-      const errorDetail = getErrorDetail(err);
+      const errorType = classifyEmyError(err);
+      logChatSendFailure({
+        mode: activeResolvedMode || emyMode,
+        requestId,
+        errorType,
+        error: err,
+      });
+
       if (ENABLE_UNCHARGED_FRONTEND_SPARKS_FALLBACK && shouldGenerateSparksOptions) {
         const planForOptions = String(updatedUser?.plan || 'free').toLowerCase();
         const maxOptions = planForOptions === 'free' ? 3 : 5;
@@ -2256,7 +2801,7 @@ export function createSendToEmy({
           requestId,
         });
         const safeFallbackOptions = filterWithoutContextOptions(fallbackOptions, isWithoutContextRequest);
-        const fallbackEmyMessage = { role: 'assistant', content: safeFallbackOptions.length > 0 ? 'Separei algumas opções para você.' : 'Não consegui gerar opções agora. Tenta de novo em alguns segundos.', options: sanitizeOptionTags(sanitizeSparkOptions(safeFallbackOptions, activePersonalization), fallbackRootActionType || payloadExtras?.rootActionType || payloadExtras?.actionType || payloadExtras?.quickActionLabel || userText).map((option, index) => ({ ...option, ...sparkGroupContext, optionIndex: index })), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: 'sparks', sparkContext: sparkGroupContext, ...sparkGroupContext, fallbackUsed: true, fallbackReason: errorDetail, ownerUserId: currentUser.id };
+        const fallbackEmyMessage = { role: 'assistant', content: safeFallbackOptions.length > 0 ? 'Separei algumas opções para você.' : getSafeChatErrorMessage({ mode: 'sparks', errorType }), options: sanitizeOptionTags(sanitizeSparkOptions(safeFallbackOptions, activePersonalization), fallbackRootActionType || payloadExtras?.rootActionType || payloadExtras?.actionType || payloadExtras?.quickActionLabel || userText).map((option, index) => ({ ...option, ...sparkGroupContext, optionIndex: index })), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: 'sparks', sparkContext: sparkGroupContext, ...sparkGroupContext, fallbackUsed: true, fallbackReason: errorType, ownerUserId: currentUser.id };
         const finalMessages = [...newMessages, fallbackEmyMessage];
         if (!isRequestStillActive()) return;
 
@@ -2279,7 +2824,33 @@ export function createSendToEmy({
       await waitForMinimumVisualDelay(responseVisualStartedAt, getMinimumVisualDelayMs({ mode: emyMode, isSparksRequest: false }));
       if (!isRequestStillActive()) return;
 
-      setMessages([...newMessages, { role: 'assistant', content: `Não consegui responder agora. Detalhe: ${errorDetail}`, options: [], timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: emyMode }]);
+      const fallbackMode = activeResolvedMode || emyMode;
+      const safeFallbackContent = getSafeChatErrorMessage({
+        mode: fallbackMode,
+        errorType,
+        hasImage: Boolean(imageData || safeImageBase64),
+      });
+      const fallbackAssistantMessage =
+        fallbackMode === 'insight'
+          ? {
+              role: 'assistant',
+              content: safeFallbackContent,
+              options: [],
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              mode: 'insight',
+              insightContextState: 'without_context',
+              insightHasContext: false,
+              insightResponseCategory: 'error',
+            }
+          : {
+              role: 'assistant',
+              content: safeFallbackContent,
+              options: [],
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              mode: emyMode,
+            };
+
+      setMessages([...newMessages, fallbackAssistantMessage]);
     } finally {
       if (isRequestStillActive()) {
         setIsTyping(false);

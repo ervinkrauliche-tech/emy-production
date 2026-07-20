@@ -21,6 +21,17 @@ type OpenAIModelFetchResult =
   | { ok: true; modelData: JsonRecord }
   | { ok: false; status: number; error: string };
 
+const TECHNICAL_ERROR_TEXT_LIMIT = 520;
+const SENSITIVE_ERROR_PATTERNS = [
+  /(access_token=)[^&\s]+/gi,
+  /(refresh_token=)[^&\s]+/gi,
+  /(authorization\s*[:=]\s*bearer\s+)[^\s,}]+/gi,
+  /(apikey\s*[:=]\s*)[^\s,}]+/gi,
+  /(api[_-]?key\s*[:=]\s*)[^\s,}]+/gi,
+  /(token\s*[:=]\s*)[^\s,}]+/gi,
+  /(jwt\s*[:=]\s*)[^\s,}]+/gi,
+];
+
 function jsonResponse(data: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -50,25 +61,40 @@ function getRequiredEnv(name: string) {
   return value;
 }
 
+function sanitizeTechnicalErrorText(value: unknown) {
+  let text = String(value || '').replace(/\s+/g, ' ').trim();
+
+  if (text.length > TECHNICAL_ERROR_TEXT_LIMIT) {
+    text = `${text.slice(0, TECHNICAL_ERROR_TEXT_LIMIT).trim()}...`;
+  }
+
+  SENSITIVE_ERROR_PATTERNS.forEach((pattern) => {
+    text = text.replace(pattern, '$1[redacted]');
+  });
+
+  return text;
+}
+
 function getSafeErrorDetails(error: unknown) {
   if (error instanceof Error) {
     return {
-      message: error.message,
+      message: sanitizeTechnicalErrorText(error.message),
       name: error.name,
+      status: getErrorStatus(error),
     };
   }
 
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
     return {
-      message: typeof record.message === 'string' ? record.message : undefined,
+      message: typeof record.message === 'string' ? sanitizeTechnicalErrorText(record.message) : undefined,
       code: typeof record.code === 'string' || typeof record.code === 'number' ? record.code : undefined,
       status: typeof record.status === 'string' || typeof record.status === 'number' ? record.status : undefined,
     };
   }
 
   return {
-    message: String(error || ''),
+    message: sanitizeTechnicalErrorText(error),
   };
 }
 
@@ -137,12 +163,12 @@ function stripEmojiFromOptionText(value: unknown) {
 }
 
 function getEmojiPreference(body: JsonRecord = {}) {
-  const source = isRecord(body.emyPersonalization)
-    ? body.emyPersonalization
-    : isRecord(body.personalization)
-      ? body.personalization
+  const source = isRecord(body.personalization)
+    ? body.personalization
+    : isRecord(body.emyPersonalization)
+      ? body.emyPersonalization
       : {};
-  const value = normalizeText(source.emoji || body.emojiPreference || body.emojiMode).toLowerCase();
+  const value = normalizeText(source.emojiLevel || source.emoji || body.emojiPreference || body.emojiMode).toLowerCase();
 
   return value === 'moderate' || value === 'few' || value === 'none' ? value : 'few';
 }
@@ -797,6 +823,58 @@ function getErrorStatus(error: unknown) {
   return error instanceof Error && typeof (error as Error & { status?: number }).status === 'number'
     ? (error as Error & { status: number }).status
     : undefined;
+}
+
+function getPublicErrorCode(error: unknown, status = getErrorStatus(error) || 500) {
+  const details = getSafeErrorDetails(error);
+  const source = [
+    details.name,
+    details.message,
+    details.code,
+    details.status,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  if (status === 401 || details.name === 'AuthError' || /unauthorized|jwt expired|auth/.test(source)) {
+    return 'auth_expired';
+  }
+
+  if (status === 403 || details.name === 'ForbiddenError' || /forbidden|userId mismatch/i.test(source)) {
+    return 'forbidden';
+  }
+
+  if (/aborterror|timeout|timed out/.test(source)) {
+    return 'timeout';
+  }
+
+  if (status === 429 || /rate_limited|too many requests/.test(source)) {
+    return 'rate_limited';
+  }
+
+  if (/generation_failed|openai|api error|model/.test(source)) {
+    return 'generation_failed';
+  }
+
+  if (/usage|credit|limit|plan/.test(source)) {
+    return 'usage_blocked';
+  }
+
+  if (status >= 500) {
+    return 'server_error';
+  }
+
+  return 'unknown_error';
+}
+
+function getOpenAIErrorCode(status: number, error: string) {
+  const source = `${status} ${error || ''}`.toLowerCase();
+
+  if (status === 429 || /rate_limited|too many requests/.test(source)) return 'rate_limited';
+  if (/timeout|timed out|abort/.test(source)) return 'timeout';
+
+  return 'generation_failed';
 }
 
 function normalizeRequestId(value: unknown) {
@@ -2530,15 +2608,17 @@ function buildRefinementPromptLines(body: JsonRecord) {
 }
 
 function getSparkPreferences(body: JsonRecord = {}) {
-  const personalization = isRecord(body.emyPersonalization)
-    ? body.emyPersonalization
-    : isRecord(body.personalization)
-      ? body.personalization
+  const personalization = isRecord(body.personalization)
+    ? body.personalization
+    : isRecord(body.emyPersonalization)
+      ? body.emyPersonalization
       : {};
-  const source = isRecord(body.sparkPreferences)
-    ? body.sparkPreferences
+  const source = isRecord(personalization.sparks)
+    ? personalization.sparks
     : isRecord(personalization.sparkPreferences)
       ? personalization.sparkPreferences
+      : isRecord(body.sparkPreferences)
+        ? body.sparkPreferences
       : {};
 
   const legacyOpening = normalizeText(source.greetingStyle);
@@ -2629,38 +2709,176 @@ function buildSparkPreferencesPromptLines(body: JsonRecord = {}) {
   ].filter(Boolean);
 }
 
-function buildStructuredPersonalizationLines(body: JsonRecord = {}) {
-  const source = isRecord(body.emyPersonalization)
-    ? body.emyPersonalization
-    : isRecord(body.personalization)
-      ? body.personalization
+function getPersonalizationSource(body: JsonRecord = {}) {
+  const source = isRecord(body.personalization)
+    ? body.personalization
+    : isRecord(body.emyPersonalization)
+      ? body.emyPersonalization
       : {};
 
+  return source;
+}
+
+function normalizePersonalizationEnum(
+  source: JsonRecord,
+  keys: string[],
+  allowed: string[],
+  fallback: string,
+  aliases: JsonRecord = {},
+) {
+  for (const key of keys) {
+    const raw = normalizeText(source[key]).toLowerCase();
+    const value = normalizeText(aliases[raw] || raw).toLowerCase();
+    if (allowed.includes(value)) return value;
+  }
+
+  return fallback;
+}
+
+function normalizePersonalizationBoolean(source: JsonRecord, key: string, fallback: boolean) {
+  return typeof source[key] === 'boolean' ? Boolean(source[key]) : fallback;
+}
+
+function normalizePersonalization(body: JsonRecord = {}) {
+  const source = getPersonalizationSource(body);
+
+  return {
+    tone: normalizePersonalizationEnum(
+      source,
+      ['tone'],
+      ['premium', 'direct', 'warm', 'strategic', 'fun', 'soft'],
+      'premium',
+      { acolhedora: 'warm', estrategica: 'strategic', divertida: 'fun' },
+    ),
+    responseLength: normalizePersonalizationEnum(
+      source,
+      ['responseLength', 'response_length', 'length'],
+      ['quick', 'short', 'balanced', 'detailed'],
+      'balanced',
+      { medium: 'balanced', long: 'detailed', rapidas: 'quick' },
+    ),
+    language: normalizePersonalizationEnum(
+      source,
+      ['language', 'languageStyle'],
+      ['young', 'neutral', 'mature', 'elegant'],
+      'young',
+    ),
+    goal: normalizePersonalizationEnum(
+      source,
+      ['goal', 'objective'],
+      ['conquer', 'answer_better', 'understand_signals', 'vent', 'anxiety', 'understand', 'decide', 'heal'],
+      'conquer',
+      { understand: 'understand_signals', heal: 'vent' },
+    ),
+    emojiLevel: normalizePersonalizationEnum(
+      source,
+      ['emojiLevel', 'emoji', 'emojiMode', 'emojiPreference'],
+      ['none', 'few', 'moderate'],
+      'few',
+    ),
+    honestFeedback: normalizePersonalizationBoolean(source, 'honestFeedback', true),
+    avoidLongTexts: normalizePersonalizationBoolean(source, 'avoidLongTexts', false),
+    anxietyGuard: normalizePersonalizationBoolean(source, 'anxietyGuard', true),
+    useMemoriesWhenUseful: normalizePersonalizationBoolean(source, 'useMemoriesWhenUseful', true),
+  };
+}
+
+function buildStructuredPersonalizationLines(body: JsonRecord = {}) {
+  const source = getPersonalizationSource(body);
   if (!Object.keys(source).length) return '';
 
-  const instructions = normalizeText(source.instructions);
-  if (instructions) return instructions;
+  const personalization = normalizePersonalization(body);
+  const mode = normalizeMode(body);
+  const isSparks = mode === 'sparks';
+  const isInsight = mode === 'insight';
+  const isMind = mode === 'mind';
+
+  const toneLines: JsonRecord = {
+    premium: 'Use tom premium: humano, elegante, seguro e sem parecer frase pronta.',
+    direct: isInsight
+      ? 'Seja objetiva na analise: diga o que parece acontecer sem rodeios.'
+      : 'Seja clara e direta, sem enrolar nem criar introducoes genericas.',
+    warm: isSparks
+      ? 'Use um tom leve, cuidadoso e natural nas mensagens prontas.'
+      : 'Use um tom acolhedor, calmo e humano.',
+    strategic: 'Use uma leitura estrategica: indique o melhor movimento sem pressionar.',
+    fun: 'Use um tom leve, jovem e descontraido quando combinar com o contexto.',
+    soft: isSparks
+      ? 'Use um tom leve, cuidadoso e natural nas mensagens prontas.'
+      : 'Use um tom acolhedor, cuidadoso e sem pressionar o usuario.',
+  };
+
+  const lengthLines: JsonRecord = {
+    quick: 'Prefira respostas rapidas, curtas e objetivas.',
+    short: 'Prefira respostas curtas e faceis de ler no celular.',
+    balanced: 'Use tamanho equilibrado: suficiente para ajudar, sem virar textao.',
+    detailed: isSparks
+      ? 'Pode desenvolver um pouco mais quando isso deixar a mensagem pronta mais natural.'
+      : 'Pode explicar com mais detalhe quando o contexto pedir, mantendo blocos escaneaveis.',
+  };
+
+  const languageLines: JsonRecord = {
+    neutral: 'Use linguagem neutra, simples e sem girias excessivas.',
+    young: 'Use linguagem jovem e natural, com cara de conversa real, sem exagerar.',
+    mature: 'Use linguagem mais madura, calma e segura.',
+    elegant: 'Use linguagem mais elegante e refinada, sem soar formal demais.',
+  };
+
+  const goalLines: JsonRecord = {
+    conquer: isSparks
+      ? 'Priorize mensagens que criem aproximacao, interesse e continuidade natural.'
+      : 'Ajude o usuario a criar aproximacao sem parecer intenso ou ansioso.',
+    answer_better: isSparks
+      ? 'Priorize mensagens prontas naturais, copiaveis e sem parecer forcadas.'
+      : 'Ajude o usuario a responder melhor, com naturalidade e clareza.',
+    understand_signals: isInsight
+      ? 'Priorize leitura de sinais, intencao, reciprocidade e contexto.'
+      : 'Ajude o usuario a interpretar sinais antes de agir.',
+    vent: isMind
+      ? 'Ajude o usuario a organizar sentimentos sem julgamento.'
+      : 'Mantenha cuidado emocional e evite conclusoes apressadas.',
+    anxiety: 'Ajude o usuario a nao agir por ansiedade, cobranca, impulso ou medo.',
+    understand: isInsight
+      ? 'Priorize leitura de sinais, intencao, reciprocidade e contexto.'
+      : 'Ajude o usuario a entender a situacao antes de agir.',
+    decide: 'Ajude o usuario a tomar uma decisao pratica, segura e sem impulso.',
+    heal: isMind
+      ? 'Priorize acolhimento, clareza emocional e reducao de ansiedade.'
+      : 'Evite incentivar perseguicao, cobranca ou insistencia; mantenha cuidado emocional.',
+  };
+
+  const emojiLines: JsonRecord = {
+    none: 'Nao use emoji, a menos que o formato tecnico exija o contrario.',
+    few: 'Use emoji raramente e apenas quando deixar a resposta mais natural.',
+    moderate: 'Pode usar emoji natural com moderacao, nunca em excesso.',
+  };
 
   const lines = [
-    normalizeText(source.toneLabel) ? `Tom preferido: ${normalizeText(source.toneLabel)}.` : '',
-    normalizeText(source.lengthLabel) ? `Tamanho preferido: ${normalizeText(source.lengthLabel)}.` : '',
-    normalizeText(source.languageLabel) ? `Linguagem preferida: ${normalizeText(source.languageLabel)}.` : '',
-    normalizeText(source.goalLabel) ? `Objetivo principal do usuario: ${normalizeText(source.goalLabel)}.` : '',
-    normalizeText(source.emojiLabel) ? `Uso de emojis: ${normalizeText(source.emojiLabel)}.` : '',
-    source.honestFeedback === true ? 'Seja sincera com cuidado quando o usuario estiver exagerando ou errando.' : '',
-    source.avoidLongTexts === true ? 'Evite respostas longas demais; priorize clareza e leitura facil no celular.' : '',
-    source.anxietyGuard === true ? 'Ajude o usuario a nao agir por ansiedade, especialmente em demora, vacuo ou inseguranca.' : '',
-    source.useMemoriesWhenUseful === false ? 'Evite usar memorias salvas automaticamente, a menos que o usuario ative uma memoria especifica.' : '',
+    'Personalizacao validada no backend:',
+    normalizeText(toneLines[personalization.tone]),
+    normalizeText(lengthLines[personalization.responseLength]),
+    normalizeText(languageLines[personalization.language]),
+    normalizeText(goalLines[personalization.goal]),
+    normalizeText(emojiLines[personalization.emojiLevel]),
+    personalization.honestFeedback
+      ? 'Seja sincera com cuidado quando o usuario estiver exagerando, se iludindo ou agindo mal.'
+      : 'Evite confrontar diretamente; conduza com mais suavidade.',
+    personalization.avoidLongTexts
+      ? 'Evite respostas longas; quebre ideias em frases curtas e claras.'
+      : '',
+    personalization.anxietyGuard
+      ? 'Proteja o usuario de agir por ansiedade, cobranca, impulso ou medo de perder a pessoa.'
+      : '',
+    personalization.useMemoriesWhenUseful
+      ? 'Use memorias apenas quando forem realmente uteis ao contexto e nao force conexoes.'
+      : 'Nao use memorias salvas automaticamente, a menos que o usuario ative uma memoria especifica.',
   ];
 
   return lines.filter(Boolean).join('\n');
 }
 
 function getPersonalizationInstructions(body: JsonRecord = {}) {
-  return (
-    getTextField(body, ['personalizationInstructions']) ||
-    buildStructuredPersonalizationLines(body)
-  );
+  return buildStructuredPersonalizationLines(body);
 }
 
 function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
@@ -2680,6 +2898,8 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     body.noUserContext ||
     getTextField(body, ['contextMode']) === 'without_context'
   );
+  const insightContextState = getTextField(body, ['insightContextState']) ||
+    (body.insightHasContext === true ? 'with_context' : body.insightHasContext === false ? 'without_context' : '');
   const personalization = getPersonalizationInstructions(body);
   const variationLines = buildVariationPromptLines(body);
   const refinementLines = buildRefinementPromptLines(body);
@@ -2692,6 +2912,7 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
   const contextLines = [
     `Modo atual: ${mode}.`,
     `Plano do usuario: ${plan}.`,
+    mode === 'insight' && insightContextState ? `Estado de contexto da Insight: ${insightContextState}.` : '',
     intentType ? `Intencao detectada do usuario: ${intentType}.` : '',
     intentContext ? `Contexto interno da intencao: ${intentContext}.` : '',
     intentType === 'needs_external_context'
@@ -2743,9 +2964,50 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
           ]
       : mode === 'insight'
         ? [
-            'No modo insight, responda como analise guiada de conversa, nao como conselho longo.',
-            'A resposta inicial deve ter no maximo 2 frases curtas e 280 caracteres.',
-            'Nunca faca textao. Separe interpretacao de acao.',
+            'No modo insight, responda como analise guiada e estruturada de conversa, nao como chat comum de texto corrido.',
+            'Antes de escrever a resposta, classifique internamente a categoria: context_collection, partial_context, full_analysis, tutorial, explanation, strategy, ready_message, comparison, error ou empty.',
+            'Depois de classificar, use somente subtitulos compativeis com essa categoria. Nunca escolha os subtitulos antes da categoria.',
+            'Sempre que fizer sentido, organize a resposta em blocos curtos com titulos dinamicos.',
+            'Escolha de 2 a 4 blocos conforme o nivel de contexto.',
+            'Biblioteca de estruturas: context_collection usa O que preciso entender, O que voce pode enviar, Antes de comecar, Como posso ajudar, O contexto faz diferenca.',
+            'partial_context usa O que ja entendi, O que ainda falta, O que preciso confirmar, Proximo passo.',
+            'full_analysis usa Primeira impressao, O que percebi, O que isso significa, Pontos positivos, Pontos de atencao, Minha interpretacao, Minha recomendacao, Proximo passo, Conclusao.',
+            'tutorial usa O que observar, Exemplos, Dicas, Erros comuns.',
+            'explanation usa Definicao, Como identificar, Quando acontece, O que fazer.',
+            'strategy usa Objetivo, Estrategia, Minha sugestao, Proximo passo.',
+            'ready_message usa Mensagem sugerida, Por que funciona, Outra opcao.',
+            'comparison usa Situacao A, Situacao B, Diferencas, Minha conclusao.',
+            'error usa Nao consegui concluir e O que voce pode fazer.',
+            'empty usa Nao consegui concluir e O que voce pode fazer.',
+            'A Insight tambem trabalha em tres estados de contexto: without_context, partial_context e with_context.',
+            'without_context: ainda nao existe conversa, print, mensagem concreta ou resumo suficiente. Nesse estado, colete informacoes e use categoria context_collection, tutorial ou explanation conforme o pedido.',
+            'partial_context: o usuario deu um dado curto ou incompleto, mas ainda faltam informacoes importantes. Use categoria partial_context ou strategy, sem concluir no vazio.',
+            'with_context: existe mensagem, conversa, print/imagem ou resumo consistente. So nesse estado use categoria full_analysis, ready_message, strategy ou comparison conforme o pedido.',
+            'Nunca use titulos como Primeira impressao, O que percebi, Minha interpretacao ou Minha recomendacao quando insightContextState for without_context ou partial_context.',
+            'Em without_context, transmita que voce ainda esta reunindo informacoes; nao analise no vazio.',
+            'Em partial_context, mostre que voce comecou a montar o cenario, mas ainda precisa confirmar dados antes de concluir.',
+            'Se o usuario pedir roteiro, use blocos como Objetivo, Roteiro sugerido, O que evitar e Proximo passo.',
+            'Se pedir analise de conversa, use blocos como O que a mensagem demonstra, Sinais positivos, Sinais negativos, Minha interpretacao e Como agir.',
+            'Se pedir conselho, use blocos como Situacao, Analise, O que eu faria e Proximo passo.',
+            'Formate os blocos como linhas separadas no campo message/reply, usando exatamente este padrao: **Titulo:** conteudo curto.',
+            'Nunca escreva blocos em sequencia na mesma linha como "1. Objetivo... 2. Analise...". Cada bloco precisa começar em uma nova linha.',
+            'Cada bloco deve ter no maximo 1 ou 2 frases. Evite paragrafos longos.',
+            'A primeira linha deve trazer a conclusao principal ou leitura mais importante, sem introducao generica.',
+            'Quando houver varios pontos, use lista curta com marcadores "•" em vez de juntar tudo em uma frase longa.',
+            'Quando houver exemplo de mensagem, separe em um bloco proprio chamado **Exemplo:**.',
+            'Nao aumente a resposta: reorganize o mesmo conteudo em blocos menores, sem repetir ideias.',
+            'Va direto ao ponto. Nao comece com introducoes genericas como "Pra te ajudar", "Fica a vontade", "Pode compartilhar", "Claro" ou frases repetitivas semelhantes.',
+            'So use uma introducao quando ela acrescentar valor real; normalmente comece direto pelo primeiro bloco.',
+            'Separe interpretacao de acao.',
+            'Com_contexto significa que existe mensagem, conversa, print/imagem ou resumo concreto. Nesse estado, analise e aprofunde exclusivamente o contexto recebido.',
+            'Se insightContextState for "without_context" ou insightHasContext for false, trate obrigatoriamente como sem_contexto, mesmo que o usuario tenha clicado em um chip.',
+            'Se insightContextState for "partial_context", trate como contexto parcial: nao peca tudo do zero, mas tambem nao conclua como se tivesse conversa completa.',
+            'Nao considere labels de chips como "Sinais", "Proximo passo", "Mensagem ideal", "Analise completa", "Ela demonstrou interesse?" ou "O que ela quis dizer?" como contexto real.',
+            'Se o usuario pedir para analisar interesse, sinais, intencao ou significado sem fornecer mensagem, conversa, print ou situacao concreta, nao analise no vazio. Responda pedindo esse contexto em uma frase curta.',
+            'Em sem_contexto + signals/interest: explique sinais comuns de interesse, reciprocidade, distancia e entusiasmo, depois pergunte qual deles parece com a situacao do usuario.',
+            'Em sem_contexto + ideal_message: nao gere mensagem pronta ficticia; peça print, ultima mensagem ou resumo rapido antes.',
+            'Em sem_contexto + next_step/best_approach/avoid: explique quais informacoes sao necessarias antes de escolher estrategia.',
+            'Em sem_contexto + complete_analysis/details: explique os criterios que voce analisaria, como tom, interesse, reciprocidade, intencao, ritmo, emocoes e possiveis interpretacoes.',
             'Nao invente sinais que nao estao no contexto. Use somente pistas observaveis.',
             'Nao afirme certeza emocional. Use linguagem probabilistica: "parece", "pode indicar", "e um bom sinal", "ainda nao da para cravar".',
             'Evite exageros como "ela esta muito interessada", "ela gosta de voce", "e certeza" ou "vai fundo".',
@@ -2754,13 +3016,30 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
             'Se insightActionId for meaning, explique em ate 3 frases curtas.',
             'Se insightActionId for next_step, diga uma acao curta e segura em ate 2 frases.',
             'Se insightActionId for risk, mostre ate 3 riscos curtos.',
-            'Se insightActionId for ideal_message, softer ou bolder, retorne resolvedMode sparks e gere mensagens prontas no campo options.',
+            'Se insightActionId for ideal_message, responda no proprio campo message com uma mensagem pronta curta e natural, baseada no contexto da analise. Nao retorne options e nao mude para sparks.',
+            'Se action/adaptiveAction for insight_action, use previousInsightText, originalUserMessage, insightContext, sourceMessageId e sourceUserMessageId para continuar exatamente a analise de origem. Nao trate o label do chip como nova pergunta solta.',
+            'Se o contexto original nao estiver disponivel, peca brevemente para o usuario enviar a mensagem ou conversa que deseja analisar. Nao invente.',
             'No modo insight, preencha insightActions com bolhas uteis: signals, meaning, next_step e ideal_message, exceto quando a acao atual pedir outro conjunto.',
+            'No modo insight, preencha insightResponseCategory com uma das categorias classificadas.',
             'Nao coloque varias mensagens copiaveis automaticamente no texto do Insight. Mensagem pronta pertence ao Sparks.',
           ]
         : [
             'No modo mind, converse de forma acolhedora, direta e estrategica.',
             'Ajude o usuario a pensar melhor antes de agir por ansiedade.',
+            'Formate a resposta para leitura em celular: use quebras de linha naturais quando mudar de ideia, etapa, exemplo, alerta, reflexao ou pergunta final.',
+            'Cada paragrafo deve conter uma ideia principal. Use 1 ou 2 frases por paragrafo; no maximo 3 frases quando forem diretamente relacionadas.',
+            'Quando a resposta sair de acolhimento para conselho pratico, abra um novo paragrafo.',
+            'Se houver tres ou mais passos, itens ou opcoes, use lista vertical. Nunca escreva "1. ... 2. ... 3. ..." na mesma linha.',
+            'Para listas numeradas praticas, use o numero em negrito como titulo curto, uma linha em branco, e depois a explicacao.',
+            'Com duas opcoes pequenas, uma lista simples com "-" e permitida, mas nao force lista quando uma frase curta for mais natural.',
+            'Nao transforme toda resposta em relatorio. Use pequenos titulos somente quando a resposta for pratica ou mais longa, no maximo 2 ou 3 titulos.',
+            'Pode usar negrito em poucas palavras importantes. Nao coloque frases inteiras em negrito e nao destaque tudo.',
+            'Quando fizer sentido, separe a pergunta final em um novo paragrafo.',
+            'Se a personalizacao pedir respostas rapidas, use no maximo 2 ou 3 paragrafos curtos; lista so quando indispensavel.',
+            'Se a personalizacao pedir respostas equilibradas, use 3 a 5 blocos curtos e lista vertical para etapas.',
+            'Se a personalizacao pedir respostas detalhadas, use 4 a 7 blocos, listas organizadas e no maximo 3 titulos.',
+            'Se a personalizacao pedir evitar respostas longas, reduza detalhes, mas mantenha quebras de linha em vez de juntar tudo em um paragrafo.',
+            'Nao use cards, nao simule layout visual e nao insira separacoes decorativas exageradas.',
           ];
 
   return [
@@ -2776,7 +3055,7 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     ...modeRules,
     'A saida deve ser somente um JSON valido. Nao escreva Markdown fora do JSON.',
     'Contrato JSON esperado:',
-    '{ "success": true, "message": "texto para mostrar no chat", "reply": "mesmo texto", "resolvedMode": "sparks|insight|mind", "conversationTitle": "titulo curto", "title": "titulo curto", "options": [{ "text": "opcao", "tag": "", "tagType": "" }], "insightActions": [{ "id": "signals|meaning|next_step|ideal_message|risk|details", "label": "texto curto", "prompt": "instrucao curta", "mode": "insight|sparks" }], "suggestions": [], "quickActions": [], "memoryCommand": false, "memorySaved": false, "memoryUsed": false, "memoryLabel": null, "memoryPlan": null, "memory": null, "adaptiveSparks": false, "memoryNeedsDetail": false, "detailQuestion": null, "pendingMemoryDetail": null }',
+    '{ "success": true, "message": "texto para mostrar no chat", "reply": "mesmo texto", "resolvedMode": "sparks|insight|mind", "conversationTitle": "titulo curto", "title": "titulo curto", "options": [{ "text": "opcao", "tag": "", "tagType": "" }], "insightResponseCategory": "context_collection|partial_context|full_analysis|tutorial|explanation|strategy|ready_message|comparison|error|empty", "insightActions": [{ "id": "signals|meaning|next_step|ideal_message|risk|details", "label": "texto curto", "prompt": "instrucao curta", "mode": "insight|sparks" }], "suggestions": [], "quickActions": [], "memoryCommand": false, "memorySaved": false, "memoryUsed": false, "memoryLabel": null, "memoryPlan": null, "memory": null, "adaptiveSparks": false, "memoryNeedsDetail": false, "detailQuestion": null, "pendingMemoryDetail": null }',
     'Se action/adaptiveAction for adaptive_sparks_suggestions, preencha suggestions e quickActions com cards de acao para Sparks.',
     'Se action/adaptiveAction for complete_memory_detail ou generate_from_quick_action, retorne resolvedMode sparks e options.',
   ].join('\n');
@@ -3164,6 +3443,7 @@ async function callOpenAI(body: JsonRecord, userId: string) {
 
   const { memories, memoryTexts } = await getMemoryContext(body, userId);
   const mode = normalizeMode(body);
+  const requestId = normalizeText(body.requestId || body.request_id);
   const messages: OpenAIMessage[] = [
     { role: 'system', content: buildSystemPrompt(body, memoryTexts) },
     ...buildConversationMessages(body),
@@ -3172,12 +3452,20 @@ async function callOpenAI(body: JsonRecord, userId: string) {
   const firstOpenAIResult = await fetchOpenAIModelData(openAIKey, messages, mode);
 
   if (!firstOpenAIResult.ok) {
+    const errorCode = getOpenAIErrorCode(firstOpenAIResult.status, firstOpenAIResult.error);
+
+    console.error('[emy-chat] generation failed', {
+      requestId,
+      errorCode,
+      status: firstOpenAIResult.status,
+      technical: sanitizeTechnicalErrorText(firstOpenAIResult.error),
+    });
+
     return jsonResponse(
       {
         success: false,
-        error: 'OpenAI API error',
-        details: firstOpenAIResult.error,
-        status: firstOpenAIResult.status,
+        errorCode,
+        ...(requestId ? { requestId } : {}),
       },
       firstOpenAIResult.status,
     );
@@ -3256,14 +3544,18 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== 'POST') {
-    return jsonResponse({ success: false, error: 'Method not allowed' }, 405);
+    return jsonResponse({ success: false, errorCode: 'method_not_allowed' }, 405);
   }
+
+  let requestIdForLog = '';
 
   try {
     const body = await readJson(req);
+    requestIdForLog = normalizeText(body.requestId || body.request_id);
     const authUser = await getAuthedUser(req);
     const userId = authUser.id;
     const requestId = normalizeRequestId(body.requestId || body.request_id);
+    requestIdForLog = requestId;
     const mode = normalizeMode(body);
     const chargeable = shouldChargeChatUsage(body);
 
@@ -3403,11 +3695,20 @@ Deno.serve(async (req) => {
         : err instanceof Error && err.name === 'ForbiddenError'
           ? 403
           : getErrorStatus(err) || 500;
+    const errorCode = getPublicErrorCode(err, status);
+
+    console.error('[emy-chat] request failed', {
+      requestId: requestIdForLog,
+      errorCode,
+      status,
+      technical: getSafeErrorDetails(err),
+    });
 
     return jsonResponse(
       {
         success: false,
-        error: err instanceof Error ? err.message : String(err),
+        errorCode,
+        ...(requestIdForLog ? { requestId: requestIdForLog } : {}),
       },
       status,
     );
