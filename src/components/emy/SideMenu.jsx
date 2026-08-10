@@ -3362,7 +3362,7 @@ const isConversationArchived = (conv) => {
   return (
     <>
       <AnimatePresence>
-        {(isOpen || isDesktop) && (
+        {isDesktop && (isOpen || isDesktop) && (
           <>
             <motion.div
               className="fixed inset-0 z-40 md:hidden"

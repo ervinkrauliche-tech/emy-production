@@ -832,6 +832,7 @@ function EmyPlusPanel({ open, onSelect, currentPlan = 'free' }) {
 
 export default function ChatHeader({
   onMenuOpen,
+  topMenuExpanded = false,
   onAction,
   messages = [],
   isTyping = false,
@@ -1078,9 +1079,16 @@ export default function ChatHeader({
     <>
       <div className="relative z-[60] w-full flex items-center justify-between gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
         <motion.button
-          whileTap={{ scale: 1.05 }}
-          onClick={onMenuOpen}
-          className="w-10 h-10 flex items-center justify-center flex-shrink-0 md:hidden"
+          whileTap={{ scale: 0.94 }}
+          animate={{ y: topMenuExpanded ? 58 : 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          onClick={() => {
+            window.dispatchEvent(new CustomEvent('emy:toggle-top-navigation'));
+            setConvOpen(false);
+            setModeOpen(false);
+            setPlusOpen(false);
+          }}
+          className="md:hidden w-10 h-10 flex items-center justify-center flex-shrink-0"
           style={{
             background: 'transparent',
             border: 'none',
@@ -1088,9 +1096,9 @@ export default function ChatHeader({
             backdropFilter: 'none',
             WebkitBackdropFilter: 'none',
           }}
-          aria-label="Abrir menu"
+          aria-label="Abrir menu superior"
         >
-          <Menu className="w-[18px] h-[18px]" style={{ color: '#A0A6B0' }} />
+          <Menu className="w-[18px] h-[18px]" style={{ color: '#E8EAF0' }} />
         </motion.button>
 
         <div

@@ -138,6 +138,7 @@ function ConversationTitleHeader({
   hasVisibleOptions = false,
   titleIsGeneric = false,
   usageChip = null,
+  creationChips = [],
 }) {
   const safeTitle = currentTitle ? normalizeConversationTitle(currentTitle) : '';
   const hasSavedTitle = Boolean(safeTitle && !titleIsGeneric);
@@ -224,6 +225,28 @@ function ConversationTitleHeader({
         >
           {subtitle}
         </p>
+
+        {Array.isArray(creationChips) && creationChips.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+            {creationChips.map((chip, index) => (
+              <span
+                key={`${chip}-${index}`}
+                className="inline-flex max-w-[150px] items-center rounded-full px-2.5 py-1 text-[10px] font-extrabold leading-none"
+                style={{
+                  color: index === creationChips.length - 1 ? '#D4AF37' : 'rgba(232,235,244,0.82)',
+                  background: 'rgba(11,13,18,0.42)',
+                  border: index === creationChips.length - 1
+                    ? '1px solid rgba(212,175,55,0.18)'
+                    : '1px solid rgba(255,255,255,0.055)',
+                  backdropFilter: 'blur(10px)',
+                  WebkitBackdropFilter: 'blur(10px)',
+                }}
+              >
+                <span className="truncate">{chip}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
         <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
           <button

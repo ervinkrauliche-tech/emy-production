@@ -75,6 +75,16 @@ Não ignore o contexto personalizado.`
         : baseInternalPrompt;
 
       const isContextOnly = Boolean(choice.contextOnly || suggestion.contextOnly);
+      const isWithoutContext = Boolean(
+        choice.withoutContext ||
+        choice.noCustomContext ||
+        choice.noUserContext ||
+        choice.contextMode === 'without_context' ||
+        suggestion.withoutContext ||
+        suggestion.noCustomContext ||
+        suggestion.noUserContext ||
+        suggestion.contextMode === 'without_context'
+      );
       const styleLabel = isContextOnly ? '' : String(choice.label || '').trim();
       const actionType = normalizeActionType(suggestion, choice);
       const actionPrompt = String(suggestion.prompt || choice.actionPrompt || internalPrompt || '').trim();
@@ -104,12 +114,12 @@ Não ignore o contexto personalizado.`
             actionType,
           }
         : null;
-
       sendToEmy(displayText, null, {
         overrideMode: 'sparks',
         payloadExtras: {
           adaptiveAction: 'generate_from_adaptive_choice',
           action: 'generate_from_adaptive_choice',
+          forceGenerateOptions: true,
           message: internalPrompt,
           suggestion,
           prompt: internalPrompt,
@@ -158,6 +168,10 @@ Não ignore o contexto personalizado.`
           extraContext: cleanContext,
           contextText: cleanContext,
           context: cleanContext,
+          withoutContext: isWithoutContext,
+          noCustomContext: isWithoutContext,
+          noUserContext: isWithoutContext,
+          contextMode: isWithoutContext ? 'without_context' : undefined,
 
           ignoreMemories,
           useMemories,

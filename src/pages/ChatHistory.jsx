@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, MessageSquare, Search, MoreVertical, Clock3, Pencil, X } from 'lucide-react';
+import { MessageSquare, Search, MoreVertical, Clock3, Pencil, X } from 'lucide-react';
 import { format } from 'date-fns';
 import ConversationMenu from '@/components/emy/ConversationMenu';
 import { getConversationDisplayTitle } from '@/utils/conversationUtils';
@@ -382,7 +382,6 @@ function HeaderConversationMenu({
 export default function ChatHistory() {
   const [search, setSearch] = React.useState('');
   const [menuOpen, setMenuOpen] = React.useState(null);
-  const [headerMenuOpen, setHeaderMenuOpen] = React.useState(false);
   const [editingMode, setEditingMode] = React.useState(false);
   const searchInputRef = React.useRef(null);
 
@@ -488,82 +487,7 @@ export default function ChatHistory() {
             '0 26px 80px rgba(0,0,0,0.58), 0 0 34px rgba(122,62,255,0.045)',
         }}
       >
-        <div
-          className="relative z-30 flex items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-2.5 flex-shrink-0"
-          style={{
-          background:
-              'linear-gradient(180deg, #13161E, #11141B)',
-            borderBottom: '1px solid rgba(255,255,255,0.045)',
-          }}
-        >
-          <Link to={createPageUrl('Home')} className="no-underline">
-            <motion.div
-              whileTap={{ scale: 0.92 }}
-              aria-label="Voltar"
-            className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
-              style={{
-                backgroundColor: 'rgba(255,255,255,0.032)',
-                border: '1px solid rgba(255,255,255,0.060)',
-                boxShadow: '0 10px 24px rgba(0,0,0,0.20)',
-              }}
-            >
-              <ArrowLeft className="w-[17px] h-[17px]" style={{ color: '#E8EAF0' }} />
-            </motion.div>
-          </Link>
-
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[19px] font-extrabold tracking-[-0.035em] leading-tight text-white">
-              Conversas
-            </h1>
-            <p className="text-[10.5px] mt-0.5" style={{ color: '#596173' }}>
-              Histórico organizado pela Emy
-            </p>
-          </div>
-
-          <div className="relative flex items-center gap-2">
-            {editingMode && (
-              <motion.span
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="hidden sm:inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold"
-                style={{
-                  color: '#D4AF37',
-                  background: 'rgba(212,175,55,0.060)',
-                  border: '1px solid rgba(212,175,55,0.13)',
-                }}
-              >
-                Editando
-              </motion.span>
-            )}
-
-            <motion.button
-              whileTap={{ scale: 0.90 }}
-              type="button"
-              onClick={() => setHeaderMenuOpen((current) => !current)}
-              className="w-7 h-7 flex items-center justify-center"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: headerMenuOpen ? '#D4AF37' : '#8E95A8',
-              }}
-              aria-label="Opções das conversas"
-            >
-              <MoreVertical size={17} strokeWidth={2.15} />
-            </motion.button>
-
-            <HeaderConversationMenu
-              open={headerMenuOpen}
-              editingMode={editingMode}
-              onToggleEditing={() => setEditingMode((current) => !current)}
-              onClose={() => setHeaderMenuOpen(false)}
-              onFocusSearch={() => {
-                setTimeout(() => searchInputRef.current?.focus?.(), 40);
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="px-5 py-2.5 flex-shrink-0">
+        <div className="px-5 pt-16 pb-2.5 flex-shrink-0">
           <motion.div
             animate={{
               borderColor: search.trim()

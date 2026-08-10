@@ -697,20 +697,27 @@ function CreditsCard({ credits, planCfg, onBuy, flat = false }) {
   );
 }
 
-export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpenSubscription }) {
+export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpenSubscription, asPage = false }) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [isFloatingLayout, setIsFloatingLayout] = useState(() => {
+    if (asPage) return false;
     if (typeof window === 'undefined') return false;
     const width = Number(window.visualViewport?.width || window.innerWidth || 0);
     return width >= 768;
   });
+  const effectiveOpen = asPage || isOpen;
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
 
     const updateLayout = () => {
+      if (asPage) {
+        setIsFloatingLayout(false);
+        return;
+      }
+
       const width = Number(window.visualViewport?.width || window.innerWidth || 0);
       setIsFloatingLayout(width >= 768);
     };
@@ -723,10 +730,10 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
       window.removeEventListener('resize', updateLayout);
       window.visualViewport?.removeEventListener?.('resize', updateLayout);
     };
-  }, []);
+  }, [asPage]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!effectiveOpen) return;
 
     let active = true;
 
@@ -763,7 +770,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
       active = false;
       window.removeEventListener('emy:user-updated', handleUserUpdated);
     };
-  }, [isOpen]);
+  }, [effectiveOpen]);
 
   const displayName = getDisplayName(user);
   const firstName = getFirstName(displayName);
@@ -820,22 +827,27 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
   return (
     <>
       <AnimatePresence>
-        {isOpen && (
+        {effectiveOpen && (
           <motion.div
-            className={`fixed inset-0 z-[80] hide-scrollbar ${
-              isFloatingLayout
+            className={`hide-scrollbar ${
+              asPage
+                ? 'relative z-10 min-h-screen overflow-y-auto'
+                : `fixed inset-0 z-[80] ${
+                    isFloatingLayout
                 ? 'flex items-center justify-center overflow-hidden px-4 py-5'
                 : 'overflow-y-auto'
+                  }`
             }`}
             style={{
               background: isFloatingLayout
                 ? 'rgba(3,5,9,0.30)'
                 : 'radial-gradient(circle at 50% 0%, rgba(212,175,55,0.045), transparent 26%), #0B0D12',
+              paddingBottom: asPage ? 'calc(86px + env(safe-area-inset-bottom))' : undefined,
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={isFloatingLayout ? onClose : undefined}
+            onClick={!asPage && isFloatingLayout ? onClose : undefined}
           >
             <div
   className={`${
@@ -868,6 +880,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
   }
   onClick={(event) => event.stopPropagation()}
 >
+                {!asPage && (
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.92 }}
@@ -890,6 +903,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                 >
                   <ArrowLeft size={18} strokeWidth={2.05} />
                 </motion.button>
+                )}
 
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}

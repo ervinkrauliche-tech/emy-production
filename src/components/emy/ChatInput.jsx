@@ -1788,7 +1788,7 @@ function SparksBar({
                   onKeyDown={handleKeyDown}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
-                  placeholder="Me conta..."
+                  placeholder="Conte o contexto para a Emy..."
                   rows={1}
                   disabled={disabled}
                   className="flex-1 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-center"
@@ -2163,6 +2163,7 @@ function NormalBar({
   cameraRef,
   autoFocus,
   initialAttachOpenKey,
+  emyMode = 'sparks',
   isSparksSession,
   onBackToSparks,
   attachedImage,
@@ -2542,6 +2543,32 @@ function NormalBar({
 
   const hasText = text.trim().length > 0 || !!attachedImage;
   const sendBlocked = disabled || isResponding;
+  const inputModeMeta = {
+    insight: {
+      label: 'Emy Insight',
+      detail: 'Interpretando o que você digitar',
+      color: '#8DD7FF',
+      icon: Brain,
+    },
+    mind: {
+      label: 'Emy Mind',
+      detail: 'Conversando com você',
+      color: '#C4B5FD',
+      icon: Heart,
+    },
+    sparks: {
+      label: 'Emy Sparks',
+      detail: 'Criando mensagens',
+      color: '#D4AF37',
+      icon: Sparkles,
+    },
+  }[emyMode] || {
+    label: 'Emy',
+    detail: 'Conversando com você',
+    color: '#C4B5FD',
+    icon: Sparkles,
+  };
+  const InputModeIcon = inputModeMeta.icon;
 
   const handleSend = () => {
     if (!hasText || sendBlocked) return;
@@ -2704,6 +2731,38 @@ function NormalBar({
         </AnimatePresence>
 
         <AnimatePresence>
+          {!pendingContextMode && emyMode !== 'sparks' && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.18 }}
+              className="mx-auto mb-1.5 flex w-full max-w-[520px] items-center justify-start px-5 sm:px-6 lg:px-9"
+            >
+              <div
+                className="inline-flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1"
+                style={{
+                  color: inputModeMeta.color,
+                  background: 'rgba(10,12,18,0.46)',
+                  border: `1px solid ${inputModeMeta.color}30`,
+                  boxShadow: `0 8px 18px rgba(0,0,0,0.18), 0 0 12px ${inputModeMeta.color}12`,
+                  backdropFilter: 'blur(14px)',
+                  WebkitBackdropFilter: 'blur(14px)',
+                }}
+              >
+                <InputModeIcon size={12.5} strokeWidth={2.2} />
+                <span className="truncate text-[10.5px] font-black">
+                  {inputModeMeta.label}
+                </span>
+                <span className="hidden text-[10px] font-semibold sm:inline" style={{ color: 'rgba(232,235,244,0.58)' }}>
+                  {inputModeMeta.detail}
+                </span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
           {hasSparksMemory && !pendingContextMode && (
             <ActiveMemoryBadge
               visible
@@ -2718,24 +2777,24 @@ function NormalBar({
               focused
                 ? {
                     boxShadow:
-                      '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)',
+                      '0 0 18px rgba(122,62,255,0.15), 0 10px 30px rgba(0,0,0,0.38)',
                   }
-                : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
+                : { boxShadow: '0 8px 26px rgba(0,0,0,0.30)' }
             }
             transition={{ duration: 0.22 }}
-            className="flex flex-1 min-w-0 items-end gap-2 rounded-[24px] px-2.5 min-h-[40px] relative z-30"
+            className="flex flex-1 min-w-0 items-end gap-2.5 rounded-[26px] px-3 min-h-[48px] relative z-30"
             style={{
-              background: 'rgba(17,19,26,0.90)',
+              background: 'linear-gradient(180deg, rgba(22,24,32,0.94), rgba(13,15,22,0.92))',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
               border: focused
-                ? '1px solid rgba(160,165,180,0.16)'
+                ? '1px solid rgba(167,139,250,0.24)'
                 : attachOpen
-                ? '1px solid rgba(160,165,180,0.13)'
-                : '1px solid rgba(160,165,180,0.095)',
+                ? '1px solid rgba(160,165,180,0.15)'
+                : '1px solid rgba(255,255,255,0.12)',
               alignItems: 'flex-end',
-              paddingTop: 6,
-              paddingBottom: 6,
+              paddingTop: 7,
+              paddingBottom: 7,
             }}
           >
           <motion.button
@@ -2780,18 +2839,18 @@ function NormalBar({
             onKeyDown={handleKeyDown}
             onFocus={handleTextareaFocus}
             onBlur={() => setFocused(false)}
-            placeholder={pendingContextMode ? pendingContextPlaceholder : 'Me conta...'}
+            placeholder={pendingContextMode ? pendingContextPlaceholder : 'Me conta o que aconteceu...'}
             rows={1}
             className="flex-1 min-w-0 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-end"
             style={{
               width: '100%',
-              height: 22,
-              minHeight: 22,
+              height: 24,
+              minHeight: 24,
               maxHeight: 96,
               overflowY: 'hidden',
               overflowX: 'hidden',
               textOverflow: 'ellipsis',
-              lineHeight: '22px',
+              lineHeight: '24px',
               paddingTop: 0,
               paddingBottom: 0,
               display: 'block',
@@ -3259,6 +3318,7 @@ export default function ChatInput({
               cameraRef={cameraRef}
               autoFocus={forceText}
               initialAttachOpenKey={attachOpenKey}
+              emyMode={emyMode}
               isSparksSession={emyMode === 'sparks'}
               onExitSparks={onExitSparks}
               onBackToSparks={handleBackToSparks}

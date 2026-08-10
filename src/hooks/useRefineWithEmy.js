@@ -168,7 +168,7 @@ export function useRefineWithEmy({ sendToEmy, sparksMemory } = {}) {
       );
       const previousGeneratedOptions = getOptionTexts(refinementContext.message?.options);
       const originalGoalLine = buildOriginalGoalLine(originalActionType, originalActionLabel);
-      const visibleMessage = `Ajustar tom · ${tone.label}\n"${cleanBase}"`;
+      const visibleMessage = selectedOptionText || cleanBase;
       const recentImportantMessages = [
         sourceUserMessage,
         originalUserIntent,

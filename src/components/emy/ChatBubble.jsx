@@ -1400,7 +1400,7 @@ function OptionPill({
   );
 }
 
-function SparksBubble({ message, onAction, isLatest }) {
+function SparksBubble({ message, onAction, isLatest, sceneMode = false, hideOptions = false }) {
   const [selectedOption, setSelectedOption] = useState(null);
   const [expandedWelcomeActionId, setExpandedWelcomeActionId] = useState(null);
 
@@ -1621,8 +1621,18 @@ function SparksBubble({ message, onAction, isLatest }) {
       </AnimatePresence>
 
       {/* Cards individuais */}
-      {options.length > 0 && (
-        <div className="flex flex-col" style={{ gap: 6 }}>
+      {options.length > 0 && !hideOptions && (
+        <div
+          className="flex flex-col"
+          style={{
+            gap: sceneMode ? 10 : 6,
+            width: sceneMode ? 'min(48vw, 410px)' : undefined,
+            maxWidth: sceneMode ? '100%' : undefined,
+            marginLeft: sceneMode ? 'auto' : undefined,
+            marginRight: sceneMode ? 4 : undefined,
+            paddingTop: sceneMode ? 'clamp(34px, 7dvh, 74px)' : 0,
+          }}
+        >
           {options.map((opt, i) => {
             const optionKey = `${i}-${opt.text}`;
             const isSelected = selectedOption === optionKey;
@@ -3563,7 +3573,7 @@ function isTimestampRevealBlockedTarget(target) {
   );
 }
 
-export default function ChatBubble({ message, index, onAction, isLatest }) {
+export default function ChatBubble({ message, index, onAction, isLatest, sceneMode = false, hideSparksOptions = false }) {
   useChatMessageTextSize();
 
   const safeMessage = recoverMessageFromRawJson(message);
@@ -3718,7 +3728,7 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
 
   return (
     <motion.div
-      className={'flex ' + (isUser ? 'justify-end' : 'justify-start') + ' mb-1.5'}
+      className={'flex ' + (isUser ? 'justify-end' : 'justify-start') + ' mb-1'}
       initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
       animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
       transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
@@ -3726,8 +3736,20 @@ export default function ChatBubble({ message, index, onAction, isLatest }) {
     >
       {isSparks ? (
         // Sparks: sem container/bolha envolvendo, ocupa toda a largura
-        <div className="w-full">
-          <SparksBubble message={safeMessage} onAction={onAction} isLatest={isLatest} />
+        <div
+          className="w-full"
+          style={{
+            maxWidth: sceneMode ? '100%' : undefined,
+            marginLeft: sceneMode ? 'auto' : undefined,
+          }}
+        >
+          <SparksBubble
+            message={safeMessage}
+            onAction={onAction}
+            isLatest={isLatest}
+            sceneMode={sceneMode}
+            hideOptions={hideSparksOptions}
+          />
           <MessageTimestamp message={safeMessage} align="left" visible={timestampVisible} />
         </div>
       ) : isUser ? (

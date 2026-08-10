@@ -62,6 +62,19 @@ O botão da Emy no topo do chat deve:
 - o círculo da Emy deve ficar estático, sem pulsar ou animar
 - o botão de menu lateral e o botão de opções do chat devem usar ícones brancos/claros
 
+## Grade mobile da personagem Emy
+Ao posicionar a personagem Emy no chat mobile:
+- barra superior ocupa 6–8% da altura
+- mensagens ocupam 8–58% da altura
+- zona da Emy ocupa 52–88% da altura, ancorada à base e abaixo das mensagens
+- campo de mensagem ocupa 88–96% da altura
+- manter margem inferior segura de 4–6%
+- a Emy não deve cobrir mensagens
+- somente braços/mãos podem sobrepor o campo em interações específicas
+- bolhas usam margens laterais de cerca de 7%
+- bolhas têm largura usual até 68%, podendo chegar a 76% em textos longos
+- a última mensagem deve permanecer acima da zona protegida ou o chat deve rolar
+
 ## Perfil
 A tela de Perfil deve seguir o mesmo padrão novo:
 - avatar grande centralizado

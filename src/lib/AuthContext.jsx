@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { emyApi } from '@/api/emyBackendClient';
 import { getSupabaseClient, supabaseConfig } from '@/api/supabaseClient';
+import { applyLocalDevPlanOverride } from '@/utils/devPlanOverride';
 import { clearUserScopedLocalState } from '@/utils/userScopedLocalState';
 
 const AuthContext = createContext();
@@ -152,7 +153,7 @@ export const AuthProvider = ({ children }) => {
       setSession(currentSession);
     }
 
-    setUser(currentUser);
+    setUser(applyLocalDevPlanOverride(currentUser));
     setIsAuthenticated(Boolean(currentUser?.id || currentSession?.user?.id));
     setAuthError(null);
   }, []);

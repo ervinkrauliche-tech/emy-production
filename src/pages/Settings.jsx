@@ -448,6 +448,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
         }}
       />
 
+      {embedded && (
       <div
         className="relative z-30 flex items-start gap-3 px-5 pt-5 pb-4 flex-shrink-0 pointer-events-none"
         style={{
@@ -506,19 +507,21 @@ export default function Settings({ embedded = false, onClose } = {}) {
           </p>
         </div>
       </div>
+      )}
 
       <div
         className="flex-1 min-h-0 overflow-y-auto hide-scrollbar relative z-10 px-5"
+        data-emy-feed-swipe-surface="true"
         style={{
           WebkitOverflowScrolling: 'touch',
           overscrollBehaviorY: 'contain',
           touchAction: 'pan-y',
+          paddingTop: embedded ? 0 : 40,
           paddingBottom: embedded
             ? 'calc(20px + env(safe-area-inset-bottom))'
             : 'calc(22px + env(safe-area-inset-bottom))',
         }}
         onWheel={(event) => event.stopPropagation()}
-        onTouchMove={(event) => event.stopPropagation()}
       >
         <SettingsSection title="Plano" icon={Gem} {...getSectionState('Plano')}>
           <SettingRow

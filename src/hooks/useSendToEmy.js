@@ -12,6 +12,7 @@ import {
   getSafeChatErrorMessage,
   getTechnicalErrorDetails,
 } from '@/utils/emyErrorMessages';
+import { applyLocalDevPlanOverride, isLocalDevPlanOverrideActive } from '@/utils/devPlanOverride';
 
 const isLimitError = (err) => {
   if (classifyEmyError(err) === 'usage_blocked') return true;
@@ -1686,6 +1687,40 @@ function createLocalMessageId(prefix = 'msg') {
   return `${prefix}_${randomId}`;
 }
 
+function normalizeCreationTimelineEvents(events = [], { now = '', ownerUserId = '' } = {}) {
+  if (!Array.isArray(events)) return [];
+
+  return events
+    .map((event, index) => {
+      if (!event || typeof event !== 'object') return null;
+
+      const label = String(event.label || event.title || '').trim();
+      const text = String(event.text || event.body || '').trim();
+      const type = String(event.type || 'event').trim();
+
+      if (!label && !text) return null;
+
+      return {
+        id: createLocalMessageId(`spark_event_${type || index}`),
+        role: 'system',
+        mode: 'sparks_action_log',
+        content: [label, text].filter(Boolean).join('\n'),
+        timestamp: now,
+        ownerUserId,
+        sparkActionLog: true,
+        sparkActionType: type,
+        sparkActionLabel: label,
+        selectedOptionText: text,
+        optionIndex: event.optionIndex !== null && event.optionIndex !== undefined && Number.isFinite(Number(event.optionIndex))
+          ? Number(event.optionIndex)
+          : null,
+        fromTone: event.fromTone || null,
+        toTone: event.toTone || null,
+      };
+    })
+    .filter(Boolean);
+}
+
 function getRecentUserMessages(messages = [], currentText = '') {
   const previous = (Array.isArray(messages) ? messages : [])
     .filter((message) => message?.role === 'user')
@@ -2183,6 +2218,10 @@ export function createSendToEmy({
     const safeImageBase64 = imageData?.imageBase64 ? await compressImageBase64(imageData.imageBase64) : null;
     if (!isRequestStillActive()) { releaseRequest(); return; }
 
+    const timelineMessages = normalizeCreationTimelineEvents(payloadExtras.timelineEvents, {
+      now,
+      ownerUserId: currentUser.id,
+    });
     const userMessage = {
       id: createLocalMessageId('user'),
       role: 'user',
@@ -2200,7 +2239,7 @@ export function createSendToEmy({
       messages,
       payloadExtras.insightActionUsage
     );
-    const newMessages = [...messagesWithInsightUsage, userMessage];
+    const newMessages = [...messagesWithInsightUsage, ...timelineMessages, userMessage];
     setMessages(newMessages);
     setIsTyping(true);
     const responseVisualStartedAt = Date.now();
@@ -2210,6 +2249,8 @@ export function createSendToEmy({
     const activeResolvedMode = overrideMode || emyMode;
 
     const isExplicitSparksAction =
+      payloadExtras?.adaptiveAction === 'generate_from_adaptive_choice' ||
+      payloadExtras?.action === 'generate_from_adaptive_choice' ||
       payloadExtras?.adaptiveAction === 'generate_from_quick_action' ||
       payloadExtras?.action === 'generate_from_quick_action' ||
       payloadExtras?.adaptiveAction === 'refine_sparks_option' ||
@@ -2217,11 +2258,14 @@ export function createSendToEmy({
       payloadExtras?.featureAction === 'refine_sparks_option' ||
       payloadExtras?.source === 'adaptive_sparks';
 
-    const shouldGenerateSparksOptions =
-      Boolean(emyIntentClassification.shouldGenerateOptions) ||
-      isExplicitSparksAction ||
-      Boolean(payloadExtras?.forceGenerateOptions);
     const isSparksRequest = activeResolvedMode === 'sparks' || isExplicitSparksAction;
+    const shouldGenerateSparksOptions =
+      isSparksRequest &&
+      (
+        Boolean(emyIntentClassification.shouldGenerateOptions) ||
+        isExplicitSparksAction ||
+        Boolean(payloadExtras?.forceGenerateOptions)
+      );
     const isManualSparksTextRequest =
       activeResolvedMode === 'sparks' &&
       !isExplicitSparksAction &&
@@ -2385,6 +2429,7 @@ export function createSendToEmy({
       delete remotePayloadExtras.personalization;
       delete remotePayloadExtras.personalizationInstructions;
       delete remotePayloadExtras.sparkPreferences;
+      delete remotePayloadExtras.timelineEvents;
       delete remotePayloadExtras.emoji;
       delete remotePayloadExtras.emojiMode;
       delete remotePayloadExtras.emojiPreference;
@@ -2433,7 +2478,7 @@ export function createSendToEmy({
       };
 
       const planForOptions = String(updatedUser?.plan || 'free').toLowerCase();
-      const maxOptions = planForOptions === 'free' ? 3 : 5;
+      const maxOptions = planForOptions === 'free' ? 3 : 4;
       const customContextText = firstText(
         payloadExtras?.customContext,
         payloadExtras?.contextText,
@@ -2533,7 +2578,8 @@ export function createSendToEmy({
       };
 
       let data = await invokeEmyChat(payload);
-      if (!data || !isRequestStillActive()) return;
+      if (!isRequestStillActive()) return;
+      if (!data) throw new Error('Resposta vazia da Emy');
 
       let responseMode =
         forcedResponseMode === 'mind' || forcedResponseMode === 'insight'
@@ -2700,7 +2746,7 @@ export function createSendToEmy({
       startAutoScroll();
 
       const usage = data?.usage && typeof data.usage === 'object' ? data.usage : {};
-      const updatedLocalUser = buildUserFromUsage(updatedUser, usage);
+      const updatedLocalUser = applyLocalDevPlanOverride(buildUserFromUsage(updatedUser, usage));
       if (!isRequestStillActive()) return;
 
       setUser((prev) => ({ ...prev, ...updatedLocalUser }));
@@ -2725,7 +2771,11 @@ export function createSendToEmy({
     } catch (err) {
       if (!isRequestStillActive()) return;
 
-      if (isLimitError(err)) {
+      const shouldUseLocalDevSparksFallback =
+        isLocalDevPlanOverrideActive() &&
+        shouldGenerateSparksOptions;
+
+      if (isLimitError(err) && !shouldUseLocalDevSparksFallback) {
         pendingCreditMessageRef.current = null;
         setLimitModalOpen(true);
         return;
@@ -2738,9 +2788,9 @@ export function createSendToEmy({
         error: err,
       });
 
-      if (ENABLE_UNCHARGED_FRONTEND_SPARKS_FALLBACK && shouldGenerateSparksOptions) {
+      if ((ENABLE_UNCHARGED_FRONTEND_SPARKS_FALLBACK || shouldUseLocalDevSparksFallback) && shouldGenerateSparksOptions) {
         const planForOptions = String(updatedUser?.plan || 'free').toLowerCase();
-        const maxOptions = planForOptions === 'free' ? 3 : 5;
+        const maxOptions = planForOptions === 'free' ? 3 : 4;
         const fallbackConversationHistory = buildRecentConversationForEmy(messages);
         const fallbackCurrentCounterpartMessage = extractCounterpartMessageFromText(userText);
         const fallbackLatestCounterpartMessage = getLatestCounterpartMessage(messages, userText);

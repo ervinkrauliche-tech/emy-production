@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { createPageUrl } from '@/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft,
   Check,
   Sparkles,
   Star,
@@ -157,56 +154,6 @@ function isLocalPurchaseTestEnabled() {
     hostname === '0.0.0.0' ||
     hostname.startsWith('192.168.') ||
     hostname.endsWith('.local')
-  );
-}
-
-function PageHeader({ activePlan }) {
-  const plan = normalizePlan(activePlan);
-  const theme = PLAN_THEME[plan];
-
-  return (
-    <div
-      className="relative z-10 flex items-center justify-between px-4 pb-4 flex-shrink-0"
-      style={{ paddingTop: 'calc(18px + env(safe-area-inset-top))' }}
-    >
-      <Link to={createPageUrl('Home')}>
-        <motion.div
-          whileTap={{ scale: 0.88 }}
-          whileHover={{ x: -1 }}
-          aria-label="Voltar"
-          className="w-10 h-10 flex items-center justify-center"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            boxShadow: 'none',
-            backdropFilter: 'none',
-            WebkitBackdropFilter: 'none',
-          }}
-        >
-          <ArrowLeft className="w-[17px] h-[17px]" style={{ color: '#A0A6B0' }} />
-        </motion.div>
-      </Link>
-
-      <div className="flex flex-col items-center min-w-0">
-        <h1 className="text-[17px] font-bold text-white leading-tight tracking-[-0.02em]">
-          Planos e créditos
-        </h1>
-        <p className="text-[11px] mt-0.5" style={{ color: '#6F7686' }}>
-          Assinaturas e pacotes extras
-        </p>
-      </div>
-
-      <div
-        className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-[0.08em]"
-        style={{
-          backgroundColor: theme.soft,
-          color: theme.accent,
-          border: `1px solid ${theme.border}`,
-        }}
-      >
-        {plan}
-      </div>
-    </div>
   );
 }
 
@@ -925,8 +872,6 @@ export default function Subscription() {
             '0 28px 90px rgba(0,0,0,0.62), 0 0 34px rgba(122,62,255,0.060), inset 0 1px 0 rgba(255,255,255,0.040)',
         }}
       >
-        <PageHeader activePlan={activePlan} />
-
         <SegmentedTabs tab={tab} onTabChange={setTab} />
 
         <div className="flex-1 overflow-y-auto hide-scrollbar relative z-10 px-4 pb-6">

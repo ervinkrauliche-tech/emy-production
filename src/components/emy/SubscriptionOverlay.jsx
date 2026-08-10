@@ -19,6 +19,7 @@ import {
   loadPlayStoreProducts,
   SUBSCRIPTION_PRODUCT_IDS,
 } from '@/services/emyPurchases';
+import { applyLocalDevPlanOverride } from '@/utils/devPlanOverride';
 
 const PLAN_THEME = {
   free: {
@@ -733,17 +734,18 @@ export default function SubscriptionOverlay({ isOpen, onClose, user: initialUser
       }
 
       const currentUser = await emyApi.auth.me();
+      const normalizedCurrentUser = applyLocalDevPlanOverride(currentUser);
 
       setUser((previous) => ({
         ...previous,
-        ...currentUser,
+        ...normalizedCurrentUser,
         credits:
           typeof currentUser?.credits !== 'undefined'
             ? Number(currentUser.credits ?? 0)
             : Number(previous?.credits ?? 0),
         plan:
           typeof currentUser?.plan !== 'undefined'
-            ? currentUser.plan || 'free'
+            ? normalizedCurrentUser?.plan || 'free'
             : previous?.plan || 'free',
         messages_today:
           typeof currentUser?.messages_today !== 'undefined'
@@ -830,17 +832,19 @@ export default function SubscriptionOverlay({ isOpen, onClose, user: initialUser
   const applyPurchaseUser = (nextUser) => {
     if (!nextUser) return;
 
+    const normalizedUser = applyLocalDevPlanOverride(nextUser);
+
     setUser((previous) => ({
       ...previous,
-      ...nextUser,
-      credits: Number(nextUser?.credits ?? previous?.credits ?? 0),
-      plan: nextUser?.plan || previous?.plan || 'free',
-      messages_today: Number(nextUser?.messages_today ?? previous?.messages_today ?? 0),
+      ...normalizedUser,
+      credits: Number(normalizedUser?.credits ?? previous?.credits ?? 0),
+      plan: normalizedUser?.plan || previous?.plan || 'free',
+      messages_today: Number(normalizedUser?.messages_today ?? previous?.messages_today ?? 0),
     }));
 
     window.dispatchEvent(
       new CustomEvent('emy:user-updated', {
-        detail: nextUser,
+        detail: normalizedUser,
       })
     );
   };
@@ -858,7 +862,14 @@ export default function SubscriptionOverlay({ isOpen, onClose, user: initialUser
       return;
     }
 
-    showPurchaseMessage('Modo teste local desativado por segurança. Use o fluxo validado no servidor.');
+    applyPurchaseUser({
+      ...user,
+      plan: plan.id,
+      subscription_status: 'local_test',
+      subscriptionStatus: 'local_test',
+      messages_today: 0,
+    });
+    showPurchaseMessage('Plano Deluxe ativado para teste local.');
   };
 
   const handleTestCreditsBuy = async (pack) => {
