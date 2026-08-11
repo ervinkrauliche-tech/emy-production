@@ -157,6 +157,71 @@ function isLocalPurchaseTestEnabled() {
   );
 }
 
+function SubscriptionHeader({ tab, user }) {
+  const activePlan = normalizePlan(user?.plan || 'free');
+  const credits = Number(user?.credits ?? 0);
+  const isCredits = tab === 'credits';
+
+  return (
+    <div className="px-4 pt-5 pb-4">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24 }}
+        className="relative overflow-hidden rounded-[28px] p-5"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(255,255,255,0.075), rgba(255,255,255,0.025)), radial-gradient(circle at 16% 0%, rgba(167,139,250,0.14), transparent 42%), radial-gradient(circle at 100% 20%, rgba(212,175,55,0.10), transparent 38%)',
+          border: '1px solid rgba(255,255,255,0.085)',
+          boxShadow: '0 18px 44px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.045)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+        }}
+      >
+        <div
+          className="absolute inset-x-8 top-0 h-px pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent, rgba(212,175,55,0.42), rgba(167,139,250,0.26), transparent)',
+          }}
+        />
+
+        <div className="relative z-10 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p
+              className="text-[10px] uppercase tracking-[0.22em] font-bold mb-2"
+              style={{ color: isCredits ? '#D4AF37' : '#A78BFA' }}
+            >
+              {isCredits ? 'Créditos extras' : 'Planos da Emy'}
+            </p>
+
+            <h1 className="text-[24px] font-black tracking-[-0.04em] leading-[1.05] text-white">
+              {isCredits ? 'Créditos para continuar' : 'Escolha o nível da Emy'}
+            </h1>
+
+            <p className="text-[13px] mt-2 leading-relaxed max-w-[300px]" style={{ color: '#A0A6B0' }}>
+              {isCredits
+                ? 'Pacotes rápidos para usar quando precisar de mais respostas.'
+                : 'Mais mensagens, histórico e recursos premium sem perder o visual leve.'}
+            </p>
+          </div>
+
+          <div
+            className="flex-shrink-0 rounded-full px-3 py-2 text-[11px] font-bold uppercase"
+            style={{
+              color: activePlan === 'deluxe' ? '#D4AF37' : activePlan === 'premium' ? '#A78BFA' : '#A0A6B0',
+              background: 'rgba(10,12,18,0.54)',
+              border: '1px solid rgba(255,255,255,0.075)',
+            }}
+          >
+            {isCredits ? `${credits} cr` : activePlan}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 function SegmentedTabs({ tab, onTabChange }) {
   const items = [
     { id: 'plans', label: 'Planos' },
@@ -165,11 +230,13 @@ function SegmentedTabs({ tab, onTabChange }) {
 
   return (
     <div
-      className="relative z-10 mx-4 mb-5 p-1 rounded-[18px] flex"
+      className="relative z-10 mx-4 mb-4 p-1 rounded-full flex"
       style={{
-        background: '#11131A',
-        border: '1px solid rgba(255,255,255,0.06)',
-        boxShadow: '0 10px 24px rgba(0,0,0,0.18)',
+        background: 'rgba(9,11,17,0.72)',
+        border: '1px solid rgba(255,255,255,0.075)',
+        boxShadow: '0 10px 24px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.030)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
       }}
     >
       {items.map((item) => {
@@ -180,17 +247,18 @@ function SegmentedTabs({ tab, onTabChange }) {
             key={item.id}
             type="button"
             onClick={() => onTabChange(item.id)}
-            className="flex-1 py-2.5 rounded-[14px] text-[13px] font-semibold relative z-10"
-            style={{ color: active ? '#F5F7FB' : '#737B8D' }}
+            className="flex-1 py-2 rounded-full text-[12.5px] font-bold relative z-10"
+            style={{ color: active ? '#F5F7FB' : '#8E95A8' }}
           >
             {active && (
               <motion.div
                 layoutId="subscriptionTabBg"
-                className="absolute inset-0 rounded-[14px]"
+                className="absolute inset-0 rounded-full"
                 style={{
-                  background: 'linear-gradient(180deg, #252936, #171A23)',
-                  border: '1px solid rgba(255,255,255,0.07)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035)',
+                  background:
+                    'linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.045))',
+                  border: '1px solid rgba(255,255,255,0.09)',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.045), 0 8px 20px rgba(0,0,0,0.16)',
                 }}
                 transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               />
@@ -285,6 +353,7 @@ function PlanCard({
     : 'Compras disponíveis no app Android.';
   const disabled = isFree || isActive || isPurchasing || productsLoading || productUnavailable;
   const featured = plan.id !== 'free';
+  const isDeluxe = plan.id === 'deluxe';
   const selectedOrActive = isSelected || isActive;
   const displayPrice = isFree
     ? plan.price
@@ -313,15 +382,17 @@ function PlanCard({
       }}
       whileTap={{ scale: 0.992 }}
       onClick={() => onSelect(plan.id)}
-      className="relative overflow-hidden rounded-[26px] cursor-pointer"
+      className="relative overflow-hidden rounded-[24px] cursor-pointer"
       style={{
         background: selectedOrActive
-          ? 'linear-gradient(180deg, #181B25, #101218)'
-          : 'linear-gradient(180deg, #161922, #101218)',
+          ? `linear-gradient(180deg, ${isDeluxe ? 'rgba(212,175,55,0.080)' : plan.id === 'premium' ? 'rgba(122,62,255,0.090)' : 'rgba(255,255,255,0.050)'}, rgba(12,14,20,0.96))`
+          : 'linear-gradient(180deg, rgba(255,255,255,0.050), rgba(12,14,20,0.96))',
         border: `1px solid ${selectedOrActive ? theme.border : 'rgba(255,255,255,0.060)'}`,
         boxShadow: selectedOrActive
-          ? `0 0 24px ${theme.glow}, 0 14px 32px rgba(0,0,0,0.22)`
-          : '0 10px 24px rgba(0,0,0,0.16)',
+          ? `0 0 24px ${theme.glow}, 0 16px 34px rgba(0,0,0,0.24)`
+          : '0 10px 24px rgba(0,0,0,0.15)',
+        backdropFilter: 'blur(10px)',
+        WebkitBackdropFilter: 'blur(10px)',
       }}
     >
       {featured && (
@@ -333,7 +404,15 @@ function PlanCard({
         />
       )}
 
-      <div className="relative z-10 p-5">
+      <div
+        className="absolute inset-x-4 top-0 h-px pointer-events-none"
+        style={{
+          background: `linear-gradient(90deg, transparent, ${selectedOrActive ? theme.accent : 'rgba(255,255,255,0.16)'}, transparent)`,
+          opacity: selectedOrActive ? 0.55 : 0.22,
+        }}
+      />
+
+      <div className="relative z-10 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -387,7 +466,7 @@ function PlanCard({
           </div>
 
           <div className="text-right flex-shrink-0">
-            <span className="text-[22px] font-bold text-white leading-none">
+            <span className="text-[21px] font-black text-white leading-none tracking-[-0.03em]">
               {displayPrice}
             </span>
             {plan.period && (
@@ -398,19 +477,21 @@ function PlanCard({
           </div>
         </div>
 
-        <div
-          className="my-4"
-          style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.055)' }}
-        />
+        <div className="mt-4 mb-3 flex items-center gap-2">
+          <div className="h-px flex-1" style={{ backgroundColor: 'rgba(255,255,255,0.055)' }} />
+          <span className="text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: '#5F687A' }}>
+            Benefícios
+          </span>
+        </div>
 
-        <div className="flex flex-col gap-2.5 mb-4">
+        <div className="flex flex-col gap-2 mb-4">
           {plan.features.map((feature) => (
             <div key={feature} className="flex items-start gap-2.5">
               <Check
                 className="w-3.5 h-3.5 flex-shrink-0 mt-[2px]"
                 style={{ color: theme.accent, opacity: selectedOrActive ? 0.9 : 0.68 }}
               />
-              <span className="text-[13px] leading-snug" style={{ color: '#8E95A8' }}>
+              <span className="text-[12.5px] leading-snug" style={{ color: '#A0A6B0' }}>
                 {feature}
               </span>
             </div>
@@ -432,9 +513,13 @@ function PlanCard({
               onBuy(plan);
             }}
             disabled={disabled}
-            className="w-full py-3.5 rounded-[16px] text-[13px] font-bold flex items-center justify-center gap-2"
+            className="w-full py-3 rounded-[15px] text-[13px] font-bold flex items-center justify-center gap-2"
             style={{
-              background: isActive || isFree || productsLoading ? 'rgba(255,255,255,0.045)' : theme.button,
+              background: isActive
+                ? 'rgba(52,211,153,0.070)'
+                : isFree || productsLoading
+                  ? 'rgba(255,255,255,0.045)'
+                  : theme.button,
               color: isActive ? '#6EE7B7' : isFree || productsLoading ? '#737B8D' : theme.buttonText,
               border: `1px solid ${
                 isActive
@@ -501,17 +586,19 @@ function CreditsComingSoon({
                 duration: 0.34,
                 ease: [0.22, 1, 0.36, 1],
               }}
-              className="rounded-[24px] p-5 relative overflow-hidden"
+              className="rounded-[24px] p-4 relative overflow-hidden"
               style={{
                 background: popular
-                  ? 'linear-gradient(180deg, #1B1820, #101218)'
-                  : 'linear-gradient(180deg, #161922, #101218)',
+                  ? 'linear-gradient(180deg, rgba(212,175,55,0.080), rgba(12,14,20,0.96))'
+                  : 'linear-gradient(180deg, rgba(255,255,255,0.050), rgba(12,14,20,0.96))',
                 border: popular
                   ? '1px solid rgba(212,175,55,0.20)'
                   : '1px solid rgba(255,255,255,0.060)',
                 boxShadow: popular
                   ? '0 0 20px rgba(212,175,55,0.075), 0 12px 26px rgba(0,0,0,0.18)'
                   : '0 10px 24px rgba(0,0,0,0.16)',
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
               }}
             >
               {popular && (
@@ -524,9 +611,28 @@ function CreditsComingSoon({
                 />
               )}
 
+              <div
+                className="absolute inset-x-4 top-0 h-px pointer-events-none"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent, rgba(212,175,55,0.34), transparent)',
+                  opacity: popular ? 0.52 : 0.20,
+                }}
+              />
+
               <div className="relative z-10 flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
+                    <div
+                      className="w-8 h-8 rounded-[13px] flex items-center justify-center flex-shrink-0"
+                      style={{
+                        background: popular ? 'rgba(212,175,55,0.095)' : 'rgba(255,255,255,0.040)',
+                        border: popular ? '1px solid rgba(212,175,55,0.20)' : '1px solid rgba(255,255,255,0.070)',
+                      }}
+                    >
+                      <CreditCard size={16} strokeWidth={2} style={{ color: popular ? '#D4AF37' : '#A0A6B0' }} />
+                    </div>
+
                     <h3 className="text-[16px] font-bold text-white">
                       {pack.name}
                     </h3>
@@ -545,7 +651,7 @@ function CreditsComingSoon({
                     )}
                   </div>
 
-                  <p className="text-[12.5px] mt-1.5 leading-snug" style={{ color: '#8E95A8' }}>
+                  <p className="text-[12.5px] mt-2 leading-snug" style={{ color: '#A0A6B0' }}>
                     {pack.description}
                   </p>
                 </div>
@@ -566,7 +672,7 @@ function CreditsComingSoon({
                   type="button"
                   disabled={isPurchasing || productsLoading}
                   onClick={() => onBuy?.(pack)}
-                  className="relative z-10 w-full mt-4 py-3 rounded-[16px] text-[13px] font-semibold"
+                  className="relative z-10 w-full mt-4 py-3 rounded-[15px] text-[13px] font-bold"
                   style={{
                     background: productsLoading
                       ? 'rgba(255,255,255,0.045)'
@@ -586,9 +692,9 @@ function CreditsComingSoon({
       </div>
 
       <div
-        className="rounded-[22px] p-4 mt-5"
+        className="rounded-[20px] px-4 py-3 mt-5"
         style={{
-          background: '#11131A',
+          background: 'rgba(255,255,255,0.035)',
           border: '1px solid rgba(255,255,255,0.055)',
         }}
       >
@@ -833,10 +939,11 @@ export default function Subscription() {
 
   return (
     <div
+      data-emy-feed-swipe-surface="true"
       className="min-h-screen flex items-stretch justify-center md:items-center p-0 md:p-6 lg:p-8"
       style={{
         background:
-          'radial-gradient(circle at 50% -10%, rgba(122,62,255,0.050), transparent 34%), #0B0D12',
+          'radial-gradient(circle at 50% -10%, rgba(122,62,255,0.070), transparent 34%), radial-gradient(circle at 100% 100%, rgba(212,175,55,0.040), transparent 34%), #0B0D12',
         color: '#F5F7FB',
       }}
     >
@@ -866,15 +973,21 @@ export default function Subscription() {
         className="relative z-10 w-full h-screen md:h-[min(820px,calc(100vh-56px))] md:max-h-[820px] md:max-w-[470px] lg:max-w-[490px] md:rounded-[34px] overflow-hidden flex flex-col"
         style={{
           background:
-            'linear-gradient(180deg, #171B25, #0C0E14)',
+            'linear-gradient(180deg, rgba(23,27,37,0.96), rgba(9,11,16,0.98))',
           border: '1px solid rgba(255,255,255,0.085)',
           boxShadow:
             '0 28px 90px rgba(0,0,0,0.62), 0 0 34px rgba(122,62,255,0.060), inset 0 1px 0 rgba(255,255,255,0.040)',
         }}
       >
-        <SegmentedTabs tab={tab} onTabChange={setTab} />
+        <div
+          data-emy-feed-swipe-surface="true"
+          className="flex-1 overflow-y-auto hide-scrollbar relative z-10 pb-6"
+          style={{ touchAction: 'pan-y' }}
+        >
+          <SubscriptionHeader tab={tab} user={user} />
+          <SegmentedTabs tab={tab} onTabChange={setTab} />
 
-        <div className="flex-1 overflow-y-auto hide-scrollbar relative z-10 px-4 pb-6">
+          <div className="px-4">
         <AnimatePresence mode="wait">
           {tab === 'plans' ? (
             <motion.div
@@ -884,34 +997,12 @@ export default function Subscription() {
               exit={{ opacity: 0, x: 18 }}
               transition={{ duration: 0.28 }}
             >
-              <div className="mb-5">
-                <motion.h2
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.05 }}
-                  className="text-[22px] font-bold tracking-[-0.03em] leading-tight"
-                  style={{ color: '#F5F7FB' }}
-                >
-                  Escolha o nível da Emy
-                </motion.h2>
-
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.10 }}
-                  className="text-[13px] mt-1.5 leading-relaxed"
-                  style={{ color: '#8E95A8' }}
-                >
-                  Mantenha o visual simples. Os planos continuam com cores próprias para diferenciar cada nível.
-                </motion.p>
-              </div>
-
               {planSuccess && (
                 <motion.div
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className="mb-4 rounded-[18px] px-4 py-3 text-[12.5px] font-semibold"
+                  className="mb-4 rounded-[16px] px-3.5 py-2.5 text-[12px] font-semibold"
                   style={{
                     background: 'rgba(212,175,55,0.075)',
                     border: '1px solid rgba(212,175,55,0.15)',
@@ -924,14 +1015,14 @@ export default function Subscription() {
 
               {testPurchasesEnabled && (
                 <div
-                  className="mb-4 rounded-[18px] px-4 py-3 text-[12px] font-semibold"
+                  className="mb-4 rounded-[16px] px-3.5 py-2.5 text-[11.5px] font-semibold"
                   style={{
-                    background: 'rgba(167,139,250,0.075)',
-                    border: '1px solid rgba(167,139,250,0.16)',
+                    background: 'rgba(167,139,250,0.055)',
+                    border: '1px solid rgba(167,139,250,0.13)',
                     color: '#A78BFA',
                   }}
                 >
-                  Modo teste local: os botões ativam plano e créditos sem Google Play.
+                  Modo teste local ativo para prévia. Compras reais continuam pelo fluxo validado.
                 </div>
               )}
 
@@ -970,6 +1061,7 @@ export default function Subscription() {
             />
           )}
         </AnimatePresence>
+          </div>
         </div>
       </motion.div>
     </div>

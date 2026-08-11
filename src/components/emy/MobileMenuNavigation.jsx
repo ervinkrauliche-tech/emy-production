@@ -220,7 +220,7 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
   }, [menuExpanded]);
 
   useEffect(() => {
-    setMenuExpanded(activeIndex !== getMenuPageIndex('/Home'));
+    setMenuExpanded(true);
   }, [activeIndex]);
 
   useEffect(() => {

@@ -50,9 +50,10 @@ const EMY_MODES = [
     visualTitle: 'Entender',
     name: 'Emy Insight',
     persona: 'Analista',
-    desc: 'Lê sinais, intenção e clima da conversa',
-    bestFor: 'prints, atitudes e dúvidas',
+    desc: 'Lê sinais, contexto e intenção da conversa.',
+    bestFor: 'prints, atitudes e dúvidas.',
     chips: ['Sinais', 'Contexto', 'Clareza'],
+    preview: 'Ela parece interessada, mas ainda cautelosa.',
     color: '#A78BFA',
     bg: 'rgba(122,62,255,0.095)',
     border: 'rgba(167,139,250,0.20)',
@@ -66,9 +67,10 @@ const EMY_MODES = [
     visualTitle: 'Criar mensagem',
     name: 'Emy Sparks',
     persona: 'Criadora',
-    desc: 'Gera opções naturais para você enviar',
-    bestFor: 'responder, flertar e convidar',
-    chips: ['WhatsApp', 'Natural', 'Pronta'],
+    desc: 'Gera respostas naturais para você enviar.',
+    bestFor: 'responder, flertar e convidar.',
+    chips: ['Natural', 'Pronta', 'WhatsApp'],
+    preview: 'essa foto ficou muito sua vibe',
     color: '#D4AF37',
     bg: 'rgba(212,175,55,0.085)',
     border: 'rgba(212,175,55,0.19)',
@@ -82,9 +84,10 @@ const EMY_MODES = [
     visualTitle: 'Conversar',
     name: 'Emy Mind',
     persona: 'Conselheira',
-    desc: 'Desabafa, organiza ideias e decide com calma',
-    bestFor: 'desabafo, ansiedade e decisões',
+    desc: 'Desabafa, organiza ideias e decide com calma.',
+    bestFor: 'ansiedade, desabafo e decisões.',
     chips: ['Calma', 'Apoio', 'Direção'],
+    preview: 'me conta com calma o que aconteceu',
     color: '#C4B5FD',
     bg: 'rgba(122,62,255,0.085)',
     border: 'rgba(167,139,250,0.18)',
@@ -500,6 +503,12 @@ function ConversationProfileSheet({
 
 function ModeSheet({ open, currentModeId, onClose, onSelect }) {
   const shouldReduceMotion = useReducedMotion();
+  const [draftModeId, setDraftModeId] = useState(currentModeId || 'sparks');
+
+  useEffect(() => {
+    if (!open) return;
+    setDraftModeId(currentModeId || 'sparks');
+  }, [open, currentModeId]);
 
   if (typeof document === 'undefined') return null;
 
@@ -541,6 +550,12 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
         },
       };
 
+  const draftMode = EMY_MODES.find((mode) => mode.id === draftModeId) || EMY_MODES[1];
+
+  const handleConfirm = () => {
+    onSelect?.(draftModeId);
+  };
+
   return createPortal(
     <AnimatePresence>
       {open && (
@@ -574,6 +589,7 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
             <motion.div
               className="mx-auto max-w-md rounded-[30px] overflow-hidden"
               style={{
+                maxHeight: 'calc(100dvh - 22px)',
                 background:
                   'radial-gradient(circle at 50% -20%, rgba(122,62,255,0.16), transparent 38%), linear-gradient(180deg, rgba(19,22,30,0.985), rgba(9,11,16,0.985))',
                 border: '1px solid rgba(255,255,255,0.085)',
@@ -606,7 +622,7 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                     Escolha sua Emy
                   </p>
                   <p className="text-[12px] mt-1 leading-snug" style={{ color: '#8E95A8' }}>
-                    Escolha como a Emy deve te ajudar agora.
+                    Cada modo muda só as próximas respostas.
                   </p>
                 </div>
 
@@ -626,9 +642,10 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                 </motion.button>
               </motion.div>
 
-              <motion.div className="px-3 pb-3 flex flex-col gap-2" variants={listVariants}>
+              <motion.div className="px-3 pb-3 flex max-h-[calc(100dvh-196px)] flex-col gap-2 overflow-y-auto hide-scrollbar" variants={listVariants}>
                 {EMY_MODES.map((mode) => {
                   const isActive = currentModeId === mode.id;
+                  const isSelected = draftModeId === mode.id;
                   const ModeIcon = mode.icon;
 
                   return (
@@ -637,40 +654,40 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                       type="button"
                       variants={itemVariants}
                       whileTap={{ scale: 0.985 }}
-                      onClick={() => onSelect(mode.id)}
-                      className="w-full rounded-[23px] px-3.5 py-3 flex items-center gap-3 text-left relative overflow-hidden"
+                      onClick={() => setDraftModeId(mode.id)}
+                      className="w-full rounded-[23px] px-3.5 py-3 flex items-start gap-3 text-left relative overflow-hidden"
                       style={{
-                        minHeight: 96,
-                        background: isActive
+                        minHeight: 128,
+                        background: isSelected
                           ? `linear-gradient(135deg, ${mode.bg}, rgba(255,255,255,0.024))`
                           : 'linear-gradient(135deg, rgba(255,255,255,0.028), rgba(255,255,255,0.014))',
-                        border: isActive
+                        border: isSelected
                           ? `1px solid ${mode.border}`
                           : '1px solid rgba(255,255,255,0.052)',
-                        boxShadow: isActive
-                          ? `0 0 22px ${mode.glow}, 0 12px 26px rgba(0,0,0,0.19)`
+                        boxShadow: isSelected
+                          ? `0 0 24px ${mode.glow}, 0 12px 28px rgba(0,0,0,0.22)`
                           : '0 8px 18px rgba(0,0,0,0.12)',
                       }}
                     >
                       <div
                         className="absolute left-0 top-3 bottom-3 w-[3px] rounded-r-full"
                         style={{
-                          background: isActive ? mode.line : 'rgba(255,255,255,0.045)',
-                          opacity: isActive ? 1 : 0.45,
+                          background: isSelected ? mode.line : 'rgba(255,255,255,0.045)',
+                          opacity: isSelected ? 1 : 0.35,
                         }}
                       />
 
                       <span
                         className="w-11 h-11 rounded-[18px] flex items-center justify-center flex-shrink-0"
                         style={{
-                          color: isActive ? mode.color : '#8E95A8',
-                          background: isActive
+                          color: isSelected ? mode.color : '#8E95A8',
+                          background: isSelected
                             ? `linear-gradient(180deg, ${mode.bg}, rgba(255,255,255,0.020))`
                             : 'rgba(255,255,255,0.030)',
-                          border: isActive
+                          border: isSelected
                             ? `1px solid ${mode.border}`
                             : '1px solid rgba(255,255,255,0.055)',
-                          boxShadow: isActive ? `inset 0 0 14px ${mode.bg}` : 'none',
+                          boxShadow: isSelected ? `inset 0 0 14px ${mode.bg}` : 'none',
                         }}
                       >
                         <ModeIcon size={19} strokeWidth={2} />
@@ -682,7 +699,7 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                             <span
                               className="block text-[16px] font-black leading-tight truncate"
                               style={{
-                                color: isActive ? '#FFFFFF' : '#F5F7FB',
+                                color: isSelected ? '#FFFFFF' : '#F5F7FB',
                                 letterSpacing: '-0.025em',
                               }}
                             >
@@ -691,7 +708,7 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
 
                             <span
                               className="mt-0.5 block text-[10.5px] font-bold uppercase tracking-[0.10em] truncate"
-                              style={{ color: isActive ? mode.color : '#6F7686' }}
+                              style={{ color: isSelected ? mode.color : '#6F7686' }}
                             >
                               {mode.name} · {mode.persona}
                             </span>
@@ -706,7 +723,7 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                                 border: `1px solid ${mode.border}`,
                               }}
                             >
-                              Usando
+                              Em uso
                             </span>
                           )}
                         </span>
@@ -714,7 +731,7 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                         <span
                           className="text-[11.5px] mt-1.5 truncate"
                           style={{
-                            color: isActive
+                            color: isSelected
                               ? 'rgba(245,247,251,0.76)'
                               : 'rgba(160,165,180,0.64)',
                           }}
@@ -725,12 +742,12 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                         <span
                           className="text-[10.5px] mt-0.5 truncate"
                           style={{
-                            color: isActive
+                            color: isSelected
                               ? 'rgba(212,216,226,0.62)'
                               : 'rgba(120,128,144,0.58)',
                           }}
                         >
-                          Melhor para {mode.bestFor}
+                          Melhor para: {mode.bestFor}
                         </span>
 
                         <span className="flex items-center gap-1.5 mt-2 overflow-hidden">
@@ -739,9 +756,9 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                               key={chip}
                               className="px-2 py-[2px] rounded-full text-[9.5px] font-semibold"
                               style={{
-                                color: isActive ? mode.color : '#7E8798',
-                                background: isActive ? mode.bg : 'rgba(255,255,255,0.023)',
-                                border: isActive
+                                color: isSelected ? mode.color : '#7E8798',
+                                background: isSelected ? mode.bg : 'rgba(255,255,255,0.023)',
+                                border: isSelected
                                   ? `1px solid ${mode.border}`
                                   : '1px solid rgba(255,255,255,0.038)',
                               }}
@@ -750,10 +767,46 @@ function ModeSheet({ open, currentModeId, onClose, onSelect }) {
                             </span>
                           ))}
                         </span>
+
+                        <span
+                          className="mt-2 block rounded-[15px] px-3 py-2 text-[11px] font-semibold leading-snug"
+                          style={{
+                            color: isSelected ? 'rgba(245,247,251,0.82)' : 'rgba(160,165,180,0.64)',
+                            background: isSelected ? 'rgba(255,255,255,0.042)' : 'rgba(255,255,255,0.020)',
+                            border: isSelected
+                              ? `1px solid ${mode.border}`
+                              : '1px solid rgba(255,255,255,0.040)',
+                          }}
+                        >
+                          “{mode.preview}”
+                        </span>
                       </span>
                     </motion.button>
                   );
                 })}
+              </motion.div>
+
+              <motion.div
+                className="px-4 pb-4 pt-1"
+                variants={itemVariants}
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(9,11,16,0), rgba(9,11,16,0.94) 34%, rgba(9,11,16,0.99))',
+                }}
+              >
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={handleConfirm}
+                  className="h-11 w-full rounded-[18px] text-[13px] font-black"
+                  style={{
+                    color: '#0B0D12',
+                    background: `linear-gradient(135deg, ${draftMode.color}, rgba(255,255,255,0.82))`,
+                    boxShadow: `0 14px 30px rgba(0,0,0,0.28), 0 0 20px ${draftMode.glow}`,
+                  }}
+                >
+                  Usar esta Emy
+                </motion.button>
               </motion.div>
             </motion.div>
           </motion.div>

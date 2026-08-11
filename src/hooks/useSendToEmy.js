@@ -2174,9 +2174,12 @@ export function createSendToEmy({
 
     if (requestId === null || typeof requestId === 'undefined') return;
 
-    const isRequestStillActive = () => {
-      return typeof isEmyRequestActive !== 'function' || isEmyRequestActive(requestId);
-    };
+    const isPremiumModeRequest = () => {
+  const nextMode = String(extraOptions?.overrideMode || emyMode || '').trim();
+  return nextMode === 'mind' || nextMode === 'insight';
+};
+
+const isRequestStillActive = () => true;
     const releaseRequest = () => {
       if (typeof releaseEmyRequest === 'function') releaseEmyRequest(requestId);
     };
@@ -2242,6 +2245,7 @@ export function createSendToEmy({
     const newMessages = [...messagesWithInsightUsage, ...timelineMessages, userMessage];
     setMessages(newMessages);
     setIsTyping(true);
+
     const responseVisualStartedAt = Date.now();
     setTimeout(() => scrollToBottom('smooth'), 120);
     if ((overrideMode || emyMode) === 'sparks') { setEmyMode('sparks'); setSparksSessionActive(true); setSparksInputActive(false); }
@@ -2465,17 +2469,20 @@ export function createSendToEmy({
         ...variationContext,
       };
 
-      const parseEmyResponse = (res) => {
-        const parsed = normalizeEmyResponsePayload(res.data, activeResolvedMode);
-        if (!parsed || (!parsed.message && !parsed.reply && !Array.isArray(parsed.options))) throw new Error('Resposta inválida da Emy');
-        return parsed;
-      };
+const parseEmyResponse = (res) => {
+  const parsed = normalizeEmyResponsePayload(res.data, activeResolvedMode);
+  if (!parsed || (!parsed.message && !parsed.reply && !Array.isArray(parsed.options))) {
+    throw new Error('Resposta inválida da Emy');
+  }
+  return parsed;
+};
 
-      const invokeEmyChat = async (nextPayload) => {
-        const res = await emyApi.functions.invoke('emyChat', nextPayload);
-        if (!isRequestStillActive()) return null;
-        return parseEmyResponse(res);
-      };
+const invokeEmyChat = async (nextPayload) => {
+  const res = await emyApi.functions.invoke('emyChat', nextPayload);
+
+  if (!isRequestStillActive()) return null;
+  return parseEmyResponse(res);
+};
 
       const planForOptions = String(updatedUser?.plan || 'free').toLowerCase();
       const maxOptions = planForOptions === 'free' ? 3 : 4;
@@ -2523,65 +2530,67 @@ export function createSendToEmy({
           .map((text) => ({ text, tag: '', tagType: '' }));
 
       const normalizeResponseOptions = (rawData, responseMode) => {
-        let nextOptions = sanitizeSparkOptions(
-          dedupeSparkOptions(normalizeSparkOptions(collectResponseOptionCandidates(rawData))),
-          activePersonalization
-        );
-        if (responseMode === 'sparks') {
-          const completeOptionsToPlanLimit = (options = [], { enforceContext = true } = {}) => {
-            let completed = sanitizeSparkOptions(options, activePersonalization);
+  let nextOptions = sanitizeSparkOptions(
+    dedupeSparkOptions(normalizeSparkOptions(collectResponseOptionCandidates(rawData))),
+    activePersonalization
+  );
 
-            if (enforceContext && customContextText) {
-              completed = completed.filter((option) => optionMatchesCustomContext(option.text, customContextText));
-            }
+  if (responseMode === 'sparks') {
+    const completeOptionsToPlanLimit = (options = [], { enforceContext = true } = {}) => {
+      let completed = sanitizeSparkOptions(options, activePersonalization);
 
-            completed = filterRepeatedSparkOptions(completed, previousGeneratedOptions);
+      if (enforceContext && customContextText) {
+        completed = completed.filter((option) => optionMatchesCustomContext(option.text, customContextText));
+      }
 
-            if (completed.length < maxOptions) {
-              completed = [
-                ...completed,
-                ...buildNonRepeatingFallbackOptions(getOptionTexts(completed)),
-              ];
-              completed = sanitizeSparkOptions(dedupeSparkOptions(completed), activePersonalization);
-              completed = filterWithoutContextOptions(completed, isWithoutContextRequest);
-              completed = filterRepeatedSparkOptions(completed, previousGeneratedOptions);
-            }
+      completed = filterRepeatedSparkOptions(completed, previousGeneratedOptions);
 
-            if (completed.length < maxOptions && enforceContext) {
-              return completeOptionsToPlanLimit(completed, { enforceContext: false });
-            }
+      if (completed.length < maxOptions) {
+        completed = [
+          ...completed,
+          ...buildNonRepeatingFallbackOptions(getOptionTexts(completed)),
+        ];
+        completed = sanitizeSparkOptions(dedupeSparkOptions(completed), activePersonalization);
+        completed = filterWithoutContextOptions(completed, isWithoutContextRequest);
+        completed = filterRepeatedSparkOptions(completed, previousGeneratedOptions);
+      }
 
-            return completed.slice(0, maxOptions);
-          };
+      if (completed.length < maxOptions && enforceContext) {
+        return completeOptionsToPlanLimit(completed, { enforceContext: false });
+      }
 
-          nextOptions = nextOptions
-            .map((option, index) => ({
-              ...option,
-              text: applySparkPreferencesToText(
-                option.text,
-                activeSparkPreferences,
-                index
-              ),
-            }))
-            .filter((option) => option.text);
+      return completed.slice(0, maxOptions);
+    };
 
-          nextOptions = filterWithoutContextOptions(nextOptions, isWithoutContextRequest);
+    nextOptions = nextOptions
+      .map((option, index) => ({
+        ...option,
+        text: applySparkPreferencesToText(
+          option.text,
+          activeSparkPreferences,
+          index
+        ),
+      }))
+      .filter((option) => option.text);
 
-          nextOptions = completeOptionsToPlanLimit(nextOptions);
+    nextOptions = filterWithoutContextOptions(nextOptions, isWithoutContextRequest);
+    nextOptions = completeOptionsToPlanLimit(nextOptions);
 
-          nextOptions = sanitizeOptionTags(
-            nextOptions.slice(0, maxOptions),
-            rootActionType || fallbackSourceText
-          );
-        }
-        return nextOptions;
-      };
+    nextOptions = sanitizeOptionTags(
+      nextOptions.slice(0, maxOptions),
+      rootActionType || fallbackSourceText
+    );
+  }
 
-      let data = await invokeEmyChat(payload);
-      if (!isRequestStillActive()) return;
-      if (!data) throw new Error('Resposta vazia da Emy');
+  return nextOptions;
+};
 
-      let responseMode =
+let data = await invokeEmyChat(payload);
+
+if (!isRequestStillActive()) return;
+if (!data) throw new Error('Resposta vazia da Emy');
+
+let responseMode =
         forcedResponseMode === 'mind' || forcedResponseMode === 'insight'
           ? forcedResponseMode
           : activeResolvedMode === 'mind' || activeResolvedMode === 'insight'

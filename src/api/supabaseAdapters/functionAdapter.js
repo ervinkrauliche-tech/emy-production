@@ -84,6 +84,7 @@ async function readFunctionResponse(response) {
 async function invokeEmyChat(payload = {}, options = {}) {
   const supabase = getSupabaseClient();
   const body = withEmyRequestId(payload);
+
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   const accessToken = sessionData?.session?.access_token;
 
@@ -111,6 +112,8 @@ async function invokeEmyChat(payload = {}, options = {}) {
   } catch (error) {
     throw buildNetworkFunctionError('emy-chat', error);
   }
+
+  // mantém o resto do código original depois daqui
 
   const data = await readFunctionResponse(response);
 

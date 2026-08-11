@@ -12,6 +12,9 @@ import {
   Pencil,
   Brain,
   Check,
+  Trash2,
+  Save,
+  BookmarkPlus,
   UserRound,
   Heart,
   Sparkles,
@@ -744,14 +747,28 @@ function SparksMemorySelector({
   onSelect,
   onClose,
   title = 'Memória da Sparks',
-  description = 'Escolha um detalhe para guiar as próximas mensagens.',
+  description = 'Escolha ou adicione um detalhe para guiar as proximas mensagens.',
 }) {
   const [query, setQuery] = useState('');
+  const [newMemoryText, setNewMemoryText] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editingText, setEditingText] = useState('');
+  const [busyAction, setBusyAction] = useState('');
+  const [errorText, setErrorText] = useState('');
+  const memoryStore = memories || [];
+  const createMemoryAction = memoryStore.createMemory || memoryStore.create;
+  const updateMemoryAction = memoryStore.updateMemory || memoryStore.update;
+  const deleteMemoryAction = memoryStore.deleteMemory || memoryStore.remove;
 
   const normalizedMemories = useMemo(() => {
     const seen = new Set();
+    const rawMemories = Array.isArray(memories)
+      ? memories
+      : Array.isArray(memories?.memories)
+        ? memories.memories
+        : [];
 
-    return (Array.isArray(memories) ? memories : [])
+    return rawMemories
       .map(normalizeSparksMemoryItem)
       .filter(Boolean)
       .filter((item) => {
@@ -765,6 +782,12 @@ function SparksMemorySelector({
   const selected = normalizeSparksMemoryItem(selectedMemory);
   const selectedKey = String(selected?.text || selected?.label || '').toLowerCase();
   const cleanQuery = query.trim().toLowerCase();
+  const selectedSavedMemory = normalizedMemories.find((memory) => {
+    const memoryKey = String(memory.text || memory.label || '').toLowerCase();
+    return selectedKey && memoryKey === selectedKey;
+  });
+  const hasSelected = Boolean(selectedKey);
+  const isActiveMemorySaved = Boolean(selectedSavedMemory);
 
   const filteredMemories = useMemo(() => {
     if (!cleanQuery) return normalizedMemories;
@@ -775,12 +798,108 @@ function SparksMemorySelector({
     });
   }, [normalizedMemories, cleanQuery]);
 
-  const hasSelected = Boolean(selectedKey);
   const canUsePortal = typeof document !== 'undefined';
 
   const selectMemory = (memory) => {
+    setErrorText('');
     onSelect?.(memory);
-    onClose?.();
+  };
+
+  const runMemoryAction = async (actionKey, action) => {
+    if (busyAction) return;
+
+    setBusyAction(actionKey);
+    setErrorText('');
+
+    try {
+      await action();
+    } catch (err) {
+      setErrorText(err?.message || 'Nao consegui atualizar a memoria agora.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleAddMemory = () => {
+    const text = newMemoryText.trim();
+    if (!text) return;
+
+    runMemoryAction('add', async () => {
+      const created = createMemoryAction
+        ? await createMemoryAction(text, { source: 'sparks_memory_modal', memoryType: 'manual' })
+        : { id: text, label: text, text };
+
+      selectMemory(normalizeSparksMemoryItem(created) || { id: text, label: text, text });
+      setNewMemoryText('');
+      setQuery('');
+    });
+  };
+
+  const handleSaveActiveMemory = () => {
+    const text = String(selected?.text || selected?.label || '').trim();
+    if (!text || isActiveMemorySaved) return;
+
+    runMemoryAction('save-active', async () => {
+      const created = createMemoryAction
+        ? await createMemoryAction(text, { source: 'sparks_memory_modal', memoryType: 'manual' })
+        : { id: text, label: text, text };
+
+      selectMemory(normalizeSparksMemoryItem(created) || { id: text, label: text, text });
+    });
+  };
+
+  const handleStartEdit = (memory) => {
+    setEditingId(memory.id);
+    setEditingText(memory.text || memory.label || '');
+    setQuery('');
+    setErrorText('');
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditingText('');
+    setErrorText('');
+  };
+
+  const handleUpdateMemory = (memory) => {
+    const text = editingText.trim();
+    if (!text) return;
+
+    runMemoryAction(`edit-${memory.id}`, async () => {
+      const updated = updateMemoryAction
+        ? await updateMemoryAction(memory.id, text)
+        : { ...memory, label: text, text };
+      const normalized = normalizeSparksMemoryItem(updated) || { ...memory, label: text, text };
+      const oldKey = String(memory.text || memory.label || '').toLowerCase();
+
+      if (selectedKey === oldKey || String(selected?.id || '') === String(memory.id)) {
+        selectMemory(normalized);
+      }
+
+      handleCancelEdit();
+    });
+  };
+
+  const handleDeleteMemory = (memory) => {
+    if (typeof window !== 'undefined') {
+      const ok = window.confirm('Excluir esta memoria salva?');
+      if (!ok) return;
+    }
+
+    runMemoryAction(`delete-${memory.id}`, async () => {
+      if (deleteMemoryAction) {
+        await deleteMemoryAction(memory.id);
+      }
+
+      const memoryKey = String(memory.text || memory.label || '').toLowerCase();
+      if (selectedKey === memoryKey || String(selected?.id || '') === String(memory.id)) {
+        selectMemory(null);
+      }
+
+      if (editingId === memory.id) {
+        handleCancelEdit();
+      }
+    });
   };
 
   if (!canUsePortal) return null;
@@ -820,7 +939,7 @@ function SparksMemorySelector({
         <div
           className="mx-auto flex w-full max-w-[460px] flex-col overflow-hidden rounded-t-[28px] rounded-b-[22px]"
           style={{
-            maxHeight: 'min(68vh, 520px)',
+            maxHeight: 'min(82vh, 680px)',
             background:
               'linear-gradient(180deg, rgba(19,22,30,0.985), rgba(10,12,17,0.99))',
             border: '1px solid rgba(255,255,255,0.075)',
@@ -868,11 +987,148 @@ function SparksMemorySelector({
 
           <div style={{ height: 1, background: 'rgba(255,255,255,0.055)' }} />
 
-          <div className="px-4 pt-3 pb-2">
+          <div className="px-4 pt-4 pb-2">
+            <div className="flex flex-col gap-4">
+              <section className="flex flex-col gap-2">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
+                  Adicionar memoria
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    value={newMemoryText}
+                    onChange={(e) => setNewMemoryText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddMemory();
+                      }
+                    }}
+                    placeholder="Ex: Ela gosta de filmes classicos"
+                    className="h-11 min-w-0 flex-1 rounded-[16px] px-3.5 text-[12px] outline-none"
+                    style={{
+                      background: 'rgba(255,255,255,0.045)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      color: '#E8EAF0',
+                      caretColor: '#D4AF37',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddMemory}
+                    disabled={!newMemoryText.trim() || busyAction === 'add'}
+                    className="h-11 rounded-[16px] px-3 text-[11px] font-black"
+                    style={{
+                      color: newMemoryText.trim() ? '#171204' : '#5A6070',
+                      background: newMemoryText.trim()
+                        ? 'linear-gradient(135deg, rgba(238,203,61,0.96), rgba(202,157,24,0.92))'
+                        : 'rgba(255,255,255,0.045)',
+                      border: newMemoryText.trim()
+                        ? '1px solid rgba(255,236,142,0.24)'
+                        : '1px solid rgba(255,255,255,0.07)',
+                    }}
+                  >
+                    Adicionar
+                  </button>
+                </div>
+              </section>
+
+              <section className="flex flex-col gap-2">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
+                  Memoria ativa
+                </p>
+                <div
+                  className="rounded-[18px] p-3"
+                  style={{
+                    background: hasSelected
+                      ? 'linear-gradient(135deg, rgba(122,62,255,0.15), rgba(212,175,55,0.06))'
+                      : 'rgba(255,255,255,0.026)',
+                    border: hasSelected
+                      ? '1px solid rgba(167,139,250,0.28)'
+                      : '1px solid rgba(255,255,255,0.07)',
+                    boxShadow: hasSelected ? '0 0 22px rgba(122,62,255,0.10)' : 'none',
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
+                      style={{
+                        color: hasSelected ? '#D4AF37' : '#8E95A8',
+                        background: hasSelected ? 'rgba(212,175,55,0.11)' : 'rgba(255,255,255,0.04)',
+                        border: hasSelected
+                          ? '1px solid rgba(212,175,55,0.18)'
+                          : '1px solid rgba(255,255,255,0.06)',
+                      }}
+                    >
+                      <Brain size={15} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12px] font-black leading-snug" style={{ color: hasSelected ? '#F5F7FB' : '#8E95A8' }}>
+                        {hasSelected ? selected.text || selected.label : 'Sem memoria'}
+                      </p>
+                      <p className="mt-1 text-[10.5px] leading-snug" style={{ color: '#747D91' }}>
+                        {hasSelected
+                          ? 'Esse detalhe guia as proximas respostas desta conversa.'
+                          : 'As proximas respostas nao usarao uma memoria especifica.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {hasSelected && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {isActiveMemorySaved && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEdit(selectedSavedMemory)}
+                          className="h-8 rounded-full px-3 text-[10.5px] font-bold"
+                          style={{
+                            color: '#C4B5FD',
+                            background: 'rgba(122,62,255,0.08)',
+                            border: '1px solid rgba(167,139,250,0.16)',
+                          }}
+                        >
+                          Editar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => selectMemory(null)}
+                        className="h-8 rounded-full px-3 text-[10.5px] font-bold"
+                        style={{
+                          color: '#D8DCE8',
+                          background: 'rgba(255,255,255,0.045)',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                        }}
+                      >
+                        Remover da conversa
+                      </button>
+                      {!isActiveMemorySaved && (
+                        <button
+                          type="button"
+                          onClick={handleSaveActiveMemory}
+                          disabled={busyAction === 'save-active'}
+                          className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
+                          style={{
+                            color: '#D4AF37',
+                            background: 'rgba(212,175,55,0.09)',
+                            border: '1px solid rgba(212,175,55,0.18)',
+                          }}
+                        >
+                          <BookmarkPlus size={12} />
+                          Salvar nas memorias
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <div className="px-4 pt-3 pb-2" data-memory-manager-placeholder="legacy-search">
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar memória..."
+              placeholder="Buscar memoria salva..."
               className="h-10 w-full rounded-full px-4 text-[12px] outline-none"
               style={{
                 background: 'rgba(255,255,255,0.045)',
@@ -884,6 +1140,9 @@ function SparksMemorySelector({
           </div>
 
           <div className="px-4 pb-2">
+            <p className="mb-2 text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
+              Sem memoria
+            </p>
             <button
               type="button"
               onClick={() => selectMemory(null)}
@@ -905,7 +1164,7 @@ function SparksMemorySelector({
                 className="flex-1 text-[12px] font-bold"
                 style={{ color: !hasSelected ? '#C4B5FD' : 'rgba(235,237,245,0.76)' }}
               >
-                Sem memória
+                Usar sem memoria nesta conversa
               </span>
               {!hasSelected && <Check size={14} style={{ color: '#A78BFA' }} />}
             </button>
@@ -929,13 +1188,12 @@ function SparksMemorySelector({
                 filteredMemories.map((memory, i) => {
                   const memoryKey = String(memory.text || memory.label || '').toLowerCase();
                   const isSelected = hasSelected && selectedKey === memoryKey;
+                  const isEditing = String(editingId || '') === String(memory.id);
 
                   return (
-                    <button
+                    <div
                       key={`${memoryKey}-${i}`}
-                      type="button"
-                      onClick={() => selectMemory(memory)}
-                      className="flex w-full items-center gap-3 rounded-[16px] px-3 py-3 text-left"
+                      className="rounded-[16px] px-3 py-3"
                       style={{
                         background: isSelected
                           ? 'rgba(33,29,18,0.88)'
@@ -945,18 +1203,123 @@ function SparksMemorySelector({
                           : '1px solid rgba(255,255,255,0.07)',
                       }}
                     >
-                      <span
-                        className="h-2 w-2 flex-shrink-0 rounded-full"
-                        style={{ background: isSelected ? '#D4AF37' : 'rgba(160,165,180,0.42)' }}
-                      />
-                      <span
-                        className="min-w-0 flex-1 truncate text-[12px] font-semibold"
-                        style={{ color: isSelected ? '#D4AF37' : 'rgba(235,237,245,0.82)' }}
-                      >
-                        {memory.label}
-                      </span>
-                      {isSelected && <Check size={14} style={{ color: '#D4AF37' }} />}
-                    </button>
+                      {isEditing ? (
+                        <div className="flex flex-col gap-2">
+                          <input
+                            value={editingText}
+                            onChange={(e) => setEditingText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleUpdateMemory(memory);
+                              }
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelEdit();
+                              }
+                            }}
+                            className="h-10 w-full rounded-[14px] px-3 text-[12px] outline-none"
+                            style={{
+                              background: 'rgba(255,255,255,0.045)',
+                              border: '1px solid rgba(167,139,250,0.18)',
+                              color: '#E8EAF0',
+                              caretColor: '#D4AF37',
+                            }}
+                            autoFocus
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateMemory(memory)}
+                              disabled={!editingText.trim() || busyAction === `edit-${memory.id}`}
+                              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full text-[10.5px] font-bold"
+                              style={{
+                                color: '#171204',
+                                background: 'linear-gradient(135deg, rgba(238,203,61,0.96), rgba(202,157,24,0.92))',
+                                border: '1px solid rgba(255,236,142,0.24)',
+                              }}
+                            >
+                              <Save size={12} />
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              className="h-8 flex-1 rounded-full text-[10.5px] font-bold"
+                              style={{
+                                color: '#D8DCE8',
+                                background: 'rgba(255,255,255,0.045)',
+                                border: '1px solid rgba(255,255,255,0.08)',
+                              }}
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-start gap-3">
+                            <span
+                              className="mt-1 h-2 w-2 flex-shrink-0 rounded-full"
+                              style={{ background: isSelected ? '#D4AF37' : 'rgba(160,165,180,0.42)' }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className="truncate text-[12px] font-bold"
+                                style={{ color: isSelected ? '#D4AF37' : 'rgba(235,237,245,0.86)' }}
+                              >
+                                {memory.label}
+                              </p>
+                              <p className="mt-1 truncate text-[10.5px]" style={{ color: '#687086' }}>
+                                {memory.text}
+                              </p>
+                            </div>
+                            {isSelected && <Check size={14} style={{ color: '#D4AF37' }} />}
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => selectMemory(memory)}
+                              className="h-8 rounded-full px-3 text-[10.5px] font-bold"
+                              style={{
+                                color: '#D4AF37',
+                                background: 'rgba(212,175,55,0.09)',
+                                border: '1px solid rgba(212,175,55,0.18)',
+                              }}
+                            >
+                              Usar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(memory)}
+                              className="h-8 rounded-full px-3 text-[10.5px] font-bold"
+                              style={{
+                                color: '#C4B5FD',
+                                background: 'rgba(122,62,255,0.08)',
+                                border: '1px solid rgba(167,139,250,0.16)',
+                              }}
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMemory(memory)}
+                              disabled={busyAction === `delete-${memory.id}`}
+                              className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
+                              style={{
+                                color: '#FCA5A5',
+                                background: 'rgba(239,68,68,0.07)',
+                                border: '1px solid rgba(239,68,68,0.16)',
+                              }}
+                            >
+                              <Trash2 size={12} />
+                              Excluir
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   );
                 })
               ) : (
@@ -968,14 +1331,29 @@ function SparksMemorySelector({
                   }}
                 >
                   <p className="text-[12px] font-bold" style={{ color: '#D8DCE8' }}>
-                    Nenhuma memória encontrada
+                    {cleanQuery ? 'Nenhuma memoria encontrada' : 'Nenhuma memoria salva ainda'}
                   </p>
                   <p className="text-[11px] mt-1" style={{ color: '#687086' }}>
-                    Cadastre memórias nas configurações da Emy.
+                    {cleanQuery
+                      ? 'Tente buscar por outro detalhe.'
+                      : 'Adicione detalhes que a Emy deve lembrar nas proximas respostas.'}
                   </p>
                 </div>
               )}
             </div>
+
+            {errorText && (
+              <p
+                className="mt-3 rounded-[14px] px-3 py-2 text-[11px] font-semibold"
+                style={{
+                  color: '#FCA5A5',
+                  background: 'rgba(239,68,68,0.07)',
+                  border: '1px solid rgba(239,68,68,0.14)',
+                }}
+              >
+                {errorText}
+              </p>
+            )}
           </div>
         </div>
       </motion.div>
@@ -1455,6 +1833,8 @@ function SparksBar({
     onSend?.(action.prompt);
   };
 
+  const showQuickChips = !hideQuickActions && !panelOpen;
+
   return (
     <div className="w-full" style={{ paddingBottom: 0 }}>
       <AnimatePresence>
@@ -1502,6 +1882,7 @@ function SparksBar({
                     '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
                   opacity: disabled ? 0.68 : 1,
                 }}
+                aria-label={panelOpen ? 'Fechar ações' : 'Abrir ações'}
               >
                 {panelOpen ? (
                   <X
@@ -1517,7 +1898,7 @@ function SparksBar({
                 )}
               </motion.button>
 
-              {!hideQuickActions && (
+              {showQuickChips && (
                 <div
                   style={{
                     marginTop: 6,
@@ -1530,7 +1911,7 @@ function SparksBar({
                 />
               )}
 
-              {!hideQuickActions && (
+              {showQuickChips ? (
                 <div className="flex-1 min-w-0">
                   <div
                     className="overflow-x-auto hide-scrollbar"
@@ -1583,6 +1964,42 @@ function SparksBar({
                   </div>
                   </div>
                 </div>
+              ) : (
+                <motion.div
+                  className="flex min-h-[40px] flex-1 items-center gap-2 rounded-full px-3"
+                  style={{
+                    background: 'rgba(17,19,26,0.88)',
+                    border: '1px solid rgba(160,165,180,0.095)',
+                    boxShadow: '0 8px 22px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.035)',
+                    backdropFilter: 'blur(18px)',
+                    WebkitBackdropFilter: 'blur(18px)',
+                    opacity: disabled ? 0.68 : 1,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={openTextInput}
+                    disabled={disabled}
+                    className="min-w-0 flex-1 truncate bg-transparent text-left text-[13px] font-medium outline-none"
+                    style={{ color: '#838B9C' }}
+                    aria-label="Digitar mensagem"
+                  >
+                    Me conta...
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleMic();
+                    }}
+                    disabled={disabled}
+                    className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full"
+                    style={{ background: 'transparent' }}
+                    aria-label="Usar microfone"
+                  >
+                    <Mic size={15} strokeWidth={2.2} style={{ color: '#F5F7FB' }} />
+                  </button>
+                </motion.div>
               )}
 
               {false && !hideQuickActions && (
@@ -1649,22 +2066,27 @@ function SparksBar({
             className="mx-auto w-full max-w-[520px] px-5 pt-1 sm:px-6 lg:max-w-[560px] lg:px-6"
           >
             <div
-              className="px-0 py-0"
+              className="rounded-[22px] px-2.5 py-2"
               style={{
-                background: 'transparent',
-                border: 'none',
-                boxShadow: 'none',
-                backdropFilter: 'none',
-                WebkitBackdropFilter: 'none',
+                background: 'rgba(10,12,18,0.28)',
+                border: '1px solid rgba(255,255,255,0.055)',
+                boxShadow: '0 10px 26px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.03)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
               }}
             >
-              <div className="flex items-center justify-center gap-2 overflow-x-auto hide-scrollbar pb-0.5">
+              <div className="grid grid-cols-4 gap-2">
                 {[
+                  {
+                    id: 'type',
+                    label: 'Digitar',
+                    icon: Pencil,
+                    onClick: openTextInput,
+                    tone: 'gold',
+                  },
                   { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: handleEditActions, tone: 'purple' },
                   { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
-                  { id: 'mic', label: 'Microfone', icon: Mic, onClick: handleMic },
-                  { id: 'type', label: 'Digitar', icon: Pencil, onClick: openTextInput, tone: 'gold' },
-                  { id: 'memory', label: 'Memórias', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
+                  { id: 'memory', label: 'Memória', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
                 ].map((item, index) => {
                   const Icon = item.icon;
 
@@ -1677,7 +2099,7 @@ function SparksBar({
                       whileTap={{ scale: 0.94 }}
                       onClick={item.onClick}
                       disabled={disabled}
-                      className="h-9 min-w-[78px] rounded-full flex items-center justify-center gap-1.5 px-2.5 text-[10px] font-bold sm:h-10 sm:min-w-[88px] sm:text-[10.5px] lg:h-11 lg:min-w-[92px] lg:px-3 lg:text-[11px]"
+                      className="h-9 min-w-0 rounded-full flex items-center justify-center gap-1.5 px-2 text-[10.5px] font-bold sm:h-10 sm:text-[11px]"
                       style={{
                         background: item.tone === 'gold'
                           ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
@@ -1888,7 +2310,7 @@ function SparksBar({
         onClose={() => setQuickEditorOpen(false)}
       />
 
-      <p className="text-center text-[10px] mt-0.5 px-4" style={{ color: '#505768' }}>
+      <p className="text-center text-[9px] mt-0 px-4 leading-4" style={{ color: 'rgba(128,137,156,0.58)' }}>
         A Emy pode cometer erros. Considere verificar conselhos importantes.
       </p>
     </div>
@@ -2777,24 +3199,24 @@ function NormalBar({
               focused
                 ? {
                     boxShadow:
-                      '0 0 18px rgba(122,62,255,0.15), 0 10px 30px rgba(0,0,0,0.38)',
+                      '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)',
                   }
-                : { boxShadow: '0 8px 26px rgba(0,0,0,0.30)' }
+                : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
             }
             transition={{ duration: 0.22 }}
-            className="flex flex-1 min-w-0 items-end gap-2.5 rounded-[26px] px-3 min-h-[48px] relative z-30"
+            className="flex min-h-[40px] flex-1 min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30"
             style={{
-              background: 'linear-gradient(180deg, rgba(22,24,32,0.94), rgba(13,15,22,0.92))',
+              background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
               border: focused
-                ? '1px solid rgba(167,139,250,0.24)'
+                ? '1px solid rgba(160,165,180,0.16)'
                 : attachOpen
                 ? '1px solid rgba(160,165,180,0.15)'
-                : '1px solid rgba(255,255,255,0.12)',
-              alignItems: 'flex-end',
-              paddingTop: 7,
-              paddingBottom: 7,
+                : '1px solid rgba(160,165,180,0.095)',
+              alignItems: 'center',
+              paddingTop: 6,
+              paddingBottom: 6,
             }}
           >
           <motion.button
@@ -2811,7 +3233,7 @@ function NormalBar({
             disabled={false}
             animate={attachOpen || pendingContextMode ? { rotate: pendingContextMode ? 0 : 45, backgroundColor: 'rgba(122,62,255,0.12)' } : { rotate: 0, backgroundColor: 'transparent' }}
             transition={{ duration: 0.22 }}
-            className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-end"
+            className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
             aria-label={pendingContextMode ? 'Cancelar contexto' : 'Anexar'}
           >
             {pendingContextMode ? (
@@ -2841,20 +3263,20 @@ function NormalBar({
             onBlur={() => setFocused(false)}
             placeholder={pendingContextMode ? pendingContextPlaceholder : 'Me conta o que aconteceu...'}
             rows={1}
-            className="flex-1 min-w-0 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-end"
+            className="flex-1 min-w-0 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-center"
             style={{
               width: '100%',
-              height: 24,
-              minHeight: 24,
+              height: 22,
+              minHeight: 22,
               maxHeight: 96,
               overflowY: 'hidden',
               overflowX: 'hidden',
               textOverflow: 'ellipsis',
-              lineHeight: '24px',
+              lineHeight: '22px',
               paddingTop: 0,
               paddingBottom: 0,
               display: 'block',
-              transform: 'translateY(-3px)',
+              transform: 'translateY(-0.5px)',
             }}
             disabled={disabled}
           />
@@ -2870,11 +3292,11 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={handleSend}
                 disabled={sendBlocked}
-                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-end"
+                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
                 style={{
                   background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
                   boxShadow: '0 0 14px rgba(167,139,250,0.18)',
-                  alignSelf: 'flex-end',
+                  alignSelf: 'center',
                   opacity: sendBlocked ? 0.55 : 1,
                 }}
               >
@@ -2894,7 +3316,7 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={onToggleMemory}
                 disabled={disabled}
-                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-end"
+                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
                 style={{
                   backgroundColor: 'transparent',
                 }}
@@ -2915,7 +3337,7 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={handleMicClick}
                 disabled={disabled || uploadingAudio}
-                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center relative self-end"
+                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center relative self-center"
                 style={{
                   backgroundColor: recording
                     ? 'rgba(239,68,68,0.12)'
@@ -3348,8 +3770,8 @@ export default function ChatInput({
                   title={emyMode === 'sparks' ? 'Memória da Sparks' : 'Memória da Emy'}
                   description={
                     emyMode === 'sparks'
-                      ? 'Escolha um detalhe para guiar as próximas mensagens.'
-                      : 'Escolha uma memória para a Emy considerar nesta conversa.'
+                      ? 'Escolha ou adicione um detalhe para guiar as proximas mensagens.'
+                      : 'Escolha ou adicione um detalhe para a Emy considerar nesta conversa.'
                   }
                   onSelect={(mem) => {
                     setSelectedSparksMemory(mem);

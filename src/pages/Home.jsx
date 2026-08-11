@@ -61,14 +61,14 @@ const SIGNUP_WELCOME_ACTIONS = [
   },
   {
     id: 'puxar_assunto',
-    label: 'Puxar assunto',
-    subtitle: 'Começar conversa',
+    label: 'Começar',
+    subtitle: 'Puxar assunto',
     prompt: 'Me dá ideias para puxar assunto de um jeito natural.',
   },
   {
     id: 'continuar',
     label: 'Continuar',
-    subtitle: 'Não deixar morrer',
+    subtitle: 'Manter papo',
     prompt: 'Me ajuda a continuar essa conversa de forma natural.',
   },
   {
@@ -192,31 +192,66 @@ function markSignupWelcomeConsumed(userId) {
 }
 
 const LOCAL_DEFAULT_ADAPTIVE_SPARKS = [
-  { id: 'reply_message', title: 'Responder mensagem', subtitle: 'Criar uma resposta pronta', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Crie mensagens prontas para responder uma mensagem recebida de forma natural, clara e interessante.', topicId: 'reply', topicLabel: 'resposta', needsDetail: false },
-  { id: 'default_start', title: 'Começar assunto', subtitle: 'Abrir conversa do jeito certo', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para começar uma conversa leve, natural e interessante.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
-  { id: 'instagram', title: 'Instagram', subtitle: 'Stories, destaques e comentários', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para interações no Instagram.', topicId: 'instagram', topicLabel: 'instagram', needsDetail: false },
-  { id: 'default_continue', title: 'Continuar conversa', subtitle: 'Não deixar o papo morrer', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para continuar uma conversa sem deixar o papo morrer e sem parecer forçado.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
-  { id: 'default_flirt', title: 'Chamar pra sair', subtitle: 'Convite leve e natural', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para chamar a pessoa para sair de um jeito leve, natural e sem forçar.', topicId: 'default', topicLabel: 'convite', needsDetail: false },
+  { id: 'reply_message', title: 'Responder', subtitle: 'Mensagem pronta', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Crie mensagens prontas para responder uma mensagem recebida de forma natural, clara e interessante.', topicId: 'reply', topicLabel: 'resposta', needsDetail: false },
+  { id: 'default_start', title: 'Começar', subtitle: 'Puxar assunto', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para começar uma conversa leve, natural e interessante.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
+  { id: 'instagram', title: 'Instagram', subtitle: 'Stories e posts', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para interações no Instagram.', topicId: 'instagram', topicLabel: 'instagram', needsDetail: false },
+  { id: 'default_continue', title: 'Continuar', subtitle: 'Manter papo', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para continuar uma conversa sem deixar o papo morrer e sem parecer forçado.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
+  { id: 'default_flirt', title: 'Convidar', subtitle: 'Chamar pra sair', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para chamar a pessoa para sair de um jeito leve, natural e sem forçar.', topicId: 'default', topicLabel: 'convite', needsDetail: false },
 ];
 
 const MAX_SCENE_SIDE_ACTIONS = 5;
 
 const INSIGHT_HOME_ACTIONS = [
-  { id: 'insight_analyze', title: 'Analisar conversa', subtitle: 'Entender sinais e contexto', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intenção provável, riscos e melhor próximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
-  { id: 'insight_print', title: 'Enviar print', subtitle: 'Interpretar a conversa visual', tag: '', tagType: '', recommended: false, prompt: 'Analise o print da conversa com foco em intenção, sinais emocionais e contexto antes de sugerir qualquer ação.', topicId: 'insight', topicLabel: 'print', needsDetail: false },
-  { id: 'insight_interest', title: 'Ela demonstrou interesse?', subtitle: 'Ler sinais com cuidado', tag: '', tagType: '', recommended: false, prompt: 'Avalie se ela demonstrou interesse, indiferença ou abertura, explicando os sinais antes de sugerir próximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
-  { id: 'insight_meaning', title: 'O que ela quis dizer?', subtitle: 'Interpretar a intenção', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que ela provavelmente quis dizer e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
-  { id: 'insight_timing', title: 'Vale responder agora?', subtitle: 'Decidir o melhor momento', tag: '', tagType: '', recommended: false, prompt: 'Avalie se vale responder agora, esperar ou mudar a abordagem, explicando o motivo.', topicId: 'insight', topicLabel: 'timing', needsDetail: false },
-  { id: 'insight_next_step', title: 'Próximo passo', subtitle: 'Caminho mais seguro', tag: '', tagType: '', recommended: false, prompt: 'Sugira o próximo passo mais inteligente depois de interpretar a situação.', topicId: 'insight', topicLabel: 'proximo passo', needsDetail: false },
+  { id: 'insight_analyze', title: 'Analisar', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intenção provável, riscos e melhor próximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
+  { id: 'insight_print', title: 'Print', subtitle: 'Interpretar', tag: '', tagType: '', recommended: false, prompt: 'Analise o print da conversa com foco em intenção, sinais emocionais e contexto antes de sugerir qualquer ação.', topicId: 'insight', topicLabel: 'print', needsDetail: false },
+  { id: 'insight_interest', title: 'Interesse', subtitle: 'Ler sinais', tag: '', tagType: '', recommended: false, prompt: 'Avalie se ela demonstrou interesse, indiferença ou abertura, explicando os sinais antes de sugerir próximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
+  { id: 'insight_meaning', title: 'Significado', subtitle: 'Intenção', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que ela provavelmente quis dizer e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
+  { id: 'insight_timing', title: 'Timing', subtitle: 'Responder?', tag: '', tagType: '', recommended: false, prompt: 'Avalie se vale responder agora, esperar ou mudar a abordagem, explicando o motivo.', topicId: 'insight', topicLabel: 'timing', needsDetail: false },
+  { id: 'insight_next_step', title: 'Próximo', subtitle: 'Passo seguro', tag: '', tagType: '', recommended: false, prompt: 'Sugira o próximo passo mais inteligente depois de interpretar a situação.', topicId: 'insight', topicLabel: 'proximo passo', needsDetail: false },
 ];
 
 const MIND_HOME_ACTIONS = [
   { id: 'mind_vent', title: 'Desabafar', subtitle: 'Falar sem filtro', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Converse comigo como uma conselheira acolhedora. Ajude o usuário a desabafar, organizar sentimentos e pensar com clareza.', topicId: 'mind', topicLabel: 'desabafo', needsDetail: false },
-  { id: 'mind_organize', title: 'Organizar pensamentos', subtitle: 'Colocar ordem no que sente', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuário a organizar pensamentos, separar fatos de interpretações e enxergar a situação com calma.', topicId: 'mind', topicLabel: 'pensamentos', needsDetail: false },
-  { id: 'mind_now', title: 'O que eu faço agora?', subtitle: 'Orientação prática', tag: '', tagType: '', recommended: false, prompt: 'Converse com o usuário para entender o momento e orientar o que fazer agora com cuidado e clareza.', topicId: 'mind', topicLabel: 'agora', needsDetail: false },
-  { id: 'mind_better_reply', title: 'Como responder melhor', subtitle: 'Pensar antes de agir', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuário a refletir sobre como responder melhor, antes de escrever uma mensagem pronta.', topicId: 'mind', topicLabel: 'responder melhor', needsDetail: false },
-  { id: 'mind_situation', title: 'Entender uma situação', subtitle: 'Olhar com mais calma', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuário a entender uma situação emocional ou relacional, refletindo antes de agir.', topicId: 'mind', topicLabel: 'situacao', needsDetail: false },
+  { id: 'mind_organize', title: 'Organizar', subtitle: 'Pensamentos', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuário a organizar pensamentos, separar fatos de interpretações e enxergar a situação com calma.', topicId: 'mind', topicLabel: 'pensamentos', needsDetail: false },
+  { id: 'mind_now', title: 'Agora', subtitle: 'O que fazer', tag: '', tagType: '', recommended: false, prompt: 'Converse com o usuário para entender o momento e orientar o que fazer agora com cuidado e clareza.', topicId: 'mind', topicLabel: 'agora', needsDetail: false },
+  { id: 'mind_better_reply', title: 'Responder', subtitle: 'Melhor', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuário a refletir sobre como responder melhor, antes de escrever uma mensagem pronta.', topicId: 'mind', topicLabel: 'responder melhor', needsDetail: false },
+  { id: 'mind_situation', title: 'Entender', subtitle: 'Situação', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuário a entender uma situação emocional ou relacional, refletindo antes de agir.', topicId: 'mind', topicLabel: 'situacao', needsDetail: false },
 ];
+
+const SCENE_INSIGHT_EMPTY_ACTIONS = [
+  { id: 'insight_analyze', title: 'Analisar conversa', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intencao provavel, riscos e melhor proximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
+  { id: 'insight_interest', title: 'Ela demonstrou interesse?', subtitle: 'Ler sinais', tag: '', tagType: '', recommended: false, prompt: 'Avalie se ela demonstrou interesse, indiferenca ou abertura, explicando os sinais antes de sugerir proximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
+  { id: 'insight_meaning', title: 'O que isso significa?', subtitle: 'Intencao', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que isso provavelmente significa e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
+  { id: 'insight_next_step', title: 'Proximo passo', subtitle: 'Passo seguro', tag: '', tagType: '', recommended: false, prompt: 'Sugira o proximo passo mais inteligente depois de interpretar a situacao.', topicId: 'insight', topicLabel: 'proximo passo', needsDetail: false },
+  { id: 'insight_context', title: 'Adicionar contexto', subtitle: 'Mais detalhes', tag: '', tagType: '', recommended: false, prompt: 'Peca o contexto necessario para analisar melhor a situacao antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'contexto', needsDetail: true },
+];
+
+const SCENE_MIND_EMPTY_ACTIONS = [
+  { id: 'mind_vent', title: 'Desabafar', subtitle: 'Falar sem filtro', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Converse comigo como uma conselheira acolhedora. Ajude o usuario a desabafar, organizar sentimentos e pensar com clareza.', topicId: 'mind', topicLabel: 'desabafo', needsDetail: false },
+  { id: 'mind_organize', title: 'Organizar pensamento', subtitle: 'Colocar ordem', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a organizar pensamentos, separar fatos de interpretacoes e enxergar a situacao com calma.', topicId: 'mind', topicLabel: 'pensamentos', needsDetail: false },
+  { id: 'mind_now', title: 'O que fazer agora?', subtitle: 'Orientar', tag: '', tagType: '', recommended: false, prompt: 'Converse com o usuario para entender o momento e orientar o que fazer agora com cuidado e clareza.', topicId: 'mind', topicLabel: 'agora', needsDetail: false },
+  { id: 'mind_decide', title: 'Me ajuda a decidir', subtitle: 'Escolher com calma', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a comparar caminhos, entender prioridades e decidir com calma.', topicId: 'mind', topicLabel: 'decisao', needsDetail: false },
+  { id: 'mind_anxiety', title: 'Acalmar ansiedade', subtitle: 'Respirar e organizar', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a desacelerar, acolher a ansiedade e escolher um proximo passo simples.', topicId: 'mind', topicLabel: 'ansiedade', needsDetail: false },
+];
+
+const SCENE_EMPTY_COPY_BY_MODE = {
+  sparks: {
+    title: 'O que voc\u00ea quer responder hoje?',
+    subtitle: 'Me manda o contexto ou escolhe um caminho abaixo.',
+  },
+  insight: {
+    title: 'O que voc\u00ea quer entender?',
+    subtitle: 'Me manda um print, uma mensagem ou resume o que aconteceu.',
+  },
+  mind: {
+    title: 'Me conta o que est\u00e1 pesando a\u00ed.',
+    subtitle: 'Eu te ajudo a organizar isso com calma.',
+  },
+  fallback: {
+    title: 'Como posso te ajudar agora?',
+    subtitle: 'Me conta o que aconteceu.',
+  },
+};
 
 const SPARKS_INSTAGRAM_TONES = [
   'Natural',
@@ -230,18 +265,18 @@ const SPARKS_INSTAGRAM_TONES = [
 ];
 
 const SPARKS_INSTAGRAM_ACTIONS = [
-  { id: 'instagram_story_reply', title: 'Responder story', subtitle: 'Reagir ao que ela postou', prompt: 'Crie respostas para um story do Instagram com base no contexto enviado.', topicId: 'instagram', topicLabel: 'story' },
-  { id: 'instagram_highlight_reply', title: 'Responder destaque', subtitle: 'Usar um destaque como gancho', prompt: 'Crie respostas para um destaque do Instagram com base no contexto enviado.', topicId: 'instagram', topicLabel: 'destaque' },
-  { id: 'instagram_post_comment', title: 'Comentar foto/post', subtitle: 'Comentar sem parecer forçado', prompt: 'Crie comentários para uma foto ou post do Instagram com base no contexto enviado.', topicId: 'instagram', topicLabel: 'post' },
-  { id: 'ask_instagram', title: 'Pedir Instagram', subtitle: 'Pedir o perfil naturalmente', prompt: 'Crie formas naturais de pedir o Instagram da pessoa.', topicId: 'instagram', topicLabel: 'pedir instagram' },
-  { id: 'instagram_profile_hook', title: 'Puxar assunto pelo perfil', subtitle: 'Usar bio, fotos ou destaques', prompt: 'Crie mensagens para puxar assunto usando elementos do perfil do Instagram.', topicId: 'instagram', topicLabel: 'perfil' },
-  { id: 'instagram_reaction_reply', title: 'Responder reação', subtitle: 'Responder curtida ou reação', prompt: 'Crie respostas para uma reação ou curtida no Instagram.', topicId: 'instagram', topicLabel: 'reacao' },
+  { id: 'instagram_story_reply', title: 'Story', subtitle: 'Responder', prompt: 'Crie respostas para um story do Instagram com base no contexto enviado.', topicId: 'instagram', topicLabel: 'story' },
+  { id: 'instagram_highlight_reply', title: 'Destaque', subtitle: 'Gancho', prompt: 'Crie respostas para um destaque do Instagram com base no contexto enviado.', topicId: 'instagram', topicLabel: 'destaque' },
+  { id: 'instagram_post_comment', title: 'Post', subtitle: 'Comentar', prompt: 'Crie comentários para uma foto ou post do Instagram com base no contexto enviado.', topicId: 'instagram', topicLabel: 'post' },
+  { id: 'ask_instagram', title: 'Perfil', subtitle: 'Pedir Insta', prompt: 'Crie formas naturais de pedir o Instagram da pessoa.', topicId: 'instagram', topicLabel: 'pedir instagram' },
+  { id: 'instagram_profile_hook', title: 'Bio', subtitle: 'Puxar papo', prompt: 'Crie mensagens para puxar assunto usando elementos do perfil do Instagram.', topicId: 'instagram', topicLabel: 'perfil' },
+  { id: 'instagram_reaction_reply', title: 'Reação', subtitle: 'Responder', prompt: 'Crie respostas para uma reação ou curtida no Instagram.', topicId: 'instagram', topicLabel: 'reacao' },
 ];
 
 const SPARKS_CONTEXT_OPTION = {
   id: 'add_context',
-  title: 'Adicionar contexto',
-  subtitle: 'Mensagem + contexto',
+  title: 'Contexto',
+  subtitle: 'Opcional',
   contextChoice: 'with_context',
 };
 
@@ -308,12 +343,146 @@ const SCENE_ACTION_ICONS = {
   mind_situation: HelpCircle,
 };
 
+function normalizeSceneActionText(value = '') {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function buildNaturalSceneActionFallback(label = '') {
+  const text = String(label || '').replace(/\s+/g, ' ').trim();
+  if (!text) return 'Quero continuar com a Emy';
+
+  return `Quero ${text.toLowerCase()}`;
+}
+
+function getSceneActionVisibleText(action = {}, mode = '') {
+  const explicitText = String(
+    action.visibleText ||
+      action.userVisibleText ||
+      action.displayText ||
+      action.userVisibleActionText ||
+      ''
+  ).trim();
+
+  if (explicitText) return explicitText;
+
+  const id = normalizeSceneActionText(action.id || action.actionType || action.topicId || '');
+  const text = normalizeSceneActionText(`${action.title || action.label || action.name || ''} ${action.subtitle || action.description || ''}`);
+  const currentMode = normalizeSceneActionText(mode || action.mode || action.persona || action.emyMode || '');
+
+  if (id.includes('insight_analyze') || text.includes('analisar conversa')) return 'Quero analisar essa conversa';
+  if (id.includes('insight_interest') || text.includes('interesse')) return 'Quero entender se ela demonstrou interesse';
+  if (id.includes('insight_meaning') || text.includes('significado') || text.includes('isso significa') || text.includes('quis dizer')) return 'Quero entender o que isso significa';
+  if (id.includes('insight_next_step') || text.includes('proximo') || text.includes('passo')) return 'Quero saber o pr\u00f3ximo passo';
+  if (id.includes('insight_context') || text.includes('contexto')) return 'Quero adicionar mais contexto';
+  if (id.includes('signals') || text.includes('sinais')) return 'Quero ver os sinais principais';
+  if (id.includes('ideal_message') || text.includes('responder') || text.includes('mensagem ideal')) return 'Quero uma resposta para essa situa\u00e7\u00e3o';
+
+  if (id.includes('mind_vent') || text.includes('desabafar')) return 'Quero desabafar um pouco';
+  if (id.includes('mind_organize') || text.includes('organizar')) return 'Me ajuda a organizar meus pensamentos';
+  if (id.includes('mind_now') || text.includes('fazer agora') || text === 'agora') return 'Quero entender o que fazer agora';
+  if (id.includes('mind_decide') || text.includes('decidir')) return 'Me ajuda a decidir com calma';
+  if (id.includes('mind_anxiety') || text.includes('ansiedade') || text.includes('acalmar')) return 'Me ajuda a acalmar essa ansiedade';
+
+  if (id.includes('reply_message') || text.includes('responder mensagem')) return 'Quero responder uma mensagem';
+  if (id.includes('default_start') || id.includes('start') || text.includes('comecar') || text.includes('puxar assunto')) return 'Quero come\u00e7ar uma conversa';
+  if (id.includes('instagram_story') || text.includes('story')) return 'Quero responder um story';
+  if (id.includes('instagram_highlight') || text.includes('destaque')) return 'Quero responder um destaque';
+  if (id.includes('instagram_post') || text.includes('post')) return 'Quero comentar uma foto ou post';
+  if (id.includes('ask_instagram') || text.includes('pedir insta')) return 'Quero pedir o Instagram';
+  if (id.includes('instagram_profile') || text.includes('perfil') || text.includes('bio')) return 'Quero puxar assunto pelo perfil';
+  if (id.includes('instagram_reaction') || text.includes('reacao')) return 'Quero responder uma rea\u00e7\u00e3o';
+  if (id.includes('default_continue') || id.includes('continue') || text.includes('continuar')) return 'Quero continuar esse papo';
+  if (id.includes('default_flirt') || id.includes('invite') || text.includes('convidar') || text.includes('chamar pra sair')) return 'Quero chamar para sair de um jeito natural';
+  if (text.includes('flertar')) return 'Quero uma mensagem mais leve para flertar';
+
+  if (currentMode === 'insight') return buildNaturalSceneActionFallback(action.title || action.label || 'entender melhor');
+  if (currentMode === 'mind') return buildNaturalSceneActionFallback(action.title || action.label || 'conversar com calma');
+
+  return buildNaturalSceneActionFallback(action.title || action.label || action.name || '');
+}
+
+function getSceneActionInternalPrompt(action = {}, visibleText = '') {
+  const explicitPrompt = String(action.internalPrompt || action.actionPrompt || '').trim();
+  if (explicitPrompt) return explicitPrompt;
+
+  const id = normalizeSceneActionText(action.id || action.actionType || action.topicId || '');
+  const text = normalizeSceneActionText(`${action.title || action.label || action.name || ''} ${action.subtitle || action.description || ''}`);
+
+  if (id.includes('insight_analyze') || text.includes('analisar conversa')) {
+    return 'Analise a conversa atual. Mostre sinais observ\u00e1veis, inten\u00e7\u00e3o prov\u00e1vel, significado e pr\u00f3ximo passo seguro. Se faltar contexto, pe\u00e7a o detalhe necess\u00e1rio sem inventar.';
+  }
+  if (id.includes('insight_interest') || text.includes('interesse')) {
+    return 'Avalie se h\u00e1 sinais de interesse, abertura, reciprocidade ou dist\u00e2ncia. Use apenas o contexto dispon\u00edvel e evite afirmar certeza emocional.';
+  }
+  if (id.includes('insight_meaning') || text.includes('significado') || text.includes('isso significa') || text.includes('quis dizer')) {
+    return 'Explique o poss\u00edvel significado da mensagem ou situa\u00e7\u00e3o. Mostre interpreta\u00e7\u00f5es prov\u00e1veis, sem exagerar e sem afirmar certeza.';
+  }
+  if (id.includes('insight_next_step') || text.includes('proximo') || text.includes('passo')) {
+    return 'Sugira o pr\u00f3ximo passo mais seguro e natural para essa situa\u00e7\u00e3o. Seja pr\u00e1tico e evite press\u00e3o.';
+  }
+  if (id.includes('insight_context') || text.includes('contexto')) {
+    return 'Pe\u00e7a ao usu\u00e1rio o contexto mais \u00fatil para melhorar a an\u00e1lise: \u00faltima mensagem, print, resumo do que aconteceu ou objetivo dele.';
+  }
+  if (id.includes('signals') || text.includes('sinais')) {
+    return 'Liste os sinais observ\u00e1veis mais importantes da situa\u00e7\u00e3o. Separe sinais de interesse, dist\u00e2ncia, d\u00favida ou abertura.';
+  }
+  if (id.includes('ideal_message') || text.includes('responder') || text.includes('mensagem ideal')) {
+    return 'Crie uma resposta curta, natural e segura para o usu\u00e1rio enviar nessa situa\u00e7\u00e3o. N\u00e3o explique demais.';
+  }
+  if (id.includes('mind_vent') || text.includes('desabafar')) {
+    return 'Converse como Emy Mind. Acolha o usu\u00e1rio, ajude a nomear o que ele sente e conduza com calma, sem transformar em lista fria.';
+  }
+  if (id.includes('mind_organize') || text.includes('organizar')) {
+    return 'Ajude o usu\u00e1rio a organizar os pensamentos. Separe fatos, sentimentos, possibilidades e um pr\u00f3ximo passo simples.';
+  }
+  if (id.includes('mind_now') || text.includes('fazer agora') || text === 'agora') {
+    return 'Ajude o usu\u00e1rio a entender o que fazer agora. Seja pr\u00e1tico, calmo e direto, sem pressionar.';
+  }
+  if (id.includes('mind_decide') || text.includes('decidir')) {
+    return 'Ajude o usu\u00e1rio a decidir com calma, comparando op\u00e7\u00f5es, riscos leves e o caminho mais saud\u00e1vel.';
+  }
+  if (id.includes('mind_anxiety') || text.includes('ansiedade') || text.includes('acalmar')) {
+    return 'Ajude o usu\u00e1rio a reduzir a ansiedade agora, com acolhimento breve, respira\u00e7\u00e3o e uma a\u00e7\u00e3o pequena.';
+  }
+  if (id.includes('reply_message') || text.includes('responder mensagem')) {
+    return 'Crie mensagens prontas para responder uma mensagem recebida de forma natural, clara e interessante.';
+  }
+  if (id.includes('default_start') || id.includes('start') || text.includes('comecar') || text.includes('puxar assunto')) {
+    return 'Crie mensagens prontas para come\u00e7ar uma conversa leve, natural e interessante.';
+  }
+  if (id.includes('default_continue') || id.includes('continue') || text.includes('continuar')) {
+    return 'Crie mensagens prontas para continuar uma conversa sem deixar o papo morrer e sem parecer for\u00e7ado.';
+  }
+  if (id.includes('default_flirt') || id.includes('invite') || text.includes('convidar') || text.includes('chamar pra sair')) {
+    return 'Crie mensagens prontas para chamar a pessoa para sair de um jeito leve, natural e sem for\u00e7ar.';
+  }
+
+  return String(action.prompt || '').trim() || visibleText || buildNaturalSceneActionFallback(action.title || action.label || action.name || '');
+}
+
 function getSceneActionIcon(action = {}) {
-  const id = String(action.id || '').toLowerCase();
-  const title = String(action.title || '').toLowerCase();
+  const id = normalizeSceneActionText(action.id || action.actionType || '');
+  const title = normalizeSceneActionText(`${action.title || action.label || action.name || ''} ${action.subtitle || action.description || ''}`);
 
   if (SCENE_ACTION_ICONS[id]) return SCENE_ACTION_ICONS[id];
+  if (id.includes('context') || title.includes('context')) return Plus;
+  if (id.includes('copy') || title.includes('copiar') || title.includes('usar')) return Copy;
+  if (id.includes('tone') || title.includes('tom') || title.includes('ajust')) return Sparkles;
+  if (id.includes('save') || title.includes('salvar')) return Library;
+  if (title.includes('acompanhar') || title.includes('tempo')) return Clock3;
+  if (title.includes('sinais') || title.includes('observar') || title.includes('interesse')) return Search;
+  if (title.includes('analise') || title.includes('completa') || title.includes('detalhe')) return TrendingUp;
+  if (title.includes('evitar') || title.includes('risco') || title.includes('seguranca')) return ShieldAlert;
+  if (title.includes('significa') || title.includes('entender')) return HelpCircle;
+  if (title.includes('organizar') || title.includes('pensamento')) return Brain;
+  if (title.includes('roteiro') || title.includes('check') || title.includes('etapa')) return ClipboardCheck;
+  if (title.includes('proximo') || title.includes('passo') || title.includes('caminho')) return Compass;
+  if (title.includes('ideal') || title.includes('responder melhor')) return Send;
   if (title.includes('responder')) return MessageCircle;
+  if (title.includes('comecar') || title.includes('iniciar')) return Sparkles;
   if (title.includes('começar') || title.includes('puxar')) return Sparkles;
   if (title.includes('instagram')) return AtSign;
   if (title.includes('continuar')) return RefreshCw;
@@ -322,6 +491,257 @@ function getSceneActionIcon(action = {}) {
   if (title.includes('desabafar')) return MessageSquareText;
 
   return Sparkles;
+}
+
+function truncateSceneText(value = '', maxLength = 150) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength - 1).trim()}…`;
+}
+
+function prefersReducedMotion() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function SceneTypingIndicator() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.18 }}
+      className="relative w-fit max-w-[78%] rounded-[18px] px-3.5 py-2.5"
+      style={{
+        color: 'rgba(247,248,252,0.86)',
+        background: 'rgba(10,12,18,0.38)',
+        border: '1px solid rgba(255,255,255,0.055)',
+        boxShadow: '0 14px 30px rgba(0,0,0,0.18)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+      }}
+    >
+      <div className="mb-1 text-[10px] font-black uppercase tracking-[0.08em]" style={{ color: '#D4AF37' }}>
+        Emy
+      </div>
+      <div className="flex items-center gap-1.5">
+        {[0, 1, 2].map((dot) => (
+          <motion.span
+            key={dot}
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ background: 'rgba(244,246,252,0.72)' }}
+            animate={prefersReducedMotion() ? undefined : { opacity: [0.35, 1, 0.35], y: [0, -2, 0] }}
+            transition={{ duration: 0.85, repeat: Infinity, delay: dot * 0.12 }}
+          />
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+function TypewriterMessageText({ text = '', sequenceKey = '', animate = false }) {
+  const [visibleText, setVisibleText] = useState(text);
+
+  useEffect(() => {
+    const safeText = String(text || '');
+
+    if (!animate || prefersReducedMotion()) {
+      setVisibleText(safeText);
+      return undefined;
+    }
+
+    setVisibleText('');
+
+    let index = 0;
+    let intervalId;
+    const chunkSize = safeText.length > 130 ? 3 : 2;
+    const startTimer = setTimeout(() => {
+      intervalId = setInterval(() => {
+        index = Math.min(index + chunkSize, safeText.length);
+        setVisibleText(safeText.slice(0, index));
+
+        if (index >= safeText.length) {
+          clearInterval(intervalId);
+        }
+      }, 18);
+    }, 180);
+
+    return () => {
+      clearTimeout(startTimer);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [animate, sequenceKey, text]);
+
+  return (
+    <>
+      {visibleText}
+      {animate && visibleText.length < String(text || '').length && (
+        <motion.span
+          aria-hidden="true"
+          className="ml-0.5 inline-block h-[1em] w-[2px] align-[-0.12em]"
+          style={{ background: 'rgba(244,246,252,0.72)' }}
+          animate={prefersReducedMotion() ? undefined : { opacity: [0.25, 1, 0.25] }}
+          transition={{ duration: 0.72, repeat: Infinity }}
+        />
+      )}
+    </>
+  );
+}
+
+function compactSceneActionTitle(value = '') {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  const normalized = text.toLowerCase();
+
+  if (!text) return '';
+  if (normalized.includes('adicionar contexto')) return 'Contexto';
+  if (normalized.includes('responder story')) return 'Story';
+  if (normalized.includes('responder destaque')) return 'Destaque';
+  if (normalized.includes('comentar foto') || normalized.includes('foto/post')) return 'Post';
+  if (normalized.includes('pedir instagram')) return 'Perfil';
+  if (normalized.includes('puxar assunto pelo perfil')) return 'Bio';
+  if (normalized.includes('responder reação') || normalized.includes('responder reacao')) return 'Reação';
+  if (normalized.includes('responder mensagem')) return 'Responder';
+  if (normalized.includes('começar assunto') || normalized.includes('comecar assunto') || normalized.includes('puxar assunto')) return 'Começar';
+  if (normalized.includes('continuar conversa')) return 'Continuar';
+  if (normalized.includes('chamar pra sair')) return 'Convidar';
+  if (normalized.includes('analisar conversa')) return 'Analisar';
+  if (normalized.includes('enviar print')) return 'Print';
+  if (normalized.includes('interesse')) return 'Interesse';
+  if (normalized.includes('quis dizer') || normalized.includes('isso significa')) return 'Significado';
+  if (normalized.includes('responder agora')) return 'Timing';
+  if (normalized.includes('próximo passo') || normalized.includes('proximo passo')) return 'Próximo';
+  if (normalized.includes('organizar pensamento')) return 'Organizar';
+  if (normalized.includes('o que eu faço') || normalized.includes('o que eu faco')) return 'Agora';
+  if (normalized.includes('o que fazer agora')) return 'Agora';
+  if (normalized.includes('ajuda a decidir')) return 'Decidir';
+  if (normalized.includes('acalmar ansiedade')) return 'Acalmar';
+  if (normalized.includes('como responder')) return 'Responder';
+  if (normalized.includes('entender uma situação') || normalized.includes('entender uma situacao')) return 'Entender';
+  if (text.length <= 14) return text;
+
+  return text.split(' ')[0] || text;
+}
+
+function compactSceneActionSubtitle(value = '') {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  const normalized = text.toLowerCase();
+
+  if (!text) return '';
+  if (normalized.includes('resposta pronta')) return 'Mensagem';
+  if (normalized.includes('stories') || normalized.includes('post')) return 'Stories';
+  if (normalized.includes('gancho')) return 'Gancho';
+  if (normalized.includes('comentar')) return 'Comentar';
+  if (normalized.includes('instagram') || normalized.includes('perfil')) return 'Perfil';
+  if (normalized.includes('curtida') || normalized.includes('reação') || normalized.includes('reacao')) return 'Reação';
+  if (normalized.includes('papo') || normalized.includes('conversa')) return 'Conversa';
+  if (normalized.includes('sinais')) return 'Sinais';
+  if (normalized.includes('interpretar') || normalized.includes('intenção') || normalized.includes('intencao')) return 'Interpretar';
+  if (normalized.includes('passo')) return 'Passo';
+  if (normalized.includes('pensamento')) return 'Pensamentos';
+  if (normalized.includes('situação') || normalized.includes('situacao')) return 'Situação';
+  if (text.length <= 18) return text;
+
+  return text.split(' ').slice(0, 2).join(' ') || text;
+}
+
+function getSceneSpeechText(message = {}) {
+  const mode = String(message?.mode || '').trim();
+  const content = String(message?.content || '').trim();
+
+  if (!content) return '';
+  if (mode === 'sparks') return truncateSceneText(content, 150);
+
+  const sentences = content
+    .replace(/\n+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const compact = sentences.slice(0, mode === 'insight' ? 1 : 2).join(' ');
+
+  return truncateSceneText(compact || content, mode === 'insight' ? 118 : 138);
+}
+
+function normalizeSceneSideAction(action = {}, fallbackIndex = 0, mode = 'mind') {
+  const actionData = typeof action === 'string' ? { label: action } : action;
+  const label = String(actionData.title || actionData.label || actionData.name || '').trim();
+  const subtitle = String(actionData.subtitle || actionData.description || actionData.text || actionData.prompt || '').trim();
+
+  if (!label && !subtitle) return null;
+
+  return {
+    id: String(actionData.id || actionData.actionType || `${mode}_scene_${fallbackIndex}`).trim(),
+    title: compactSceneActionTitle(label || subtitle),
+    subtitle: compactSceneActionSubtitle(subtitle && subtitle !== label ? subtitle : actionData.prompt || ''),
+    mode,
+    rawAction: actionData,
+    actionType: actionData.actionType || actionData.type || actionData.id || null,
+    visibleText: getSceneActionVisibleText(actionData, mode),
+    prompt: getSceneActionInternalPrompt(actionData, subtitle || label),
+  };
+}
+
+function buildMindSceneCards(message = {}) {
+  const rawActions = [
+    ...(Array.isArray(message?.mindActions) ? message.mindActions : []),
+    ...(Array.isArray(message?.quickActions) ? message.quickActions : []),
+    ...(Array.isArray(message?.actions) ? message.actions : []),
+  ];
+  const normalizedActions = rawActions
+    .map((action, index) => normalizeSceneSideAction(action, index, 'mind'))
+    .filter(Boolean);
+
+  return normalizedActions.slice(0, 5);
+}
+
+function buildInsightSceneCards(message = {}) {
+  const rawActions = [
+    ...(Array.isArray(message?.insightActions) ? message.insightActions : []),
+    ...(Array.isArray(message?.quickActions) ? message.quickActions : []),
+    ...(Array.isArray(message?.actions) ? message.actions : []),
+  ];
+  const actions = rawActions
+    .map((action, index) => normalizeSceneSideAction(action, index, 'insight'))
+    .filter(Boolean);
+  const cards = [...actions];
+  const hasContext = message?.insightHasContext === true;
+  const explicitlyNoContext = message?.insightHasContext === false;
+  const contextState = String(message?.insightContextState || '').trim();
+  const needsContext = explicitlyNoContext || contextState === 'without_context' || contextState === 'partial_context';
+
+  if (!hasContext && needsContext) {
+    cards.unshift({
+      id: 'insight_add_context',
+      title: 'Contexto',
+      subtitle: 'Melhorar',
+      mode: 'insight',
+      actionType: 'add_context',
+      prompt: 'Use o contexto do usuário para aprofundar a análise da conversa.',
+    });
+  }
+
+  if (String(message?.insightDetails || message?.previousInsightText || '').trim()) {
+    cards.push({
+      id: 'insight_complete_analysis',
+      title: 'Análise',
+      subtitle: 'Detalhes',
+      mode: 'insight',
+      rawAction: {
+        id: 'complete_analysis',
+        label: 'Análise completa',
+        mode: 'insight',
+        prompt: 'Mostre a análise completa com sinais, significado, risco e próximo passo.',
+      },
+    });
+  }
+
+  return cards.slice(0, 5);
+}
+
+function buildSceneSideCards(message = {}) {
+  const mode = String(message?.mode || '').trim();
+  if (mode === 'insight') return buildInsightSceneCards(message);
+  if (mode === 'mind') return buildMindSceneCards(message);
+  return [];
 }
 
 const EMY_FEATURE_VERSION = 'mvp_v1';
@@ -2778,6 +3198,9 @@ export default function Home() {
   const [selectedSceneSparkIndex, setSelectedSceneSparkIndex] = useState(null);
   const [showActiveResponseTonePanel, setShowActiveResponseTonePanel] = useState(false);
   const [sceneSparkActionMarks, setSceneSparkActionMarks] = useState({});
+  const [sceneResponseSequence, setSceneResponseSequence] = useState({ key: '', animate: false });
+  const [sceneRevealedActionCount, setSceneRevealedActionCount] = useState(MAX_SCENE_SIDE_ACTIONS);
+  const sceneAwaitingAssistantRef = useRef(false);
   const [user, setUser] = useState(() =>
     applyLocalDevPlanOverride(authUser || session?.user || null)
   );
@@ -5055,19 +5478,35 @@ useEffect(() => {
     const actionTitle = String(action.sourceActionTitle || action.parentActionTitle || action.parentAction?.title || action.title || '').trim();
     const actionSubtitle = String(action.sourceActionSubtitle || action.subtitle || '').trim();
     const styleLabel = String(action.instagramTone || action.styleTone || '').trim();
+    const actionForText = {
+      ...action,
+      title: actionTitle || action.title,
+      subtitle: actionSubtitle || action.subtitle,
+      prompt,
+    };
+    const visibleText = getSceneActionVisibleText(actionForText, requestMode);
+    const internalPrompt = getSceneActionInternalPrompt(actionForText, visibleText);
     const suggestion = {
       ...action,
       title: actionTitle || action.title,
       subtitle: actionSubtitle,
       mode: requestMode,
+      visibleText,
+      userVisibleText: visibleText,
+      displayText: visibleText,
+      internalPrompt,
+      prompt: internalPrompt,
     };
     const choice = {
       id: `${action.id || 'scene_action'}_auto`,
       label: styleLabel,
       tone: action.instagramTone || action.styleTone || '',
-      instruction: prompt,
-      internalPrompt: prompt,
-      actionPrompt: prompt,
+      instruction: internalPrompt,
+      internalPrompt,
+      actionPrompt: internalPrompt,
+      visibleText,
+      userVisibleText: visibleText,
+      displayText: visibleText,
       withoutContext: true,
       noCustomContext: true,
       noUserContext: true,
@@ -5090,7 +5529,6 @@ useEffect(() => {
       return;
     }
 
-    const visibleText = String(actionTitle || 'Comecar').trim();
     sendToEmy(visibleText, null, {
       overrideMode: requestMode,
       payloadExtras: {
@@ -5104,9 +5542,9 @@ useEffect(() => {
         actionSubtitle: actionSubtitle || '',
         visibleText,
         userVisibleText: visibleText,
-        internalPrompt: prompt || visibleText,
-        prompt: prompt || visibleText,
-        message: prompt || visibleText,
+        internalPrompt,
+        prompt: internalPrompt,
+        message: internalPrompt,
         activeEmy: requestMode,
         selectedEmy: requestMode,
         currentPersona: requestMode,
@@ -5133,7 +5571,7 @@ useEffect(() => {
     handleAdaptiveSparksContextRequest(lastSceneGeneratedAction.suggestion, {
       ...lastSceneGeneratedAction.choice,
       contextOnly: true,
-      label: 'Adicionar contexto',
+      label: 'Contexto',
       contextPlaceholder: 'Conte mais detalhes...',
     });
   }, [handleAdaptiveSparksContextRequest, lastSceneGeneratedAction]);
@@ -6155,7 +6593,6 @@ Se precisar de gancho, use abertura neutra de conversa.`
 
   const handleEmyModeChange = useCallback((mode) => {
     const nextMode = mode || 'sparks';
-    const modeChanged = nextMode !== emyMode;
 
     setEmyMode(nextMode);
     setActiveMode(null);
@@ -6170,25 +6607,7 @@ Se precisar de gancho, use abertura neutra de conversa.`
     setSparksSessionActive(nextMode === 'sparks');
     setSparksInputActive(false);
     setVerticalScreen('scene');
-
-    if (!modeChanged) return;
-
-    invalidateEmyResponse('emy_mode_change');
-    clearHomeReturnSnapshot();
-    setMessages([]);
-    setCurrentTitle('');
-    setTitleToast(null);
-    setIsEditingTitle(false);
-    setEditingTitleValue('');
-    setPendingMemoryDetail(null);
-    setAdaptiveSparksSuggestions([]);
-    setLastFocusedSparksOption(null);
-    loadedConvIdRef.current = null;
-    setCurrentConvId(null);
-    setMenuOpen(false);
-
-    navigate(createPageUrl('Home'), { replace: true });
-  }, [clearHomeReturnSnapshot, emyMode, invalidateEmyResponse, navigate]);
+  }, []);
 
   useEffect(() => {
   const syncUser = async () => {
@@ -6767,6 +7186,39 @@ const visibleActiveAssistantOptions = activeAssistantOptions.slice(
   0,
   showSceneAddContextButton ? MAX_SCENE_SIDE_ACTIONS - 1 : MAX_SCENE_SIDE_ACTIONS
 );
+const activeAssistantMode = String(activeAssistantMessage?.mode || emyMode || '').trim();
+const activeSceneSideCards = activeAssistantMessage
+  ? buildSceneSideCards(activeAssistantMessage)
+  : [];
+const visibleActiveSceneSideCards = activeSceneSideCards.slice(
+  0,
+  showSceneAddContextButton ? MAX_SCENE_SIDE_ACTIONS - 1 : MAX_SCENE_SIDE_ACTIONS
+);
+const activeAssistantSequenceKey = activeAssistantMessage
+  ? String(
+      activeAssistantMessage.id ||
+        activeAssistantMessage.messageId ||
+        activeAssistantMessage.created_at ||
+        `${activeAssistantIndex}:${activeAssistantMessage.content || ''}:${activeAssistantOptions.length}`
+    )
+  : '';
+const activeSceneActionTotal = activeAssistantMessage
+  ? activeAssistantMode === 'sparks'
+    ? visibleActiveAssistantOptions.length + (showSceneAddContextButton ? 1 : 0)
+    : visibleActiveSceneSideCards.length
+  : 0;
+const shouldAnimateSceneResponse =
+  sceneResponseSequence.key === activeAssistantSequenceKey &&
+  sceneResponseSequence.animate;
+const revealedActiveAssistantOptions = shouldAnimateSceneResponse
+  ? visibleActiveAssistantOptions.slice(0, sceneRevealedActionCount)
+  : visibleActiveAssistantOptions;
+const revealedActiveSceneSideCards = shouldAnimateSceneResponse
+  ? visibleActiveSceneSideCards.slice(0, sceneRevealedActionCount)
+  : visibleActiveSceneSideCards;
+const shouldRevealSceneAddContextButton =
+  showSceneAddContextButton &&
+  (!shouldAnimateSceneResponse || sceneRevealedActionCount > visibleActiveAssistantOptions.length);
 const activeMessageIndexes = new Set(
   [activeUserIndex, activeAssistantIndex].filter((index) => index >= 0)
 );
@@ -6779,15 +7231,17 @@ const sceneRecentHistory = historyMessages
   .filter((msg) => !msg?.sparkActionLog && !msg?.localOnly && !msg?.followUpPrompt && !msg?.sparksAutoFollowUp)
   .slice(-4);
 const baseSceneEmptyActions = emyMode === 'insight'
-  ? INSIGHT_HOME_ACTIONS
+  ? SCENE_INSIGHT_EMPTY_ACTIONS
   : emyMode === 'mind'
-    ? MIND_HOME_ACTIONS
+    ? SCENE_MIND_EMPTY_ACTIONS
     : [
         ...(adaptiveSparksSuggestions.length > 0 ? adaptiveSparksSuggestions : []),
         ...LOCAL_DEFAULT_ADAPTIVE_SPARKS,
       ];
 const sceneEmptyActions = baseSceneEmptyActions.map((action) => ({
   ...action,
+  title: compactSceneActionTitle(action.title || action.label || action.name || ''),
+  subtitle: compactSceneActionSubtitle(action.subtitle || action.description || action.text || ''),
   mode: action.mode || emyMode,
 })).filter((action, index, actions) => {
   const key = String(action.id || action.title || index).toLowerCase();
@@ -6795,6 +7249,8 @@ const sceneEmptyActions = baseSceneEmptyActions.map((action) => ({
     String(item.id || item.title || itemIndex).toLowerCase() === key
   )) === index;
 }).slice(0, MAX_SCENE_SIDE_ACTIONS);
+const sceneEmptyCopy = SCENE_EMPTY_COPY_BY_MODE[emyMode] || SCENE_EMPTY_COPY_BY_MODE.fallback;
+const shouldShowSceneEmptyState = isEmptyChatState && activeConversationTurns.length === 0;
 const isSceneFlowStep = Boolean(pendingSceneActionFlow);
 const createSceneContextOption = (action = {}) => ({
   ...SPARKS_CONTEXT_OPTION,
@@ -6818,7 +7274,7 @@ const sceneFlowActions = pendingSceneActionFlow?.step === 'instagram_action'
         ...pendingSceneActionFlow.subAction,
         id: `${pendingSceneActionFlow.subAction.id}_${tone.toLowerCase()}`,
         title: tone,
-        subtitle: 'Tom para responder no Instagram',
+        subtitle: 'Tom',
         sourceActionTitle: pendingSceneActionFlow.subAction.title,
         sourceActionSubtitle: pendingSceneActionFlow.subAction.subtitle,
         prompt: `${pendingSceneActionFlow.subAction.prompt}\n\nTom obrigatório da resposta: ${tone}.`,
@@ -6834,7 +7290,7 @@ const sceneFlowActions = pendingSceneActionFlow?.step === 'instagram_action'
           ...pendingSceneActionFlow.action,
           id: `${pendingSceneActionFlow.action.id}_${style.toLowerCase()}`,
           title: style,
-          subtitle: 'Estilo da resposta',
+          subtitle: 'Estilo',
           sourceActionTitle: pendingSceneActionFlow.action.title,
           sourceActionSubtitle: pendingSceneActionFlow.action.subtitle,
           prompt: `${pendingSceneActionFlow.action.prompt}\n\nEstilo obrigatório: ${style}.`,
@@ -6846,7 +7302,13 @@ const sceneFlowActions = pendingSceneActionFlow?.step === 'instagram_action'
 const visibleSceneFlowActions = sceneFlowActions.slice(0, MAX_SCENE_SIDE_ACTIONS);
 const activeConversationHeight = activeConversationTurns.length === 0
   ? `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
-  : `min(54dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 92px))`;
+  : `min(58dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 86px))`;
+const sceneInitialActionsTopOffset = 'clamp(118px, 17dvh, 154px)';
+const sceneResponseActionsTopOffset = 'clamp(86px, 13dvh, 118px)';
+const sceneInitialActionCardMinHeight = 'clamp(56px, 8dvh, 64px)';
+const sceneResponseActionCardMinHeight = 'clamp(44px, 6.2dvh, 52px)';
+const sceneActiveBlockLift = hasHistoryMessages ? 'translateY(-6dvh)' : 'translateY(-8dvh)';
+const sceneHistoryBottomOffset = `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px + ${activeConversationHeight} + 6dvh + 8px)`;
 const activeConversationKey = activeConversationTurns
   .map((turn) => `${turn.user?.id || turn.userIndex}:${turn.assistant?.id || turn.assistantIndex}`)
   .join('|');
@@ -6856,6 +7318,53 @@ useEffect(() => {
   setShowActiveResponseTonePanel(false);
   setSceneSparkActionMarks({});
 }, [activeConversationKey]);
+
+useEffect(() => {
+  if (isTyping && activeUserIndex >= 0 && activeAssistantIndex < 0) {
+    sceneAwaitingAssistantRef.current = true;
+    setSceneRevealedActionCount(0);
+  }
+}, [activeAssistantIndex, activeUserIndex, isTyping]);
+
+useEffect(() => {
+  if (!activeAssistantSequenceKey) {
+    setSceneResponseSequence({ key: '', animate: false });
+    if (!isTyping) setSceneRevealedActionCount(MAX_SCENE_SIDE_ACTIONS);
+    return;
+  }
+
+  const shouldAnimate = sceneAwaitingAssistantRef.current;
+  sceneAwaitingAssistantRef.current = false;
+  setSceneResponseSequence({ key: activeAssistantSequenceKey, animate: shouldAnimate });
+  setSceneRevealedActionCount(shouldAnimate ? 0 : MAX_SCENE_SIDE_ACTIONS);
+}, [activeAssistantSequenceKey, isTyping]);
+
+useEffect(() => {
+  if (!activeAssistantSequenceKey || !sceneResponseSequence.animate) {
+    setSceneRevealedActionCount(MAX_SCENE_SIDE_ACTIONS);
+    return undefined;
+  }
+
+  if (activeSceneActionTotal <= 0) {
+    return undefined;
+  }
+
+  let intervalId;
+  const startTimer = setTimeout(() => {
+    intervalId = setInterval(() => {
+      setSceneRevealedActionCount((current) => {
+        const next = Math.min(current + 1, activeSceneActionTotal);
+        if (next >= activeSceneActionTotal && intervalId) clearInterval(intervalId);
+        return next;
+      });
+    }, 130);
+  }, 520);
+
+  return () => {
+    clearTimeout(startTimer);
+    if (intervalId) clearInterval(intervalId);
+  };
+}, [activeAssistantSequenceKey, activeSceneActionTotal, sceneResponseSequence.animate]);
 
 const appendConfirmedSceneSparkDecision = useCallback(() => {}, []);
 
@@ -6898,6 +7407,7 @@ const chatContentStyle = isEmptyChatState
 return (
     <div
       data-emy-home-view={homeView}
+      data-emy-feed-swipe-surface="true"
       onTouchStart={handleChatTouchStart}
       onTouchMove={handleChatTouchMove}
       onTouchEnd={handleChatTouchEnd}
@@ -7042,6 +7552,7 @@ return (
     paddingBottom: 0,
     overflowX: 'hidden',
     overflowY: 'auto',
+    touchAction: 'pan-y',
     overscrollBehavior: 'contain',
     clipPath: 'inset(0 0 0 0)',
     boxShadow: verticalScreen === 'history' ? '0 24px 80px rgba(0,0,0,0.48)' : 'none',
@@ -7353,12 +7864,13 @@ return (
           onTouchStart={handleSceneHistoryTouchStart}
           onTouchEnd={handleSceneHistoryTouchEnd}
           style={{
-            top: 'calc(var(--emy-safe-top) + 56px)',
+            bottom: activeConversationTurns.length > 0 ? sceneHistoryBottomOffset : undefined,
+            top: activeConversationTurns.length > 0 ? undefined : 'calc(var(--emy-safe-top) + 56px)',
             touchAction: 'pan-y',
           }}
         >
           <div
-            className="mx-auto flex h-[15dvh] w-[92%] flex-col justify-end gap-1 overflow-hidden"
+            className="mx-auto flex h-[11dvh] w-[92%] flex-col justify-end gap-1 overflow-hidden"
             style={{
               WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.22) 14%, #000 34%, #000 100%)',
               maskImage: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.22) 14%, #000 34%, #000 100%)',
@@ -7415,7 +7927,6 @@ return (
             bottom: `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px)`,
             height: activeConversationHeight,
             overflow: 'visible',
-            contain: 'layout',
           }}
         >
           <div
@@ -7440,10 +7951,10 @@ return (
                 gridColumn: activeConversationTurns.length === 0 ? '1 / span 2' : '1 / span 2',
                 gridRow: 1,
                 alignSelf: 'start',
-                transform: activeConversationTurns.length === 0 ? undefined : 'translateY(-10dvh)',
+                transform: activeConversationTurns.length === 0 ? undefined : sceneActiveBlockLift,
               }}
             >
-              {activeConversationTurns.length === 0 ? (
+              {shouldShowSceneEmptyState ? (
                 <motion.div
                   initial={{ opacity: 0, y: 12, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -7459,10 +7970,10 @@ return (
                   }}
                 >
                   <div className="text-[17px] font-black leading-tight tracking-normal text-white">
-                    O que você quer responder hoje?
+                    {sceneEmptyCopy.title}
                   </div>
                   <div className="mt-2 text-[12px] font-medium leading-snug" style={{ color: 'rgba(232,235,244,0.70)' }}>
-                    Me manda o contexto ou escolha um caminho abaixo.
+                    {sceneEmptyCopy.subtitle}
                   </div>
                 </motion.div>
               ) : activeConversationTurns.map((turn) => {
@@ -7488,33 +7999,36 @@ return (
                     {turn.assistant?.content && (
                       <>
                         <div
-                          className="relative w-[82%] max-w-[560px] pl-[3%] pr-3 text-left"
+                          className="relative w-[88%] max-w-[600px] rounded-[18px] px-3.5 py-2.5 text-left"
                           style={{
-                            maxHeight: 'none',
                             overflow: 'visible',
+                            color: 'rgba(247,248,252,0.96)',
+                            background: 'rgba(10,12,18,0.40)',
+                            border: '1px solid rgba(255,255,255,0.055)',
+                            boxShadow: '0 14px 30px rgba(0,0,0,0.18)',
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
                           }}
                         >
                           <div
-                            className="pointer-events-none absolute inset-y-[-6px] left-[1%] right-2 rounded-[18px]"
+                            className="relative text-[12px] font-medium leading-[1.34]"
                             style={{
-                              background: 'rgba(10,12,18,0.38)',
-                              border: '1px solid rgba(255,255,255,0.045)',
-                              boxShadow: '0 14px 30px rgba(0,0,0,0.18)',
-                              backdropFilter: 'blur(8px)',
-                            }}
-                          />
-                          <div
-                            className="relative text-[13px] font-normal leading-[1.38]"
-                            style={{
-                              color: 'rgba(247,248,252,0.96)',
                               textShadow: '0 2px 18px rgba(0,0,0,0.78)',
                               overflowWrap: 'break-word',
                             }}
                           >
-                            {turn.assistant.content}
+                            <TypewriterMessageText
+                              key={activeAssistantSequenceKey}
+                              text={getSceneSpeechText(turn.assistant)}
+                              sequenceKey={activeAssistantSequenceKey}
+                              animate={shouldAnimateSceneResponse}
+                            />
                           </div>
                         </div>
                       </>
+                    )}
+                    {!turn.assistant && isTyping && (
+                      <SceneTypingIndicator />
                     )}
                   </div>
                 );
@@ -7522,15 +8036,20 @@ return (
             </div>
 
             <div
-              className="pointer-events-auto flex min-w-0 flex-col gap-2.5 self-start"
+              className="pointer-events-auto flex min-w-0 flex-col gap-2 self-start overscroll-contain"
               style={{
                 gridColumn: 2,
-                gridRow: 2,
-                paddingTop: 14,
-                transform: activeConversationTurns.length === 0 ? undefined : 'translateY(-12dvh)',
+                gridRow: '1 / span 2',
+                paddingTop: activeConversationTurns.length === 0
+                  ? sceneInitialActionsTopOffset
+                  : sceneResponseActionsTopOffset,
+                paddingBottom: 18,
+                overflowY: 'visible',
+                scrollbarWidth: 'none',
+                touchAction: 'pan-y',
               }}
             >
-              {activeConversationTurns.length === 0 && (
+              {shouldShowSceneEmptyState && (
                 <div
                   className="relative ml-auto flex w-full max-w-[300px] flex-col"
                   style={{ gap: 'clamp(7px, 1.2dvh, 10px)' }}
@@ -7569,9 +8088,7 @@ return (
                   {visibleSceneFlowActions.map((action, index) => {
                     const ActionIcon = action.contextChoice === 'with_context'
                       ? Plus
-                      : isSceneFlowStep
-                        ? Sparkles
-                        : getSceneActionIcon(action);
+                      : getSceneActionIcon(action);
                     const actionContentKey = action.id || `${action.title}-${index}`;
                     return (
                     <motion.button
@@ -7597,7 +8114,7 @@ return (
                             },
                             {
                               id: `${sourceAction.id || 'scene_action'}_context`,
-                              label: 'Adicionar contexto',
+                              label: 'Contexto',
                               contextOnly: true,
                               internalPrompt: action.prompt || sourceAction.prompt,
                               actionPrompt: action.prompt || sourceAction.prompt,
@@ -7650,10 +8167,10 @@ return (
                         setPendingSceneActionFlow(null);
                         handleSceneActionGenerate(action);
                       }}
-                      className="relative flex w-full overflow-hidden rounded-[19px] px-3.5 py-2.5 text-left text-[13px] leading-snug"
-                      style={{
+                        className="relative flex w-full overflow-hidden rounded-[19px] px-3.5 py-2.5 text-left text-[13px] leading-snug"
+                        style={{
                         color: '#F4F5FA',
-                        minHeight: 'clamp(46px, 7.6dvh, 58px)',
+                        minHeight: sceneInitialActionCardMinHeight,
                         background: 'linear-gradient(180deg, rgba(27,30,38,0.82), rgba(12,14,20,0.80))',
                         border: '1px solid rgba(255,255,255,0.082)',
                         boxShadow: '0 12px 28px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.035)',
@@ -7697,17 +8214,149 @@ return (
                 </div>
               )}
 
-              {activeConversationTurns.length > 0 && activeAssistantMessage && (activeAssistantOptions.length > 0 || lastSceneGeneratedAction) && (
-                <div className="flex flex-col gap-2">
-                  {visibleActiveAssistantOptions.map((option, index) => (
-                    <div key={`${index}-${option.text}`} className="ml-auto w-[88%]">
-                      <div
-                        className="relative w-full rounded-[22px] py-2.5 pl-3.5 pr-9 text-[13px] leading-snug"
+              {activeConversationTurns.length > 0 && activeAssistantMessage && activeAssistantMode !== 'sparks' && revealedActiveSceneSideCards.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  {revealedActiveSceneSideCards.map((card, index) => {
+                    const CardIcon = getSceneActionIcon(card.rawAction || card);
+
+                    return (
+                      <motion.button
+                        key={card.id || `${card.title}-${index}`}
+                        type="button"
+                        initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: 0.22, delay: index * 0.025, ease: [0.22, 1, 0.36, 1] }}
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => {
+                          const cardVisibleText = getSceneActionVisibleText(card.rawAction || card, card.mode || activeAssistantMode);
+                          const cardInternalPrompt = getSceneActionInternalPrompt(card.rawAction || card, cardVisibleText);
+                          const isContextCard = card.actionType === 'add_context' ||
+                            normalizeSceneActionText(`${card.id || ''} ${card.title || ''}`).includes('context');
+
+                          if (isContextCard) {
+                            setPendingContextRequest({
+                              suggestion: {
+                                id: card.id,
+                                title: card.title,
+                                subtitle: card.subtitle,
+                                mode: card.mode || activeAssistantMode,
+                                visibleText: cardVisibleText,
+                                userVisibleText: cardVisibleText,
+                                displayText: cardVisibleText,
+                                prompt: cardInternalPrompt,
+                                internalPrompt: cardInternalPrompt,
+                              },
+                              choice: {
+                                id: `${card.id}_context`,
+                                label: 'Contexto',
+                                visibleText: cardVisibleText,
+                                userVisibleText: cardVisibleText,
+                                displayText: cardVisibleText,
+                                internalPrompt: cardInternalPrompt,
+                                actionPrompt: cardInternalPrompt,
+                                contextPlaceholder: 'Conte o contexto para a Emy analisar...',
+                              },
+                            });
+                            setSparksInputActive(true);
+                            setForceOpenTextKey((value) => value + 1);
+                            return;
+                          }
+
+                          if (card.mode === 'insight') {
+                            handleBubbleAction?.({
+                              type: 'insight_action',
+                              insightAction: {
+                                ...(card.rawAction || {}),
+                                id: card.rawAction?.id || card.id,
+                                label: card.rawAction?.label || card.title,
+                                visibleText: cardVisibleText,
+                                userVisibleText: cardVisibleText,
+                                internalPrompt: cardInternalPrompt,
+                                prompt: cardInternalPrompt,
+                                mode: 'insight',
+                              },
+                              message: activeAssistantMessage,
+                            });
+                            return;
+                          }
+
+                          sendToEmy(cardVisibleText, null, {
+                            overrideMode: 'mind',
+                            payloadExtras: {
+                              ...emyPersonalizationExtras,
+                              featureAction: 'mind_scene_card',
+                              actionId: card.id,
+                              actionLabel: card.title,
+                              actionTitle: card.title,
+                              visibleText: cardVisibleText,
+                              userVisibleText: cardVisibleText,
+                              message: cardInternalPrompt,
+                              internalPrompt: cardInternalPrompt,
+                              prompt: cardInternalPrompt,
+                              activeEmy: 'mind',
+                              selectedEmy: 'mind',
+                              currentPersona: 'mind',
+                              personaId: 'mind',
+                              forceResponseMode: 'mind',
+                            },
+                          });
+                        }}
+                        className="ml-auto flex w-[88%] items-center gap-3 rounded-[20px] px-3 py-2 text-left"
                         style={{
                           color: '#F4F5FA',
+                          minHeight: sceneResponseActionCardMinHeight,
+                          background: 'linear-gradient(180deg, rgba(27,30,38,0.86), rgba(12,14,20,0.84))',
+                          border: card.actionType === 'add_context'
+                            ? '1px solid rgba(212,175,55,0.26)'
+                            : '1px solid rgba(255,255,255,0.075)',
+                          boxShadow: card.actionType === 'add_context'
+                            ? '0 12px 30px rgba(0,0,0,0.28), 0 0 18px rgba(212,175,55,0.10)'
+                            : '0 12px 30px rgba(0,0,0,0.28)',
+                          backdropFilter: 'blur(12px)',
+                          WebkitBackdropFilter: 'blur(12px)',
+                        }}
+                      >
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                          style={{
+                            background: card.actionType === 'add_context'
+                              ? 'rgba(212,175,55,0.10)'
+                              : 'rgba(255,255,255,0.055)',
+                            border: card.actionType === 'add_context'
+                              ? '1px solid rgba(212,175,55,0.18)'
+                              : '1px solid rgba(255,255,255,0.070)',
+                            color: card.actionType === 'add_context' ? '#D4AF37' : 'rgba(244,246,252,0.86)',
+                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
+                          }}
+                        >
+                          <CardIcon size={17} strokeWidth={2.1} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-black">{card.title}</span>
+                          {card.subtitle && (
+                            <span className="mt-0.5 block truncate text-[11px] font-medium" style={{ color: 'rgba(220,225,236,0.64)' }}>
+                              {card.subtitle}
+                            </span>
+                          )}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeConversationTurns.length > 0 && activeAssistantMessage && (activeAssistantOptions.length > 0 || lastSceneGeneratedAction) && (
+                <div className="flex flex-col gap-1.5">
+                  {revealedActiveAssistantOptions.map((option, index) => (
+                    <div key={`${index}-${option.text}`} className="ml-auto w-[88%]">
+                        <div
+                        className="relative w-full rounded-[22px] py-2 pl-3.5 pr-9 text-[12px] leading-snug"
+                        style={{
+                          color: '#F4F5FA',
+                          minHeight: sceneResponseActionCardMinHeight,
                           background: selectedSceneSparkIndex === index
                             ? 'linear-gradient(180deg, rgba(40,30,72,0.62), rgba(18,16,32,0.82))'
-                            : 'linear-gradient(180deg, rgba(27,30,38,0.86), rgba(12,14,20,0.84))',
+                            : 'linear-gradient(180deg, rgba(27,30,38,0.88), rgba(12,14,20,0.86))',
                           border: selectedSceneSparkIndex === index
                             ? '1.5px solid rgba(139,92,246,0.58)'
                             : '1px solid rgba(255,255,255,0.075)',
@@ -7886,7 +8535,7 @@ return (
                       </AnimatePresence>
                     </div>
                   ))}
-                  {showSceneAddContextButton && (
+                  {shouldRevealSceneAddContextButton && (
                     <button
                       type="button"
                       onClick={handleAddOptionalSceneContext}
@@ -7901,7 +8550,7 @@ return (
                       }}
                     >
                       <Plus size={12} strokeWidth={2.2} />
-                      Adicionar contexto
+                      Contexto
                     </button>
                   )}
                 </div>
@@ -7931,7 +8580,10 @@ return (
   activeMode={activeMode}
   emyMode={emyMode}
   sparksSessionActive={sparksSessionActive}
-  hideSparksQuickActions={welcomeQuickActionsLocked}
+  hideSparksQuickActions={
+    welcomeQuickActionsLocked ||
+    displayMessages.some((message) => message?.role === 'user')
+  }
   onExitSparks={handleExitSparks}
   onSparksInputChange={setSparksInputActive}
   forceOpenTextKey={forceOpenTextKey}

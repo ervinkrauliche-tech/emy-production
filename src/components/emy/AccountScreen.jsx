@@ -18,7 +18,6 @@ import {
   CalendarDays,
   BadgeCheck,
   Fingerprint,
-  CreditCard,
 } from 'lucide-react';
 import { emyApi } from '@/api/emyBackendClient';
 import { useNavigate } from 'react-router-dom';
@@ -127,6 +126,10 @@ function getAccountId(user) {
   return `#${String(user.id).slice(-6).toUpperCase()}`;
 }
 
+function getMessagesToday(user) {
+  return Number(user?.messages_today ?? user?.messagesToday ?? user?.daily_messages_used ?? 0);
+}
+
 function getPlanConfig(plan = 'free') {
   const normalized = String(plan || 'free').toLowerCase();
 
@@ -176,12 +179,20 @@ function getPlanConfig(plan = 'free') {
 
 function SectionTitle({ children }) {
   return (
-    <p
-      className="px-1 mb-1.5 text-[9.5px] font-bold uppercase tracking-[0.18em]"
-      style={{ color: COLORS.muted2 }}
-    >
-      {children}
-    </p>
+    <div className="mb-2.5 flex items-center gap-3 px-1">
+      <p
+        className="text-[9.5px] font-black uppercase tracking-[0.20em]"
+        style={{ color: COLORS.muted2 }}
+      >
+        {children}
+      </p>
+      <div
+        className="h-px flex-1"
+        style={{
+          background: 'linear-gradient(90deg, rgba(255,255,255,0.10), transparent)',
+        }}
+      />
+    </div>
   );
 }
 
@@ -697,6 +708,43 @@ function CreditsCard({ credits, planCfg, onBuy, flat = false }) {
   );
 }
 
+function SummaryTile({ icon: Icon, label, value, color = COLORS.purple }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className="min-w-0 rounded-[18px] p-3"
+      style={{
+        background: 'linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.022))',
+        border: '1px solid rgba(255,255,255,0.065)',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.030)',
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className="w-7 h-7 rounded-[12px] flex items-center justify-center flex-shrink-0"
+          style={{
+            background: `${color}18`,
+            border: `1px solid ${color}35`,
+          }}
+        >
+          <Icon size={13} strokeWidth={2.1} style={{ color }} />
+        </span>
+
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] truncate" style={{ color: COLORS.muted2 }}>
+            {label}
+          </p>
+          <p className="text-[13px] font-extrabold truncate" style={{ color: COLORS.text }}>
+            {value}
+          </p>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpenSubscription, asPage = false }) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
@@ -776,6 +824,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
   const firstName = getFirstName(displayName);
   const planCfg = useMemo(() => getPlanConfig(user?.plan || 'free'), [user?.plan]);
   const credits = Number(user?.credits || 0);
+  const messagesToday = getMessagesToday(user);
   const memberSince = formatMemberSince(user);
   const accountId = getAccountId(user);
 
@@ -909,8 +958,35 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-                  className={isFloatingLayout ? 'pt-7 text-center' : 'pt-6 text-center'}
+                  className={`${isFloatingLayout ? 'mt-2' : 'mt-1'} relative overflow-hidden rounded-[30px] px-5 py-5 text-center`}
+                  style={{
+                    background:
+                      planCfg.key === 'deluxe'
+                        ? 'radial-gradient(circle at 50% 0%, rgba(212,175,55,0.16), transparent 42%), linear-gradient(180deg, rgba(24,25,31,0.88), rgba(12,14,20,0.92))'
+                        : 'radial-gradient(circle at 50% 0%, rgba(122,62,255,0.13), transparent 44%), linear-gradient(180deg, rgba(25,27,36,0.88), rgba(12,14,20,0.92))',
+                    border:
+                      planCfg.key === 'deluxe'
+                        ? '1px solid rgba(212,175,55,0.18)'
+                        : '1px solid rgba(255,255,255,0.075)',
+                    boxShadow:
+                      planCfg.key === 'deluxe'
+                        ? '0 18px 48px rgba(0,0,0,0.32), 0 0 34px rgba(212,175,55,0.09)'
+                        : '0 18px 48px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.035)',
+                    backdropFilter: 'blur(18px)',
+                    WebkitBackdropFilter: 'blur(18px)',
+                  }}
                 >
+                  <span
+                    className="absolute right-4 top-4 rounded-full px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.12em]"
+                    style={{
+                      color: planCfg.color,
+                      background: `${planCfg.color}14`,
+                      border: `1px solid ${planCfg.color}38`,
+                    }}
+                  >
+                    {planCfg.label}
+                  </span>
+
                   <div className="relative inline-flex mb-3">
                     <UserAvatar user={user} size={76} />
 
@@ -952,28 +1028,38 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                   </motion.button>
                 </motion.div>
 
+                <div className="mt-4">
+                  <SectionTitle>Uso da Emy</SectionTitle>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <SummaryTile
+                      icon={planCfg.icon}
+                      label="Plano"
+                      value={planCfg.label}
+                      color={planCfg.color}
+                    />
+                    <SummaryTile
+                      icon={Crown}
+                      label="Créditos"
+                      value={Number(credits || 0)}
+                      color={COLORS.gold}
+                    />
+                    <SummaryTile
+                      icon={Zap}
+                      label="Hoje"
+                      value={`${messagesToday} msgs`}
+                      color={COLORS.purple}
+                    />
+                    <SummaryTile
+                      icon={BadgeCheck}
+                      label="Status"
+                      value="Ativo"
+                      color="#6EE7B7"
+                    />
+                  </div>
+                </div>
+
                 <div className="mt-5">
-                  <SectionTitle>Seu plano</SectionTitle>
-                  <PlanCard
-                    planCfg={planCfg}
-                    credits={credits}
-                    onManage={() => openSubscription()}
-                    flat={isFloatingLayout}
-                  />
-                </div>
-
-                <div className="mt-4">
-                  <SectionTitle>Créditos pagos</SectionTitle>
-                  <CreditsCard
-                    credits={credits}
-                    planCfg={planCfg}
-                    onBuy={() => openSubscription()}
-                    flat={isFloatingLayout}
-                  />
-                </div>
-
-                <div className="mt-4">
-                  <SectionTitle>Informações da conta</SectionTitle>
+                  <SectionTitle>Minha conta</SectionTitle>
                   <motion.div
                     initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -982,24 +1068,50 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     style={{
                       background: isFloatingLayout
                         ? '#101218'
-                        : 'linear-gradient(180deg, #161922, #0D0F15)',
+                        : 'linear-gradient(180deg, rgba(24,27,36,0.88), rgba(12,14,20,0.94))',
                       border: isFloatingLayout
                         ? '1px solid rgba(255,255,255,0.050)'
                         : '1px solid rgba(255,255,255,0.070)',
                       borderLeft: isFloatingLayout ? 'none' : undefined,
                       borderRight: isFloatingLayout ? 'none' : undefined,
+                      boxShadow: isFloatingLayout ? 'none' : '0 14px 36px rgba(0,0,0,0.24)',
                     }}
                   >
+                    <SettingsRow
+                      icon={Edit2}
+                      label="Editar perfil"
+                      color={planCfg.color}
+                      onPress={() => setEditProfileOpen(true)}
+                      flat={isFloatingLayout}
+                    />
                     <InfoRow icon={UserRound} label="Nome" value={displayName} />
                     <InfoRow icon={Mail} label="E-mail" value={user?.email || '—'} />
                     <InfoRow icon={CalendarDays} label="Membro desde" value={memberSince} />
-                    <InfoRow icon={BadgeCheck} label="Status" value="Ativo ✓" />
                     <InfoRow icon={Fingerprint} label="ID da conta" value={accountId} last />
                   </motion.div>
                 </div>
 
-                <div className="mt-4">
-                  <SectionTitle>Configurações</SectionTitle>
+                <div className="mt-5">
+                  <SectionTitle>Assinatura</SectionTitle>
+                  <PlanCard
+                    planCfg={planCfg}
+                    credits={credits}
+                    onManage={() => openSubscription()}
+                    flat={isFloatingLayout}
+                  />
+
+                  <div className="mt-3">
+                    <CreditsCard
+                      credits={credits}
+                      planCfg={planCfg}
+                      onBuy={() => openSubscription()}
+                      flat={isFloatingLayout}
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <SectionTitle>Segurança e dados</SectionTitle>
                   <motion.div
                     initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -1008,31 +1120,25 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     style={{
                       background: isFloatingLayout
                         ? '#101218'
-                        : 'linear-gradient(180deg, #161922, #0D0F15)',
+                        : 'linear-gradient(180deg, rgba(24,27,36,0.88), rgba(12,14,20,0.94))',
                       border: isFloatingLayout
                         ? '1px solid rgba(255,255,255,0.050)'
-                        : planCfg.key === 'deluxe'
-                          ? '1px solid rgba(212,175,55,0.18)'
-                          : '1px solid rgba(255,255,255,0.070)',
+                        : '1px solid rgba(255,255,255,0.070)',
                       borderLeft: isFloatingLayout ? 'none' : undefined,
                       borderRight: isFloatingLayout ? 'none' : undefined,
-                      boxShadow: isFloatingLayout
-                        ? 'none'
-                        : planCfg.key === 'deluxe'
-                          ? '0 0 28px rgba(212,175,55,0.08), 0 14px 36px rgba(0,0,0,0.26)'
-                          : '0 14px 36px rgba(0,0,0,0.26)',
+                      boxShadow: isFloatingLayout ? 'none' : '0 14px 36px rgba(0,0,0,0.24)',
                     }}
                   >
                     <SettingsRow
-                      icon={Edit2}
-                      label="Editar nome"
+                      icon={LockKeyhole}
+                      label="Alterar senha"
                       color={planCfg.color}
-                      onPress={() => setEditProfileOpen(true)}
+                      onPress={handleChangePassword}
                       flat={isFloatingLayout}
                     />
                     <SettingsRow
                       icon={Shield}
-                      label="Política de Privacidade"
+                      label="Política de privacidade"
                       color={planCfg.color}
                       flat={isFloatingLayout}
                       onPress={() => {
@@ -1042,31 +1148,42 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     />
                     <SettingsRow
                       icon={Shield}
-                      label="Termos de Uso"
+                      label="Termos de uso"
                       color={planCfg.color}
                       flat={isFloatingLayout}
+                      last
                       onPress={() => {
                         navigate('/terms');
                         onClose?.();
                       }}
                     />
-                    <SettingsRow
-                      icon={LockKeyhole}
-                      label="Alterar Senha"
-                      color={planCfg.color}
-                      onPress={handleChangePassword}
-                      flat={isFloatingLayout}
-                    />
-                    <SettingsRow
-                      icon={CreditCard}
-                      label="Assinatura"
-                      color={planCfg.color}
-                      onPress={() => openSubscription()}
-                      flat={isFloatingLayout}
-                    />
+                  </motion.div>
+                </div>
+
+                <div className="mt-5">
+                  <SectionTitle>Sessão</SectionTitle>
+                  <motion.div
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className={`${isFloatingLayout ? '' : 'rounded-[24px]'} overflow-hidden`}
+                    style={{
+                      background: isFloatingLayout
+                        ? '#101218'
+                        : 'linear-gradient(180deg, rgba(35,18,21,0.44), rgba(12,14,20,0.94))',
+                      border: isFloatingLayout
+                        ? '1px solid rgba(255,255,255,0.050)'
+                        : '1px solid rgba(248,113,113,0.12)',
+                      borderLeft: isFloatingLayout ? 'none' : undefined,
+                      borderRight: isFloatingLayout ? 'none' : undefined,
+                      boxShadow: isFloatingLayout
+                        ? 'none'
+                        : '0 14px 36px rgba(0,0,0,0.24)',
+                    }}
+                  >
                     <SettingsRow
                       icon={LogOut}
-                      label="Sair da Conta"
+                      label="Sair da conta"
                       danger
                       last
                       onPress={handleLogout}

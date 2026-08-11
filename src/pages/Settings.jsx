@@ -516,14 +516,19 @@ export default function Settings({ embedded = false, onClose } = {}) {
           WebkitOverflowScrolling: 'touch',
           overscrollBehaviorY: 'contain',
           touchAction: 'pan-y',
-          paddingTop: embedded ? 0 : 40,
+          paddingTop: embedded ? 0 : 86,
           paddingBottom: embedded
             ? 'calc(20px + env(safe-area-inset-bottom))'
             : 'calc(22px + env(safe-area-inset-bottom))',
         }}
         onWheel={(event) => event.stopPropagation()}
       >
-        <SettingsSection title="Plano" icon={Gem} {...getSectionState('Plano')}>
+        <SettingsGroup
+          title="Conta e assinatura"
+          subtitle="Plano, créditos e limites da conta."
+          accent="#D4AF37"
+        >
+        <SettingsSection title="Plano e assinatura" icon={Gem} {...getSectionState('Plano e assinatura')}>
           <SettingRow
             title="Plano atual"
             value={getPlanLabel(currentPlan)}
@@ -544,13 +549,19 @@ export default function Settings({ embedded = false, onClose } = {}) {
             />
           </Link>
         </SettingsSection>
+        </SettingsGroup>
 
+        <SettingsGroup
+          title="Emy"
+          subtitle="Personalidade, resposta e memória."
+          accent="#A78BFA"
+        >
         <SettingsSection
-          title="Personalização"
+          title="Perfil da Emy"
           icon={Sparkles}
           badge="Novo"
           description="Ajuste o jeito que a Emy responde."
-          {...getSectionState('Personalização')}
+          {...getSectionState('Perfil da Emy')}
         >
           {PERSONALIZATION_GROUPS.map((group) => (
             <SettingRow
@@ -564,13 +575,13 @@ export default function Settings({ embedded = false, onClose } = {}) {
         </SettingsSection>
 
         <SettingsSection
-          title="Personalizar respostas"
+          title="Estilo das respostas"
           icon={Sparkles}
           iconColor="#D4AF37"
           badge="Sparks"
           description="Escolha como a Emy escreve por você."
           premium
-          {...getSectionState('Personalizar respostas')}
+          {...getSectionState('Estilo das respostas')}
         >
           {SPARK_PREFERENCE_GROUPS.map((group) => (
             <SettingRow
@@ -671,7 +682,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
           </Link>
         </SettingsSection>
 
-        <SettingsSection title="Como a Emy deve agir" icon={Shield} {...getSectionState('Como a Emy deve agir')}>
+        <SettingsSection title="Comportamento da Emy" icon={Shield} {...getSectionState('Comportamento da Emy')}>
           <ToggleRow
             title="Ser sincera comigo"
             subtitle="Mesmo quando eu estiver errado"
@@ -716,8 +727,14 @@ export default function Settings({ embedded = false, onClose } = {}) {
             }
           />
         </SettingsSection>
+        </SettingsGroup>
 
-        <SettingsSection title="Preferências" icon={SlidersHorizontal} {...getSectionState('Preferências')}>
+        <SettingsGroup
+          title="App"
+          subtitle="Interface, alertas e informações."
+          accent="#8E95A8"
+        >
+        <SettingsSection title="Preferências do app" icon={SlidersHorizontal} {...getSectionState('Preferências do app')}>
           <SegmentedRow
             title="Tamanho das mensagens"
             subtitle="Ajusta só o texto das bolhas do chat"
@@ -746,6 +763,24 @@ export default function Settings({ embedded = false, onClose } = {}) {
           />
         </SettingsSection>
 
+        <SettingsSection title="Sobre" icon={Info} {...getSectionState('Sobre')}>
+          <div className="px-3 py-2.5">
+            <p className="text-[13px] font-medium" style={{ color: '#D8DCE8' }}>
+              Versão 1.0.0
+            </p>
+            <p className="text-[11.5px] mt-1 leading-relaxed" style={{ color: '#666D7D' }}>
+              Emy é sua assistente de IA focada em relacionamentos, comunicação e
+              interação social.
+            </p>
+          </div>
+        </SettingsSection>
+        </SettingsGroup>
+
+        <SettingsGroup
+          title="Segurança e privacidade"
+          subtitle="Acesso, dados e controle da conta."
+          accent="#D4AF37"
+        >
         <SettingsSection title="Segurança" icon={LockKeyhole} iconColor="#D4AF37" {...getSectionState('Segurança')}>
           <SettingRow
             title="Alterar senha"
@@ -755,7 +790,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
             icon={LockKeyhole}
           />
         </SettingsSection>
-        <SettingsSection title="Dados e privacidade" icon={Trash2} {...getSectionState('Dados e privacidade')}>
+        <SettingsSection title="Privacidade e dados" icon={Trash2} {...getSectionState('Privacidade e dados')}>
           <SettingRow
             title="Excluir conversas"
             subtitle="Remove o histórico deste app"
@@ -771,7 +806,13 @@ export default function Settings({ embedded = false, onClose } = {}) {
             icon={LogOut}
           />
         </SettingsSection>
+        </SettingsGroup>
 
+        <SettingsGroup
+          title="Área sensível"
+          subtitle="Ações permanentes e de risco."
+          accent="#F87171"
+        >
         <SettingsSection title="Zona de perigo" icon={AlertTriangle} iconColor="#F87171" {...getSectionState('Zona de perigo')}>
           <SettingRow
             title="Solicitar exclusão da conta"
@@ -781,18 +822,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
             danger="red"
           />
         </SettingsSection>
-
-        <SettingsSection title="Sobre" icon={Info} {...getSectionState('Sobre')}>
-          <div className="px-3 py-2.5">
-            <p className="text-[13px] font-medium" style={{ color: '#D8DCE8' }}>
-              Versão 1.0.0
-            </p>
-            <p className="text-[11.5px] mt-1 leading-relaxed" style={{ color: '#666D7D' }}>
-              Emy é sua assistente de IA focada em relacionamentos, comunicação e
-              interação social.
-            </p>
-          </div>
-        </SettingsSection>
+        </SettingsGroup>
       </div>
     </div>
   );
@@ -902,6 +932,7 @@ function SettingsSection({
   const shouldReduceMotion = useReducedMotion();
   const isControlled = typeof active === 'boolean';
   const open = isControlled ? active : internalOpen;
+  const dangerSection = iconColor === '#F87171' || title === 'Zona de perigo';
   const handleToggle = () => {
     if (typeof onToggle === 'function') {
       onToggle();
@@ -963,26 +994,32 @@ function SettingsSection({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
-      className="mb-2 rounded-[22px] overflow-hidden"
+      className="rounded-[22px] overflow-hidden"
       style={{
-        background: open
-          ? 'linear-gradient(180deg, rgba(12,14,19,0.99), rgba(9,11,16,0.99))'
-          : 'linear-gradient(180deg, rgba(12,14,19,0.98), rgba(9,11,16,0.98))',
-        border: open
+        background: dangerSection
+          ? 'linear-gradient(180deg, rgba(248,113,113,0.055), rgba(12,14,20,0.82))'
+          : open
+          ? 'linear-gradient(180deg, rgba(24,27,37,0.86), rgba(10,12,18,0.92))'
+          : 'linear-gradient(180deg, rgba(255,255,255,0.050), rgba(12,14,20,0.76))',
+        border: dangerSection
+          ? '1px solid rgba(248,113,113,0.16)'
+          : open
           ? premium
             ? '1px solid rgba(167,139,250,0.24)'
             : '1px solid rgba(255,255,255,0.11)'
           : '1px solid rgba(255,255,255,0.055)',
         boxShadow: open
-          ? 'inset 0 1px 0 rgba(255,255,255,0.035), 0 -10px 26px rgba(122,62,255,0.055)'
-          : 'inset 0 1px 0 rgba(255,255,255,0.020)',
+          ? 'inset 0 1px 0 rgba(255,255,255,0.040), 0 14px 34px rgba(0,0,0,0.24), 0 0 22px rgba(122,62,255,0.040)'
+          : 'inset 0 1px 0 rgba(255,255,255,0.025), 0 8px 18px rgba(0,0,0,0.12)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
       }}
     >
       <motion.button
         type="button"
         whileTap={{ scale: 0.985 }}
         onClick={handleToggle}
-        className={`w-full px-3 flex items-center gap-3 text-left ${premium ? 'min-h-[66px] py-2' : 'min-h-[52px]'}`}
+        className={`w-full px-3.5 flex items-center gap-3 text-left ${premium ? 'min-h-[66px] py-2.5' : 'min-h-[56px] py-2'}`}
         style={{
           background: 'transparent',
           border: 'none',
@@ -992,8 +1029,16 @@ function SettingsSection({
           <span
             className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
             style={{
-              background: 'rgba(255,255,255,0.026)',
-              border: '1px solid rgba(255,255,255,0.050)',
+              background: premium
+                ? 'linear-gradient(135deg, rgba(122,62,255,0.12), rgba(212,175,55,0.040))'
+                : dangerSection
+                  ? 'rgba(248,113,113,0.070)'
+                : 'rgba(255,255,255,0.034)',
+              border: premium
+                ? '1px solid rgba(167,139,250,0.16)'
+                : dangerSection
+                  ? '1px solid rgba(248,113,113,0.14)'
+                  : '1px solid rgba(255,255,255,0.060)',
               color: iconColor,
             }}
           >
@@ -1004,8 +1049,8 @@ function SettingsSection({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 min-w-0">
             <span
-              className={`block truncate font-extrabold ${premium ? 'text-[15px] tracking-normal' : 'text-[10px] uppercase tracking-[0.20em]'}`}
-              style={{ color: open ? '#F5F7FB' : 'rgba(160,166,180,0.72)' }}
+              className={`block truncate font-extrabold ${premium ? 'text-[15px] tracking-normal' : 'text-[13px] tracking-[-0.01em]'}`}
+              style={{ color: open ? '#F5F7FB' : '#D8DCE8' }}
             >
               {title}
             </span>
@@ -1073,6 +1118,39 @@ function SettingsSection({
   );
 }
 
+function SettingsGroup({ title, subtitle = '', accent = '#A78BFA', children }) {
+  return (
+    <section className="mb-5">
+      <div className="mb-2.5 flex items-end justify-between gap-3 px-1">
+        <div className="min-w-0">
+          <p
+            className="text-[10px] font-black uppercase tracking-[0.22em]"
+            style={{ color: accent }}
+          >
+            {title}
+          </p>
+
+          {subtitle && (
+            <p className="mt-1 text-[11px] leading-snug" style={{ color: '#6F7688' }}>
+              {subtitle}
+            </p>
+          )}
+        </div>
+
+        <div
+          className="h-px flex-1 max-w-[120px]"
+          style={{
+            background: `linear-gradient(90deg, ${accent}55, transparent)`,
+            opacity: 0.52,
+          }}
+        />
+      </div>
+
+      <div className="space-y-2.5">{children}</div>
+    </section>
+  );
+}
+
 function SettingRow({
   title,
   subtitle = '',
@@ -1120,12 +1198,12 @@ function SettingRow({
       whileTap={clickable ? { scale: 0.985 } : undefined}
       onClick={onClick}
       disabled={!clickable}
-      className={`w-full flex items-center justify-between gap-3 px-3 text-left ${spacious ? 'py-3' : 'py-2'}`}
+      className={`w-full flex items-center justify-between gap-3 px-3.5 text-left ${spacious ? 'py-3' : 'py-2.5'}`}
       style={{
-        minHeight: spacious ? 54 : 44,
+        minHeight: spacious ? 56 : 48,
         borderTop: '1px solid rgba(255,255,255,0.035)',
         opacity: disabled ? 0.9 : 1,
-        background: 'transparent',
+        background: clickable ? 'linear-gradient(90deg, rgba(255,255,255,0.020), transparent)' : 'transparent',
       }}
     >
       <div className="min-w-0 flex-1 flex items-center gap-2.5">
@@ -1133,8 +1211,8 @@ function SettingRow({
           <span
             className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
             style={{
-              background: danger === 'red' ? 'rgba(239,68,68,0.060)' : 'rgba(255,255,255,0.028)',
-              border: danger === 'red' ? '1px solid rgba(239,68,68,0.12)' : '1px solid rgba(255,255,255,0.050)',
+              background: danger === 'red' ? 'rgba(239,68,68,0.070)' : 'rgba(255,255,255,0.035)',
+              border: danger === 'red' ? '1px solid rgba(239,68,68,0.14)' : '1px solid rgba(255,255,255,0.060)',
               color: titleColor,
             }}
           >
@@ -1143,12 +1221,12 @@ function SettingRow({
         )}
 
         <div className="min-w-0">
-          <p className="text-[12.5px] font-semibold truncate" style={{ color: titleColor }}>
+          <p className="text-[13px] font-bold truncate" style={{ color: titleColor }}>
             {title}
           </p>
 
           {subtitle && (
-            <p className="text-[10.5px] mt-0.5 truncate" style={{ color: '#5F6678' }}>
+            <p className="text-[11px] mt-0.5 truncate" style={{ color: '#737B8D' }}>
               {subtitle}
             </p>
           )}
@@ -1179,11 +1257,11 @@ function ToggleRow({ title, subtitle = '', enabled, onChange }) {
       type="button"
       whileTap={{ scale: 0.985 }}
       onClick={onChange}
-      className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left"
+      className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left"
       style={{
-        minHeight: 44,
+        minHeight: 48,
         borderTop: '1px solid rgba(255,255,255,0.035)',
-        background: 'transparent',
+        background: 'linear-gradient(90deg, rgba(255,255,255,0.014), transparent)',
       }}
     >
       <div className="min-w-0">

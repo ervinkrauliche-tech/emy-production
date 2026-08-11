@@ -23,7 +23,6 @@ import MyEvolution from '@/pages/MyEvolution';
 import Profile from '@/pages/Profile';
 import ResetPasswordScreen from '@/components/emy/ResetPasswordScreen';
 import MobileMenuNavigation, { getMenuPageCount, getMenuPageDirection, getMenuPageIndex } from '@/components/emy/MobileMenuNavigation';
-import { Menu } from 'lucide-react';
 
 const CapacitorApp = registerPlugin('App');
 const { Pages, Layout, mainPage } = pagesConfig;
@@ -363,95 +362,6 @@ function MobilePersistentRail({
         ))}
       </div>
     </div>
-  );
-}
-
-function MobileScrollTopMenuButton({ activeIndex }) {
-  const [visible, setVisible] = React.useState(false);
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-
-    const getActivePanel = () => document.querySelectorAll('[data-emy-mobile-panel]')[activeIndex] || null;
-
-    const getScrollTarget = () => {
-      const panel = getActivePanel();
-      if (!panel) return null;
-
-      const candidates = [panel, ...panel.querySelectorAll('*')];
-      return candidates.find((element) => {
-        if (!(element instanceof HTMLElement)) return false;
-        const style = window.getComputedStyle(element);
-        const canScroll = /(auto|scroll)/.test(`${style.overflowY} ${style.overflow}`);
-        return canScroll && element.scrollHeight > element.clientHeight + 8;
-      }) || null;
-    };
-
-    let scrollTarget = null;
-
-    const update = () => {
-      scrollTarget = getScrollTarget();
-      setVisible(Boolean(scrollTarget && scrollTarget.scrollTop > 80));
-    };
-
-    update();
-    const rafId = window.requestAnimationFrame(update);
-    const intervalId = window.setInterval(update, 500);
-
-    const handleScroll = () => update();
-    document.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', update);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearInterval(intervalId);
-      document.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', update);
-    };
-  }, [activeIndex]);
-
-  const handleClick = () => {
-    const panel = document.querySelectorAll('[data-emy-mobile-panel]')[activeIndex];
-    if (!panel) return;
-
-    const candidates = [panel, ...panel.querySelectorAll('*')];
-    const scrollTarget = candidates.find((element) => {
-      if (!(element instanceof HTMLElement)) return false;
-      const style = window.getComputedStyle(element);
-      const canScroll = /(auto|scroll)/.test(`${style.overflowY} ${style.overflow}`);
-      return canScroll && element.scrollHeight > element.clientHeight + 8;
-    });
-
-    scrollTarget?.scrollTo?.({ top: 0, behavior: 'smooth' });
-    window.dispatchEvent(new CustomEvent('emy:open-top-navigation'));
-  };
-
-  return (
-    <button
-      type="button"
-      className="md:hidden fixed left-4 z-[55] flex items-center justify-center active:scale-95"
-      style={{
-        top: 'calc(var(--emy-safe-top) + 10px)',
-        width: 38,
-        height: 38,
-        border: '1px solid rgba(255,255,255,0.08)',
-        borderRadius: 14,
-        color: '#E8EAF0',
-        background: 'rgba(8,10,15,0.52)',
-        boxShadow: '0 10px 24px rgba(0,0,0,0.24)',
-        backdropFilter: 'blur(16px) saturate(1.15)',
-        WebkitBackdropFilter: 'blur(16px) saturate(1.15)',
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translateY(0)' : 'translateY(-8px)',
-        pointerEvents: visible ? 'auto' : 'none',
-        transition: 'opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
-      aria-label="Voltar ao menu superior"
-      data-emy-no-feed-swipe="true"
-      onClick={handleClick}
-    >
-      <Menu size={19} strokeWidth={2.2} />
-    </button>
   );
 }
 
@@ -924,7 +834,6 @@ const AuthenticatedApp = () => {
         <AuthenticatedRoutes routeLocation={location} routeDirection={routeDirection} />
       )}
     </div>
-    {isMobile ? <MobileScrollTopMenuButton activeIndex={mobileActiveIndex} /> : null}
     <MobileMenuNavigation activeIndex={isMobile ? mobileActiveIndex : undefined} onSelectIndex={isMobile ? handleMobileSelectIndex : undefined} />
     </>
   );
