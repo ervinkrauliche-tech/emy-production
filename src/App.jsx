@@ -706,6 +706,17 @@ const AuthenticatedApp = () => {
   }, [location.pathname]);
 
   React.useEffect(() => {
+    if (!isMobile) return;
+
+    const activeMenuIndex = getMenuPageIndex(location.pathname);
+    if (activeMenuIndex < 0) return;
+
+    setMobileDragOffset(0);
+    setMobileSettling(false);
+    setMobileActiveIndex(activeMenuIndex);
+  }, [isMobile, location.pathname, location.search]);
+
+  React.useEffect(() => {
     const clearSwipeTimer = () => {
       if (swipeSettleTimerRef.current) {
         window.clearTimeout(swipeSettleTimerRef.current);
