@@ -2431,27 +2431,26 @@ function AttachPanel({
   hasSparksMemory = false,
 }) {
   const options = [
+    ...(includeMemory ? [{ id: 'memory', icon: Brain, label: 'Memórias' }] : []),
     ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
     ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
-    ...(includeMemory ? [{ id: 'memory', icon: Brain, label: 'Memórias' }] : []),
   ];
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8, height: 0 }}
-      animate={{ opacity: 1, y: 0, height: 'auto' }}
-      exit={{ opacity: 0, y: 6, height: 0 }}
+      initial={{ opacity: 0, x: 8, scale: 0.94 }}
+      animate={{ opacity: 1, x: 0, scale: 1 }}
+      exit={{ opacity: 0, x: 6, scale: 0.96 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="w-full"
+      className="w-auto flex-shrink-0"
       style={{
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
       }}
     >
-      <div className="mx-auto w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]">
-        <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-row-reverse items-center gap-2">
         {options.map((opt, i) => (
           <motion.button
             key={opt.id}
@@ -2496,7 +2495,6 @@ function AttachPanel({
             />
           </motion.button>
         ))}
-        </div>
       </div>
     </motion.div>
   );
@@ -2996,7 +2994,6 @@ function NormalBar({
 
   return (
     <div className="relative w-full">
-      <div className="relative">
       <div
         className={`mx-auto pt-2 ${
           isSparksSession
@@ -3126,6 +3123,18 @@ function NormalBar({
         </AnimatePresence>
 
         <div className="flex items-center gap-2">
+          <AnimatePresence initial={false}>
+            {attachOpen && (
+              <AttachPanel
+                onSelect={handleAttachSelect}
+                includeSparksHome={isSparksSession}
+                includeCamera={!isSparksSession}
+                includeMemory
+                hasSparksMemory={hasSparksMemory}
+              />
+            )}
+          </AnimatePresence>
+
           <motion.div
             animate={
               focused
@@ -3411,28 +3420,6 @@ function NormalBar({
 
       </div>
 
-      <AnimatePresence>
-        {attachOpen && (
-          <motion.div
-            className="absolute inset-x-0 bottom-full z-50 mb-2"
-            style={{
-              paddingBottom: 2,
-              background: 'transparent',
-              border: 'none',
-              boxShadow: 'none',
-            }}
-          >
-            <AttachPanel
-              onSelect={handleAttachSelect}
-              includeSparksHome={isSparksSession}
-              includeCamera={!isSparksSession}
-              includeMemory
-              hasSparksMemory={hasSparksMemory}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-      </div>
 
       <TargetGenderSelectorSheet
         key="normal-target-selector"
