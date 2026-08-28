@@ -34,6 +34,15 @@ import { useAuth } from '@/lib/AuthContext';
 import { applyLocalDevPlanOverride } from '@/utils/devPlanOverride';
 import TitleEditModal from '@/components/emy/TitleEditModal';
 import ChatBottomOverlay from '@/components/emy/ChatBottomOverlay';
+import EmyLive2DCharacter from '@/components/emy/EmyLive2DCharacter';
+import {
+  EMY_DAY_STATE_UPDATE_MS,
+  EMY_DAY_STATE_OVERRIDE_EVENT,
+  getActiveEmyDayState,
+  getEmyDayStateConfig,
+} from '@/components/emy/emyDayState';
+import { emyLive2DModel } from '@/components/emy/emyLive2DModel';
+import { speakEmy, stopEmySpeech } from '@/components/emy/emyVoice';
 import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText } from 'lucide-react';
 
 const DESKTOP_CENTERED_START_STYLE = {
@@ -539,38 +548,85 @@ function SceneTypingIndicator() {
   );
 }
 
-function TypewriterMessageText({ text = '', sequenceKey = '', animate = false }) {
-  const [visibleText, setVisibleText] = useState(text);
+function getSceneTypewriterDelay(char = '', nextChar = '') {
+  if (/[.!?]/.test(char)) return 300;
+  if (/[,;:]/.test(char)) return 170;
+  if (/\s/.test(char)) return 42;
+  if (/[.!?,;:]/.test(nextChar)) return 70;
+  return 64;
+}
+
+function TypewriterMessageText({
+  text = '',
+  sequenceKey = '',
+  animate = false,
+  onTypingChange,
+  onVisibleTextChange,
+}) {
+  const [visibleText, setVisibleText] = useState(() => (
+    animate && !prefersReducedMotion() ? '' : text
+  ));
 
   useEffect(() => {
     const safeText = String(text || '');
 
     if (!animate || prefersReducedMotion()) {
       setVisibleText(safeText);
+      onVisibleTextChange?.(safeText);
+      onTypingChange?.(false);
+      return undefined;
+    }
+
+    if (!safeText) {
+      setVisibleText('');
+      onVisibleTextChange?.('');
+      onTypingChange?.(false);
       return undefined;
     }
 
     setVisibleText('');
+    onVisibleTextChange?.('');
 
     let index = 0;
-    let intervalId;
-    const chunkSize = safeText.length > 130 ? 3 : 2;
-    const startTimer = setTimeout(() => {
-      intervalId = setInterval(() => {
-        index = Math.min(index + chunkSize, safeText.length);
-        setVisibleText(safeText.slice(0, index));
+    let timerId;
+    let speaking = false;
+    let cancelled = false;
 
-        if (index >= safeText.length) {
-          clearInterval(intervalId);
-        }
-      }, 18);
+    const revealNext = () => {
+      if (cancelled) return;
+
+      index = Math.min(index + 1, safeText.length);
+
+      if (!speaking) {
+        speaking = true;
+        onTypingChange?.(true);
+      }
+
+      const currentChar = safeText[index - 1] || '';
+      const nextChar = safeText[index] || '';
+      const nextVisibleText = safeText.slice(0, index);
+      setVisibleText(nextVisibleText);
+      onVisibleTextChange?.(nextVisibleText);
+
+      if (index >= safeText.length) {
+        onTypingChange?.(false);
+        return;
+      }
+
+      timerId = window.setTimeout(revealNext, getSceneTypewriterDelay(currentChar, nextChar));
+    };
+
+    const startTimer = setTimeout(() => {
+      revealNext();
     }, 180);
 
     return () => {
+      cancelled = true;
       clearTimeout(startTimer);
-      if (intervalId) clearInterval(intervalId);
+      if (timerId) clearTimeout(timerId);
+      onTypingChange?.(false);
     };
-  }, [animate, sequenceKey, text]);
+  }, [animate, onTypingChange, onVisibleTextChange, sequenceKey, text]);
 
   return (
     <>
@@ -693,6 +749,162 @@ function buildMindSceneCards(message = {}) {
   return normalizedActions.slice(0, 5);
 }
 
+function getInsightSceneSectionMeta(label = '') {
+  const normalized = normalizeSceneActionText(label);
+
+  if (normalized.includes('sinal') || normalized.includes('observar')) {
+    return {
+      id: 'signals',
+      title: 'Sinais',
+      subtitle: 'Observar',
+      visibleText: 'Quero ver os sinais principais',
+      prompt: 'Aprofunde os sinais observáveis dessa análise. Separe sinais de abertura, distância, dúvida ou interesse, sem afirmar certeza emocional.',
+    };
+  }
+
+  if (normalized.includes('signific') || normalized.includes('interpret') || normalized.includes('intenc')) {
+    return {
+      id: 'meaning',
+      title: 'Significado',
+      subtitle: 'Interpretar',
+      visibleText: 'Quero entender o que isso significa',
+      prompt: 'Aprofunde o possível significado dessa situação. Mostre interpretações prováveis, limites da leitura e o que não dá para concluir.',
+    };
+  }
+
+  if (normalized.includes('proximo') || normalized.includes('passo') || normalized.includes('caminho')) {
+    return {
+      id: 'next_step',
+      title: 'Próximo',
+      subtitle: 'Passo',
+      visibleText: 'Quero saber o próximo passo',
+      prompt: 'Aprofunde o próximo passo mais seguro e natural para essa situação. Seja prático, leve e sem pressionar.',
+    };
+  }
+
+  if (normalized.includes('responder') || normalized.includes('mensagem') || normalized.includes('abordagem')) {
+    return {
+      id: 'ideal_message',
+      title: 'Responder',
+      subtitle: 'Mensagem',
+      visibleText: 'Quero uma resposta para essa situação',
+      prompt: 'Crie uma resposta curta, natural e segura para o usuário enviar nessa situação. Não explique demais.',
+    };
+  }
+
+  if (normalized.includes('evitar') || normalized.includes('risco') || normalized.includes('alerta')) {
+    return {
+      id: 'avoid',
+      title: 'Evitar',
+      subtitle: 'Cuidado',
+      visibleText: 'Quero saber o que evitar',
+      prompt: 'Mostre o que o usuário deve evitar nessa situação, com cuidado e sem exagerar o risco.',
+    };
+  }
+
+  if (normalized.includes('context')) {
+    return {
+      id: 'insight_context',
+      title: 'Contexto',
+      subtitle: 'Detalhes',
+      visibleText: 'Quero adicionar mais contexto',
+      prompt: 'Peça ao usuário o contexto mais útil para melhorar a análise: última mensagem, print, resumo do que aconteceu ou objetivo dele.',
+    };
+  }
+
+  if (normalized.includes('resumo') || normalized.includes('analise') || normalized.includes('detalhe')) {
+    return {
+      id: 'complete_analysis',
+      title: 'Análise',
+      subtitle: 'Detalhes',
+      visibleText: 'Quero ver a análise completa',
+      prompt: 'Mostre a análise completa com sinais, significado, risco e próximo passo.',
+    };
+  }
+
+  return null;
+}
+
+function extractInsightSceneSections(value = '') {
+  const text = String(value || '').trim();
+  if (!text) return [];
+
+  const lines = text
+    .split(/\n+/)
+    .map((line) => line.replace(/^#{1,6}\s*/, '').replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter(Boolean);
+
+  const sections = [];
+  let current = null;
+
+  lines.forEach((line) => {
+    const match = line.match(/^(.{3,42}?)(?:\s*[:：]\s*|\s+[–—-]\s+)(.*)$/);
+    const meta = match ? getInsightSceneSectionMeta(match[1]) : null;
+
+    if (meta) {
+      if (current) sections.push(current);
+      current = {
+        label: match[1].trim(),
+        body: String(match[2] || '').trim(),
+        meta,
+      };
+      return;
+    }
+
+    if (current) {
+      current.body = `${current.body} ${line}`.replace(/\s+/g, ' ').trim();
+    }
+  });
+
+  if (current) sections.push(current);
+  return sections;
+}
+
+function buildInsightSectionSceneCards(message = {}) {
+  const sourceText = [
+    message?.content,
+    message?.insightDetails,
+    message?.previousInsightText,
+  ].filter(Boolean).join('\n');
+
+  const seen = new Set();
+
+  return extractInsightSceneSections(sourceText)
+    .map((section, index) => {
+      const meta = section.meta || getInsightSceneSectionMeta(section.label);
+      if (!meta || seen.has(meta.id)) return null;
+      seen.add(meta.id);
+
+      const subtitle = compactSceneActionSubtitle(section.body || meta.subtitle);
+      const prompt = section.body
+        ? `${meta.prompt}\n\nTrecho atual da seção "${meta.title}": ${section.body}`
+        : meta.prompt;
+
+      return {
+        id: `insight_section_${meta.id}_${index}`,
+        title: meta.title,
+        subtitle: subtitle || meta.subtitle,
+        mode: 'insight',
+        actionType: meta.id === 'insight_context' ? 'add_context' : meta.id,
+        rawAction: {
+          id: meta.id,
+          label: meta.title,
+          title: meta.title,
+          subtitle: meta.subtitle,
+          mode: 'insight',
+          visibleText: meta.visibleText,
+          userVisibleText: meta.visibleText,
+          internalPrompt: prompt,
+          prompt,
+        },
+        visibleText: meta.visibleText,
+        prompt,
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
 function buildInsightSceneCards(message = {}) {
   const rawActions = [
     ...(Array.isArray(message?.insightActions) ? message.insightActions : []),
@@ -702,7 +914,8 @@ function buildInsightSceneCards(message = {}) {
   const actions = rawActions
     .map((action, index) => normalizeSceneSideAction(action, index, 'insight'))
     .filter(Boolean);
-  const cards = [...actions];
+  const sectionCards = buildInsightSectionSceneCards(message);
+  const cards = sectionCards.length > 0 ? [...sectionCards] : [...actions];
   const hasContext = message?.insightHasContext === true;
   const explicitlyNoContext = message?.insightHasContext === false;
   const contextState = String(message?.insightContextState || '').trim();
@@ -3121,9 +3334,12 @@ export default function Home() {
   const [messages, setMessages] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [topMenuExpanded, setTopMenuExpanded] = useState(true);
+  const [topMenuExpanded, setTopMenuExpanded] = useState(false);
   const [verticalScreen, setVerticalScreen] = useState('scene');
+  const [emyDayState, setEmyDayState] = useState(getActiveEmyDayState);
   const homeView = verticalScreen === 'history' ? 'chat' : 'scene';
+  const emySceneBackground =
+    getEmyDayStateConfig(emyLive2DModel.pngRemix, emyDayState).scene || '/emy-chats-room-bg.png';
 
   useEffect(() => {
     const handleTopNavigationState = (event) => {
@@ -3132,6 +3348,27 @@ export default function Home() {
 
     window.addEventListener('emy:top-navigation-state', handleTopNavigationState);
     return () => window.removeEventListener('emy:top-navigation-state', handleTopNavigationState);
+  }, []);
+
+  useEffect(() => {
+    const syncEmyDayState = () => {
+      const nextDayState = getActiveEmyDayState();
+
+      setEmyDayState((currentDayState) => {
+        if (currentDayState === nextDayState) return currentDayState;
+        return nextDayState;
+      });
+    };
+
+    syncEmyDayState();
+    const intervalId = window.setInterval(syncEmyDayState, EMY_DAY_STATE_UPDATE_MS);
+
+    window.addEventListener(EMY_DAY_STATE_OVERRIDE_EVENT, syncEmyDayState);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener(EMY_DAY_STATE_OVERRIDE_EVENT, syncEmyDayState);
+    };
   }, []);
 
   useEffect(() => {
@@ -3200,6 +3437,11 @@ export default function Home() {
   const [sceneSparkActionMarks, setSceneSparkActionMarks] = useState({});
   const [sceneResponseSequence, setSceneResponseSequence] = useState({ key: '', animate: false });
   const [sceneRevealedActionCount, setSceneRevealedActionCount] = useState(MAX_SCENE_SIDE_ACTIONS);
+  const [emySceneTextSpeaking, setEmySceneTextSpeaking] = useState(false);
+  const [emySceneVoiceSpeaking, setEmySceneVoiceSpeaking] = useState(false);
+  const [emyVoiceAudio, setEmyVoiceAudio] = useState(null);
+  const [sceneVoiceStartedKey, setSceneVoiceStartedKey] = useState('');
+  const emySceneSpeaking = emySceneTextSpeaking || emySceneVoiceSpeaking;
   const sceneAwaitingAssistantRef = useRef(false);
   const [user, setUser] = useState(() =>
     applyLocalDevPlanOverride(authUser || session?.user || null)
@@ -3209,6 +3451,7 @@ export default function Home() {
   const [currentConvIdState, setCurrentConvId] = useState(currentConvId);
   const [limitModalOpen, setLimitModalOpen] = useState(false);
   const [showLimitHint, setShowLimitHint] = useState(false);
+  const [limitHintRemaining, setLimitHintRemaining] = useState(0);
   const [showCreditWarning, setShowCreditWarning] = useState(false);
   const [showDailyUsagePopup, setShowDailyUsagePopup] = useState(true);
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -3764,7 +4007,8 @@ const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
     normalizeUserForState,
   ]);
 
-  const triggerLimitHint = useCallback(() => {
+  const triggerLimitHint = useCallback((messagesRemaining = 0) => {
+    setLimitHintRemaining(Number(messagesRemaining || 0));
     setShowLimitHint(true);
 
     if (limitHintTimeoutRef.current) {
@@ -6736,6 +6980,17 @@ Se precisar de gancho, use abertura neutra de conversa.`
 
   const isFreePlan = currentPlan === 'free';
   const safeUsedToday = isFreePlan ? Math.min(usedToday, currentDailyLimit) : usedToday;
+  const remainingDailyMessages = Number.isFinite(currentDailyLimit)
+    ? Math.max(0, currentDailyLimit - safeUsedToday)
+    : Infinity;
+  const hasCreditsAvailable = Number(user?.credits || 0) > 0;
+  const usageInputBlocked =
+    currentPlan !== 'deluxe' &&
+    remainingDailyMessages <= 0 &&
+    !hasCreditsAvailable;
+  const limitInputPlaceholder = hasCreditsAvailable
+    ? 'Use creditos para continuar'
+    : 'Limite diario atingido';
   const dailyResetCountdown = formatResetCountdown(getNextDailyReset(), clockNow);
 
   const handleBeforeSendSubmit = useCallback(() => {
@@ -7078,8 +7333,15 @@ useEffect(() => {
 ]);
 
 
-const latestMessage = displayMessages[displayMessages.length - 1];
-const latestAssistantMessage = [...displayMessages].reverse().find((msg) => msg?.role === 'assistant');
+const syncedDisplayMessages = displayMessages.filter((msg) => (
+  !msg?.sparkActionLog &&
+  !msg?.localOnly &&
+  !msg?.followUpPrompt &&
+  !msg?.sparksAutoFollowUp
+));
+
+const latestMessage = syncedDisplayMessages[syncedDisplayMessages.length - 1];
+const latestAssistantMessage = [...syncedDisplayMessages].reverse().find((msg) => msg?.role === 'assistant');
 
 const showTopFeatureDock =
   messages.length > 0 ||
@@ -7115,7 +7377,7 @@ const shouldShowEvolutionNudge =
   !checkInOpen &&
   !projectPickerOpen;
 
-const hasAssistantMessage = displayMessages.some((msg) => msg?.role === 'assistant');
+const hasAssistantMessage = syncedDisplayMessages.some((msg) => msg?.role === 'assistant');
 const isWaitingFirstSparksReply =
   isTyping &&
   emyMode === 'sparks' &&
@@ -7147,7 +7409,7 @@ const bottomSpacerHeight = isEmptyChatState
 const emptyBottomOffset = Math.max(bottomBarHeight || 0, 92);
 const isFullChatView = homeView === 'chat';
 const isSceneView = !isFullChatView;
-const conversationTurns = displayMessages.reduce((turns, msg, index) => {
+const conversationTurns = syncedDisplayMessages.reduce((turns, msg, index) => {
   if (msg?.sparkActionLog) return turns;
 
   if (msg?.role === 'user') {
@@ -7202,6 +7464,7 @@ const activeAssistantSequenceKey = activeAssistantMessage
         `${activeAssistantIndex}:${activeAssistantMessage.content || ''}:${activeAssistantOptions.length}`
     )
   : '';
+const activeAssistantSpeechText = activeAssistantMessage ? getSceneSpeechText(activeAssistantMessage) : '';
 const activeSceneActionTotal = activeAssistantMessage
   ? activeAssistantMode === 'sparks'
     ? visibleActiveAssistantOptions.length + (showSceneAddContextButton ? 1 : 0)
@@ -7210,26 +7473,34 @@ const activeSceneActionTotal = activeAssistantMessage
 const shouldAnimateSceneResponse =
   sceneResponseSequence.key === activeAssistantSequenceKey &&
   sceneResponseSequence.animate;
+const shouldHoldSceneResponseForVoice =
+  shouldAnimateSceneResponse &&
+  Boolean(activeAssistantSpeechText) &&
+  sceneVoiceStartedKey !== activeAssistantSequenceKey;
+const shouldRunSceneTypewriter = shouldAnimateSceneResponse && !shouldHoldSceneResponseForVoice;
 const revealedActiveAssistantOptions = shouldAnimateSceneResponse
-  ? visibleActiveAssistantOptions.slice(0, sceneRevealedActionCount)
+  ? shouldHoldSceneResponseForVoice
+    ? []
+    : visibleActiveAssistantOptions.slice(0, sceneRevealedActionCount)
   : visibleActiveAssistantOptions;
 const revealedActiveSceneSideCards = shouldAnimateSceneResponse
-  ? visibleActiveSceneSideCards.slice(0, sceneRevealedActionCount)
+  ? shouldHoldSceneResponseForVoice
+    ? []
+    : visibleActiveSceneSideCards.slice(0, sceneRevealedActionCount)
   : visibleActiveSceneSideCards;
 const shouldRevealSceneAddContextButton =
   showSceneAddContextButton &&
-  (!shouldAnimateSceneResponse || sceneRevealedActionCount > visibleActiveAssistantOptions.length);
+  (!shouldAnimateSceneResponse ||
+    (!shouldHoldSceneResponseForVoice && sceneRevealedActionCount > visibleActiveAssistantOptions.length));
 const activeMessageIndexes = new Set(
   [activeUserIndex, activeAssistantIndex].filter((index) => index >= 0)
 );
-const historyMessages = displayMessages.filter((_, index) => !activeMessageIndexes.has(index));
+const historyMessages = syncedDisplayMessages.filter((_, index) => !activeMessageIndexes.has(index));
 const hasHistoryMessages = historyMessages.length > 0;
-const fullChatMessages = displayMessages.filter((msg) => !msg?.sparkActionLog);
+const fullChatMessages = syncedDisplayMessages;
 const hasFullChatMessages = fullChatMessages.length > 0;
 const creationSummaryChips = buildCreationSummaryChips(displayMessages);
-const sceneRecentHistory = historyMessages
-  .filter((msg) => !msg?.sparkActionLog && !msg?.localOnly && !msg?.followUpPrompt && !msg?.sparksAutoFollowUp)
-  .slice(-4);
+const sceneRecentHistory = historyMessages.slice(-4);
 const baseSceneEmptyActions = emyMode === 'insight'
   ? SCENE_INSIGHT_EMPTY_ACTIONS
   : emyMode === 'mind'
@@ -7340,8 +7611,8 @@ useEffect(() => {
 }, [activeAssistantSequenceKey, isTyping]);
 
 useEffect(() => {
-  if (!activeAssistantSequenceKey || !sceneResponseSequence.animate) {
-    setSceneRevealedActionCount(MAX_SCENE_SIDE_ACTIONS);
+  if (!activeAssistantSequenceKey || !sceneResponseSequence.animate || shouldHoldSceneResponseForVoice) {
+    setSceneRevealedActionCount(shouldHoldSceneResponseForVoice ? 0 : MAX_SCENE_SIDE_ACTIONS);
     return undefined;
   }
 
@@ -7364,7 +7635,79 @@ useEffect(() => {
     clearTimeout(startTimer);
     if (intervalId) clearInterval(intervalId);
   };
-}, [activeAssistantSequenceKey, activeSceneActionTotal, sceneResponseSequence.animate]);
+}, [
+  activeAssistantSequenceKey,
+  activeSceneActionTotal,
+  sceneResponseSequence.animate,
+  shouldHoldSceneResponseForVoice,
+]);
+
+useEffect(() => {
+  const shouldSpeakSceneResponse =
+    activeAssistantSequenceKey &&
+    sceneResponseSequence.key === activeAssistantSequenceKey &&
+    sceneResponseSequence.animate;
+  const speechText = shouldSpeakSceneResponse ? activeAssistantSpeechText : '';
+
+  if (!speechText) {
+    setEmySceneVoiceSpeaking(false);
+    setSceneVoiceStartedKey('');
+    return undefined;
+  }
+
+  let cancelled = false;
+
+  setEmySceneVoiceSpeaking(false);
+  setEmyVoiceAudio(null);
+  setSceneVoiceStartedKey('');
+
+  speakEmy(speechText, {
+    onAudioReady: (audioElement) => {
+      if (!cancelled) setEmyVoiceAudio(audioElement);
+    },
+    onStart: () => {
+      if (!cancelled) {
+        setSceneVoiceStartedKey(activeAssistantSequenceKey);
+        setEmySceneVoiceSpeaking(true);
+      }
+    },
+    onEnd: () => {
+      if (!cancelled) {
+        setEmySceneVoiceSpeaking(false);
+        setEmyVoiceAudio(null);
+      }
+    },
+    onError: (error) => {
+      if (!cancelled) {
+        setSceneVoiceStartedKey(activeAssistantSequenceKey);
+        setEmySceneVoiceSpeaking(false);
+        setEmyVoiceAudio(null);
+
+        if (import.meta.env.DEV) {
+          console.warn('[emy-voice] scene speech skipped', error);
+        }
+      }
+    },
+  });
+
+  return () => {
+    cancelled = true;
+    setEmySceneVoiceSpeaking(false);
+    setEmyVoiceAudio(null);
+    setSceneVoiceStartedKey((currentKey) => (
+      currentKey === activeAssistantSequenceKey ? '' : currentKey
+    ));
+    stopEmySpeech();
+  };
+}, [
+  activeAssistantSpeechText,
+  activeAssistantSequenceKey,
+  sceneResponseSequence.animate,
+  sceneResponseSequence.key,
+]);
+
+const emyScenePoseState =
+  isTyping || emySceneSpeaking ? 'thinking' : 'default';
 
 const appendConfirmedSceneSparkDecision = useCallback(() => {}, []);
 
@@ -7403,7 +7746,6 @@ const chatContentStyle = isEmptyChatState
       paddingTop: isFullChatView ? 'calc(var(--emy-safe-top) + 22px)' : 'calc(var(--emy-safe-top) + 56px)',
       paddingBottom: 0,
     };
-
 return (
     <div
       data-emy-home-view={homeView}
@@ -7421,7 +7763,7 @@ return (
         className="absolute inset-0 pointer-events-none"
         style={{
           zIndex: 0,
-          backgroundImage: 'url(/emy-chats-room-bg.png)',
+          backgroundImage: `url(${emySceneBackground})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center bottom',
           opacity: isFullChatView ? 0 : 1,
@@ -7430,6 +7772,33 @@ return (
           transition: 'opacity 160ms ease',
         }}
       />
+
+      {verticalScreen === 'scene' && (
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            zIndex: 0,
+            opacity: isFullChatView ? 0 : 1,
+            transition: 'opacity 160ms ease',
+          }}
+        >
+          <div className="relative mx-auto h-full w-full max-w-[760px]">
+            <EmyLive2DCharacter
+              speaking={emySceneSpeaking}
+              emyMode={emyMode}
+              poseState={emyScenePoseState}
+              audioElement={emyVoiceAudio}
+              style={{
+                left: '24%',
+                bottom: 'calc(var(--emy-safe-bottom) + 72px)',
+                width: 'min(78vw, 380px)',
+                height: 'clamp(420px, 68dvh, 700px)',
+                transform: 'translateX(-50%)',
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <div
         className="absolute inset-0 pointer-events-none"
@@ -7749,8 +8118,8 @@ return (
       >
         <AnimatePresence>
           {showLimitHint && user && (
-            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
-              <UsageLimitHint messagesRemaining={0} dailyLimit={getDailyLimit(user.plan)} plan={user.plan || 'free'} credits={user.credits || 0} />
+            <motion.div className="pointer-events-auto" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
+              <UsageLimitHint messagesRemaining={limitHintRemaining} dailyLimit={getDailyLimit(user.plan)} plan={user.plan || 'free'} credits={user.credits || 0} />
             </motion.div>
           )}
         </AnimatePresence>
@@ -7870,10 +8239,10 @@ return (
           }}
         >
           <div
-            className="mx-auto flex h-[11dvh] w-[92%] flex-col justify-end gap-1 overflow-hidden"
+            className="mx-auto flex h-[18dvh] w-[92%] flex-col justify-end gap-1 overflow-hidden"
             style={{
-              WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.22) 14%, #000 34%, #000 100%)',
-              maskImage: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.22) 14%, #000 34%, #000 100%)',
+              WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, transparent 18%, rgba(0,0,0,0.12) 34%, rgba(0,0,0,0.48) 54%, #000 76%, #000 100%)',
+              maskImage: 'linear-gradient(180deg, transparent 0%, transparent 18%, rgba(0,0,0,0.12) 34%, rgba(0,0,0,0.48) 54%, #000 76%, #000 100%)',
             }}
           >
             {sceneRecentHistory.map((msg, index) => {
@@ -7997,7 +8366,9 @@ return (
                     )}
 
                     {turn.assistant?.content && (
-                      <>
+                      shouldHoldSceneResponseForVoice ? (
+                        <SceneTypingIndicator />
+                      ) : (
                         <div
                           className="relative w-[88%] max-w-[600px] rounded-[18px] px-3.5 py-2.5 text-left"
                           style={{
@@ -8021,11 +8392,12 @@ return (
                               key={activeAssistantSequenceKey}
                               text={getSceneSpeechText(turn.assistant)}
                               sequenceKey={activeAssistantSequenceKey}
-                              animate={shouldAnimateSceneResponse}
+                              animate={shouldRunSceneTypewriter}
+                              onTypingChange={setEmySceneTextSpeaking}
                             />
                           </div>
                         </div>
-                      </>
+                      )
                     )}
                     {!turn.assistant && isTyping && (
                       <SceneTypingIndicator />
@@ -8347,8 +8719,16 @@ return (
 
               {activeConversationTurns.length > 0 && activeAssistantMessage && (activeAssistantOptions.length > 0 || lastSceneGeneratedAction) && (
                 <div className="flex flex-col gap-1.5">
-                  {revealedActiveAssistantOptions.map((option, index) => (
-                    <div key={`${index}-${option.text}`} className="ml-auto w-[88%]">
+                  {revealedActiveAssistantOptions.map((option, index) => {
+                    const openSparkMenuAbove =
+                      selectedSceneSparkIndex === index &&
+                      index === revealedActiveAssistantOptions.length - 1;
+
+                    return (
+                    <div
+                      key={`${index}-${option.text}`}
+                      className={`ml-auto flex w-[88%] ${openSparkMenuAbove ? 'flex-col-reverse' : 'flex-col'}`}
+                    >
                         <div
                         className="relative w-full rounded-[22px] py-2 pl-3.5 pr-9 text-[12px] leading-snug"
                         style={{
@@ -8424,11 +8804,11 @@ return (
                       <AnimatePresence initial={false}>
                         {selectedSceneSparkIndex === index && (
                           <motion.div
-                            initial={{ opacity: 0, y: -4, height: 0 }}
+                            initial={{ opacity: 0, y: openSparkMenuAbove ? 4 : -4, height: 0 }}
                             animate={{ opacity: 1, y: 0, height: 'auto' }}
-                            exit={{ opacity: 0, y: -4, height: 0 }}
+                            exit={{ opacity: 0, y: openSparkMenuAbove ? 4 : -4, height: 0 }}
                             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                            className="ml-auto mt-1 w-[96%] overflow-hidden"
+                            className={`ml-auto w-[96%] overflow-hidden ${openSparkMenuAbove ? 'mb-1' : 'mt-1'}`}
                             style={{
                               filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.18))',
                             }}
@@ -8534,7 +8914,8 @@ return (
                         )}
                       </AnimatePresence>
                     </div>
-                  ))}
+                    );
+                  })}
                   {shouldRevealSceneAddContextButton && (
                     <button
                       type="button"
@@ -8574,7 +8955,8 @@ return (
   key={chatInputResetKey}
   onSend={handleSend}
   onModeSelect={handleModeSelect}
-  disabled={false}
+  disabled={usageInputBlocked}
+  disabledPlaceholder={limitInputPlaceholder}
   isResponding={isTyping}
   onCancelResponse={handleCancelEmyResponse}
   activeMode={activeMode}

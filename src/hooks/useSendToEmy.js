@@ -20,7 +20,7 @@ const isLimitError = (err) => {
   const s = err?.response?.status ?? err?.status ?? 0;
   const d = err?.response?.data ?? err?.data ?? {};
 
-  return Number(s) === 402 || [d?.errorCode, d?.error, d?.code].some((value) =>
+  return Number(s) === 402 || d?.usage?.allowed === false || [d?.errorCode, d?.error, d?.code].some((value) =>
     /limit_reached|usage_not_allowed|insufficient_credits|daily_limit|plan_required|credits_required/i.test(String(value || ''))
   );
 };
@@ -307,6 +307,15 @@ function buildUserFromUsage(baseUser = {}, usage = {}) {
   if (usageData.plan) nextUser.plan = usageData.plan;
 
   return nextUser;
+}
+
+function getUsageFromError(error) {
+  const data = error?.response?.data ?? error?.data ?? {};
+  const usage = data?.usage && typeof data.usage === 'object' ? data.usage : null;
+
+  if (usage) return usage;
+
+  return data && typeof data === 'object' ? data : {};
 }
 
 function looksLikeRawEmyJson(value) {
@@ -2194,6 +2203,26 @@ const isRequestStillActive = () => true;
     if (!isRequestStillActive()) { releaseRequest(); return; }
     if (!currentUser?.id) { releaseRequest(); alert('Você precisa estar autenticado para enviar mensagens.'); return; }
 
+    const currentPlan = String(currentUser?.plan || 'free').toLowerCase();
+    const currentDailyLimit = typeof getDailyLimit === 'function' ? Number(getDailyLimit(currentPlan)) : 0;
+    const currentMessagesToday = Number(currentUser?.messages_today || currentUser?.messagesToday || 0);
+    const currentCredits = Number(currentUser?.credits || 0);
+    const remainingDailyMessages = currentDailyLimit > 0
+      ? Math.max(0, currentDailyLimit - Math.min(currentMessagesToday, currentDailyLimit))
+      : Infinity;
+    const isUsageBlocked =
+      currentPlan !== 'deluxe' &&
+      remainingDailyMessages <= 0 &&
+      currentCredits <= 0 &&
+      !extraOptions.forceUseCredits;
+
+    if (isUsageBlocked) {
+      pendingCreditMessageRef.current = null;
+      setLimitModalOpen(true);
+      releaseRequest();
+      return;
+    }
+
     const overrideMode = extraOptions.overrideMode || null;
     const usageRequestId = getUsageRequestId(extraOptions);
     const payloadExtras = omitClientControlledUsageFields(extraOptions.payloadExtras || {});
@@ -2760,6 +2789,16 @@ let responseMode =
 
       setUser((prev) => ({ ...prev, ...updatedLocalUser }));
       window.dispatchEvent(new CustomEvent('emy:user-updated', { detail: updatedLocalUser }));
+      if (typeof triggerLimitHint === 'function') {
+        const plan = String(updatedLocalUser?.plan || 'free').toLowerCase();
+        const dailyLimit = typeof getDailyLimit === 'function' ? Number(getDailyLimit(plan)) : 0;
+        const messagesToday = Number(updatedLocalUser?.messages_today || 0);
+        const remainingMessages = dailyLimit > 0 ? Math.max(0, dailyLimit - messagesToday) : Infinity;
+
+        if (plan !== 'deluxe' && remainingMessages <= 3) {
+          triggerLimitHint(remainingMessages);
+        }
+      }
 
       if (!isRequestStillActive()) return;
 
@@ -2785,6 +2824,14 @@ let responseMode =
         shouldGenerateSparksOptions;
 
       if (isLimitError(err) && !shouldUseLocalDevSparksFallback) {
+        const usage = getUsageFromError(err);
+        const updatedLocalUser = applyLocalDevPlanOverride(buildUserFromUsage(updatedUser || user, usage));
+
+        setUser((prev) => ({ ...prev, ...updatedLocalUser }));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('emy:user-updated', { detail: updatedLocalUser }));
+        }
+
         pendingCreditMessageRef.current = null;
         setLimitModalOpen(true);
         return;
@@ -2920,9 +2967,5 @@ let responseMode =
     }
   };
 }
-
-
-
-
 
 

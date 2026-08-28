@@ -35,6 +35,20 @@ const EMY_AUTH_LINK_ERROR_KEY = 'emy_auth_link_error';
 const EMY_SIGNUP_WELCOME_PENDING_KEY = 'emy_signup_welcome_pending';
 const EMY_SIGNUP_WELCOME_USER_PREFIX = 'emy_signup_welcome_pending:';
 
+function isLocalDevHost() {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+
+  const hostname = window.location.hostname;
+
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '0.0.0.0' ||
+    hostname.startsWith('192.168.') ||
+    hostname.endsWith('.local')
+  );
+}
+
 function isRecoveryAuthUrl(sourceUrl = null) {
   if (typeof window === 'undefined' && !sourceUrl) return false;
   const pathname = String(
@@ -418,8 +432,9 @@ function EmyLoadingScreen() {
 function LoginRoute() {
   const { checkUserAuth, isAuthenticated, isLoadingAuth, isPasswordRecovery, session, user } = useAuth();
   const navigate = useNavigate();
+  const shouldBlockForAuthLoading = isLoadingAuth && !isLocalDevHost();
 
-  if (isLoadingAuth) {
+  if (shouldBlockForAuthLoading) {
     return <EmyLoadingScreen />;
   }
 
@@ -668,10 +683,11 @@ const AuthenticatedApp = () => {
   const [mobileDragOffset, setMobileDragOffset] = React.useState(0);
   const [mobileSettling, setMobileSettling] = React.useState(false);
   const routeDirection = getMenuPageDirection(previousPathRef.current, location.pathname);
+  const shouldBlockForAuthLoading = isLoadingAuth && !isLocalDevHost();
 
   React.useEffect(() => {
     if (mobileInitialRouteHandledRef.current || typeof window === 'undefined') return;
-    if (isPasswordRecovery || isLoadingPublicSettings || isLoadingAuth || authError) return;
+    if (isPasswordRecovery || isLoadingPublicSettings || shouldBlockForAuthLoading || authError) return;
     if (!user?.id && !session?.user?.id) return;
 
     const activeUser = user || session?.user;
@@ -691,13 +707,13 @@ const AuthenticatedApp = () => {
     }
   }, [
     authError,
-    isLoadingAuth,
     isLoadingPublicSettings,
     isPasswordRecovery,
     isMobile,
     location.pathname,
     navigate,
     session,
+    shouldBlockForAuthLoading,
     user,
   ]);
 
@@ -797,7 +813,7 @@ const AuthenticatedApp = () => {
     return <Navigate to="/reset-password" replace />;
   }
 
-  if (isLoadingPublicSettings || isLoadingAuth) {
+  if (isLoadingPublicSettings || shouldBlockForAuthLoading) {
     return <EmyLoadingScreen />;
   }
 

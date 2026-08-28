@@ -8,11 +8,26 @@ const DefaultFallback = () => (
   </div>
 );
 
+function isLocalDevHost() {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+
+  const hostname = window.location.hostname;
+
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '0.0.0.0' ||
+    hostname.startsWith('192.168.') ||
+    hostname.endsWith('.local')
+  );
+}
+
 export default function ProtectedRoute({ fallback = <DefaultFallback />, unauthenticatedElement, children }) {
   const { user, session, isAuthenticated, isLoadingAuth, authError } = useAuth();
   const location = useLocation();
+  const shouldBlockForAuthLoading = isLoadingAuth && !isLocalDevHost();
 
-  if (isLoadingAuth) {
+  if (shouldBlockForAuthLoading) {
     return fallback;
   }
 

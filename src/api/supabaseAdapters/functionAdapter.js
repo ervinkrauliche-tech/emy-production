@@ -6,6 +6,7 @@ export const functionAdapterStatus = 'supabase-edge-functions';
 
 const FUNCTION_NAME_MAP = {
   emyChat: 'emy-chat',
+  emyVoice: 'emy-voice',
   processPurchase: 'process-purchase',
 };
 
@@ -129,11 +130,75 @@ async function invokeEmyChat(payload = {}, options = {}) {
   return { data };
 }
 
+async function invokeEmyVoice(payload = {}, options = {}) {
+  const supabase = getSupabaseClient();
+
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+
+  if (sessionError || !accessToken) {
+    throw buildFunctionError('emy-voice', sessionError, {
+      success: false,
+      error: 'Authentication required',
+    });
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${supabaseConfig.url}/functions/v1/emy-voice`, {
+      method: options.method || 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+        apikey: supabaseConfig.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(payload),
+      signal: options.signal,
+    });
+  } catch (error) {
+    throw buildNetworkFunctionError('emy-voice', error);
+  }
+
+  if (!response.ok) {
+    const data = await readFunctionResponse(response);
+    const error = new Error(`[functionAdapter] emy-voice failed.`);
+    error.status = response.status;
+    error.code = data?.errorCode || data?.code || data?.error;
+    error.errorCode = data?.errorCode || data?.code || data?.error;
+    error.technicalMessage = data?.details || data?.error || data?.message;
+    throw buildFunctionError('emy-voice', error, data);
+  }
+
+  if (import.meta.env.DEV) {
+    console.log('[emyVoice] status:', response.status);
+    console.log('[emyVoice] content-type:', response.headers.get('content-type'));
+  }
+
+  const audioBlob = await response.blob();
+
+  if (import.meta.env.DEV) {
+    console.log('[emyVoice] blob size:', audioBlob.size);
+  }
+
+  return {
+    data: {
+      audioBlob,
+      contentType: response.headers.get('content-type') || audioBlob.type || 'audio/mpeg',
+    },
+  };
+}
+
 export async function invokeFunction(name, payload = {}, options = {}) {
   const functionName = normalizeFunctionName(name);
 
   if (functionName === 'emy-chat') {
     return invokeEmyChat(payload, options);
+  }
+
+  if (functionName === 'emy-voice') {
+    return invokeEmyVoice(payload, options);
   }
 
   const { data, error } = await getSupabaseClient().functions.invoke(functionName, {

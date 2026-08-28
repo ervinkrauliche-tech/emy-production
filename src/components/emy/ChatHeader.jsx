@@ -1136,6 +1136,9 @@ export default function ChatHeader({
           animate={{ y: topMenuExpanded ? 58 : 0 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           onClick={() => {
+            window.dispatchEvent(new CustomEvent('emy:physical-react', {
+              detail: topMenuExpanded ? { reset: true } : { direction: 1 },
+            }));
             window.dispatchEvent(new CustomEvent('emy:toggle-top-navigation'));
             setConvOpen(false);
             setModeOpen(false);
@@ -1149,6 +1152,7 @@ export default function ChatHeader({
             backdropFilter: 'none',
             WebkitBackdropFilter: 'none',
           }}
+          data-emy-character-look-disabled="true"
           aria-label="Abrir menu superior"
         >
           <Menu className="w-[18px] h-[18px]" style={{ color: '#E8EAF0' }} />

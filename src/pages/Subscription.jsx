@@ -163,7 +163,7 @@ function SubscriptionHeader({ tab, user }) {
   const isCredits = tab === 'credits';
 
   return (
-    <div className="px-4 pt-5 pb-4">
+    <div className="px-4 pt-0 pb-4 md:pt-5">
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}

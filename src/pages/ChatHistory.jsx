@@ -242,7 +242,7 @@ function getConversationProfileMeta(conv) {
       'unknown'
   );
 
-  const targetLabel = target === 'woman' ? 'Ela' : target === 'man' ? 'Ele' : 'Neutro';
+  const targetLabel = target === 'woman' ? 'Ela' : target === 'man' ? 'Ele' : '';
 
   const relationLabels = {
     unknown: '',
@@ -282,10 +282,10 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
       <motion.div
         whileTap={{ scale: 0.985 }}
         whileHover={{ y: -1 }}
-        className="group relative flex items-center gap-3 overflow-hidden rounded-[22px] px-3 py-3"
+        className="group relative flex items-center gap-3 overflow-hidden rounded-[24px] px-3.5 py-3"
         style={{
           background:
-            'linear-gradient(135deg, rgba(24,27,36,0.78), rgba(12,14,20,0.84))',
+            'radial-gradient(circle at 0% 0%, rgba(122,62,255,0.075), transparent 34%), linear-gradient(135deg, rgba(25,28,37,0.82), rgba(11,13,19,0.88))',
           border: editingMode
             ? '1px solid rgba(212,175,55,0.18)'
             : '1px solid rgba(255,255,255,0.065)',
@@ -297,7 +297,7 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
         }}
       >
         <div
-          className="w-10 h-10 rounded-[15px] flex-shrink-0 flex items-center justify-center"
+          className="w-10 h-10 rounded-[16px] flex-shrink-0 flex items-center justify-center"
           style={{
             background: modeMeta.bg,
             border: isPinned
@@ -311,9 +311,22 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2 min-w-0">
-            <p className="text-[13.5px] font-extrabold text-white truncate leading-tight">
-              {getConversationDisplayTitle(conv)}
-            </p>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <p className="min-w-0 truncate text-[13.5px] font-extrabold leading-tight text-white">
+                {getConversationDisplayTitle(conv)}
+              </p>
+              <span
+                className="inline-flex h-[18px] flex-shrink-0 items-center gap-1 rounded-full px-1.5 text-[8.5px] font-black uppercase tracking-[0.04em]"
+                style={{
+                  color: modeMeta.color,
+                  background: modeMeta.bg,
+                  border: `1px solid ${modeMeta.border}`,
+                }}
+              >
+                <ModeIcon className="h-2.5 w-2.5 flex-shrink-0" strokeWidth={2.2} />
+                {modeMeta.label}
+              </span>
+            </div>
 
             <span className="text-[10px] font-medium tabular-nums flex-shrink-0" style={{ color: '#677084' }}>
               {format(getConversationDate(conv), 'HH:mm')}
@@ -324,34 +337,16 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
             {getConversationPreview(conv)}
           </p>
 
-          <div className="mt-2 flex min-w-0 items-center gap-1.5">
-            <span
-              className="inline-flex h-5 min-w-0 items-center gap-1 rounded-full px-2 text-[9px] font-bold"
-              style={{
-                color: modeMeta.color,
-                background: modeMeta.bg,
-                border: `1px solid ${modeMeta.border}`,
-              }}
-            >
-              <ModeIcon className="h-2.5 w-2.5 flex-shrink-0" strokeWidth={2.2} />
-              <span className="truncate">{modeMeta.label}</span>
-            </span>
-
+          <div className="mt-2 flex min-w-0 items-center gap-1.5 text-[9px] font-bold" style={{ color: '#596173' }}>
             {profileMeta && (
-              <span
-                className="inline-flex h-5 min-w-0 rounded-full px-2 text-[9px] font-bold"
-                style={{
-                  color: '#8E95A8',
-                  background: 'rgba(255,255,255,0.032)',
-                  border: '1px solid rgba(255,255,255,0.055)',
-                }}
-              >
-                <span className="truncate">{profileMeta}</span>
+              <span className="min-w-0 truncate">
+                {profileMeta}
               </span>
             )}
 
             {messageCount > 0 && (
-              <span className="text-[9px] font-medium" style={{ color: '#596173' }}>
+              <span className="flex-shrink-0">
+                {profileMeta ? '• ' : ''}
                 {messageCount} msgs
               </span>
             )}
@@ -380,9 +375,9 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
           }}
           className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
           style={{
-            background: 'rgba(255,255,255,0.026)',
-            border: '1px solid rgba(255,255,255,0.050)',
-            color: '#8E95A8',
+            background: editingMode ? 'rgba(212,175,55,0.065)' : 'rgba(255,255,255,0.032)',
+            border: editingMode ? '1px solid rgba(212,175,55,0.14)' : '1px solid rgba(255,255,255,0.060)',
+            color: editingMode ? '#D4AF37' : '#A0A6B0',
           }}
           aria-label="Abrir menu da conversa"
         >
@@ -795,6 +790,7 @@ export default function ChatHistory() {
                             delay: Math.min(index * 0.035, 0.18),
                             duration: 0.22,
                           }}
+                          className="relative"
                         >
                           <ConversationCard conv={conv} onOpenMenu={setMenuOpen} editingMode={editingMode} />
 
@@ -802,6 +798,7 @@ export default function ChatHistory() {
                             conv={conv}
                             isOpen={menuOpen === conv.id}
                             onClose={() => setMenuOpen(null)}
+                            variant="popover"
                           />
                         </motion.div>
                       ))}

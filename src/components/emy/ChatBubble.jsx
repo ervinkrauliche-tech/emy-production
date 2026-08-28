@@ -2221,6 +2221,9 @@ const INSIGHT_SECTION_TITLES = [
   'nao consegui concluir',
   'não consegui concluir',
   'o que preciso entender',
+  'o que precisa entender',
+  'o que preciso saber',
+  'o que precisa saber',
   'o que voce pode enviar',
   'o que você pode enviar',
   'antes de comecar',
@@ -2470,6 +2473,10 @@ function parseInsightTitleLine(line = '') {
   const colonTitle = trimmed.match(/^([^:]{2,56}):\s*(.*)$/);
   if (colonTitle && isKnownInsightSectionLabel(colonTitle[1])) {
     return { label: colonTitle[1].trim(), body: colonTitle[2].trim() };
+  }
+
+  if (isKnownInsightSectionLabel(trimmed)) {
+    return { label: trimmed.replace(/:$/, '').trim(), body: '' };
   }
 
   return null;
@@ -2888,8 +2895,26 @@ function ScoreBlock({ score }) {
   );
 }
 
+function getInsightRenderableText(message = {}) {
+  const content = String(message?.content || message?.reply || '').trim();
+  const candidates = [
+    message?.insightDetails,
+    message?.previousInsightText,
+  ]
+    .map((value) => String(value || '').trim())
+    .filter(Boolean);
+
+  const fullText = candidates.find((value) => value.length > content.length + 20) || candidates[0] || '';
+
+  if (!fullText) return content;
+  if (!content) return fullText;
+  if (fullText.includes(content.slice(0, Math.min(content.length, 80)))) return fullText;
+
+  return `${content}\n${fullText}`;
+}
+
 function InsightBubble({ message, isLatest, onRenderDone }) {
-  const raw = message.content || message.reply || '';
+  const raw = getInsightRenderableText(message);
   const insightPresentationState = getInsightPresentationState(message);
   const insightResponseCategory = inferInsightResponseCategory(message, raw, insightPresentationState);
   const displayRaw = getInsightDisplayTextForCategory(raw, insightResponseCategory);

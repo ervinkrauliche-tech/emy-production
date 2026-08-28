@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { getSupabaseClient } from '@/api/supabaseClient';
 
 const PROFILES_TABLE = 'profiles';
+const AUTH_SESSION_TIMEOUT_MS = 8000;
 
 export const authAdapterStatus = 'supabase-auth';
 
@@ -256,8 +257,27 @@ export function isMissingSessionError(error) {
   );
 }
 
+function withAuthTimeout(promise, timeoutMs, message) {
+  let timeoutId;
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      reject(new Error(message));
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timeoutId) window.clearTimeout(timeoutId);
+  });
+}
+
 export async function getSession() {
-  const { data, error } = await getSupabaseClient().auth.getSession();
+  const { data, error } = await withAuthTimeout(
+    getSupabaseClient().auth.getSession(),
+    AUTH_SESSION_TIMEOUT_MS,
+    'Tempo esgotado ao carregar sessão.'
+  );
+
   if (error) {
     if (isMissingSessionError(error)) return null;
     throw error;

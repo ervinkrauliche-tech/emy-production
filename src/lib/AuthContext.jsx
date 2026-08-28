@@ -14,6 +14,8 @@ import { clearUserScopedLocalState } from '@/utils/userScopedLocalState';
 const AuthContext = createContext();
 const ACTIVE_AUTH_USER_ID_KEY = 'emy_active_auth_user_id';
 const PASSWORD_RECOVERY_KEY = 'emy_password_recovery';
+const AUTH_CHECK_TIMEOUT_MS = 8000;
+const LOCAL_AUTH_LOADING_WATCHDOG_MS = 3000;
 
 function getSafeErrorDetails(error) {
   return {
@@ -29,6 +31,34 @@ function logDevError(label, error, level = 'error') {
 
   const logger = level === 'warn' ? console.warn : console.error;
   logger(label, getSafeErrorDetails(error));
+}
+
+function isLocalDevHost() {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+
+  const hostname = window.location.hostname;
+
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '0.0.0.0' ||
+    hostname.startsWith('192.168.') ||
+    hostname.endsWith('.local')
+  );
+}
+
+function withTimeout(promise, timeoutMs, message) {
+  let timeoutId;
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      reject(new Error(message));
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timeoutId) window.clearTimeout(timeoutId);
+  });
 }
 
 function readPasswordRecoveryState() {
@@ -122,7 +152,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(() => !isLocalDevHost());
   const [isLoadingPublicSettings, setIsLoadingPublicSettings] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState(null);
@@ -198,7 +228,9 @@ export const AuthProvider = ({ children }) => {
   );
 
   const checkUserAuth = useCallback(async () => {
-    setIsLoadingAuth(true);
+    if (!isLocalDevHost()) {
+      setIsLoadingAuth(true);
+    }
 
     try {
       if (!supabaseConfig.isConfigured) {
@@ -246,7 +278,17 @@ export const AuthProvider = ({ children }) => {
   }, [applyAuthenticatedUser, finishAuthCheck, markUnauthenticated, refreshProfileForSession]);
 
   const checkAppState = useCallback(async () => {
-    await checkUserAuth();
+    try {
+      await withTimeout(
+        checkUserAuth(),
+        AUTH_CHECK_TIMEOUT_MS,
+        'Tempo esgotado ao carregar autenticação.'
+      );
+    } catch (error) {
+      logDevError('Supabase auth check timed out', error, 'warn');
+      markUnauthenticated();
+      finishAuthCheck();
+    }
   }, [checkUserAuth]);
   const beginPasswordRecovery = useCallback(() => {
     writePasswordRecoveryState(true);
@@ -260,6 +302,22 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     checkAppState();
   }, [checkAppState]);
+
+  useEffect(() => {
+    if (!isLoadingAuth || !isLocalDevHost()) return undefined;
+
+    const watchdogId = window.setTimeout(() => {
+      logDevError(
+        'Local auth loading watchdog released the app from loading state',
+        new Error('Auth loading watchdog timeout'),
+        'warn'
+      );
+      markUnauthenticated();
+      finishAuthCheck();
+    }, LOCAL_AUTH_LOADING_WATCHDOG_MS);
+
+    return () => window.clearTimeout(watchdogId);
+  }, [finishAuthCheck, isLoadingAuth, markUnauthenticated]);
 
   useEffect(() => {
     if (!supabaseConfig.isConfigured) return undefined;

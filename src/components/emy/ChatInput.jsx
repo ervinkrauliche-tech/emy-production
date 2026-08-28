@@ -1846,6 +1846,7 @@ function SparksBar({
         )}
       </AnimatePresence>
 
+      <div className="relative">
       <AnimatePresence initial={false} mode="wait">
         {!textOpen && (
           <motion.div
@@ -2063,7 +2064,7 @@ function SparksBar({
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
             transition={{ duration: 0.20, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto w-full max-w-[520px] px-5 pt-1 sm:px-6 lg:max-w-[560px] lg:px-6"
+            className="absolute bottom-full left-0 z-50 mb-2 w-[88px] px-5 sm:w-[96px] sm:px-6"
           >
             <div
               className="rounded-[22px] px-2.5 py-2"
@@ -2075,7 +2076,7 @@ function SparksBar({
                 WebkitBackdropFilter: 'blur(14px)',
               }}
             >
-              <div className="grid grid-cols-4 gap-2">
+              <div className="flex flex-col items-center gap-2">
                 {[
                   {
                     id: 'type',
@@ -2099,7 +2100,7 @@ function SparksBar({
                       whileTap={{ scale: 0.94 }}
                       onClick={item.onClick}
                       disabled={disabled}
-                      className="h-9 min-w-0 rounded-full flex items-center justify-center gap-1.5 px-2 text-[10.5px] font-bold sm:h-10 sm:text-[11px]"
+                      className="h-9 w-9 min-w-0 rounded-full flex items-center justify-center sm:h-10 sm:w-10"
                       style={{
                         background: item.tone === 'gold'
                           ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
@@ -2120,30 +2121,20 @@ function SparksBar({
                         backdropFilter: 'blur(18px)',
                         WebkitBackdropFilter: 'blur(18px)',
                       }}
+                      aria-label={item.label}
+                      title={item.label}
                     >
                       <Icon
-                        size={14.5}
+                        size={18}
                         strokeWidth={2.1}
                         style={{
                           color: item.tone === 'gold'
                             ? '#D4AF37'
                             : item.tone === 'purple'
                             ? '#C4B5FD'
-                            : '#A0A6B0',
+                          : '#A0A6B0',
                         }}
                       />
-                      <span
-                        className="whitespace-nowrap leading-none"
-                        style={{
-                          color: item.tone === 'gold'
-                            ? '#D4AF37'
-                            : item.tone === 'purple'
-                            ? '#C4B5FD'
-                            : '#DDE1EA',
-                        }}
-                      >
-                        {item.label}
-                      </span>
                     </motion.button>
                   );
                 })}
@@ -2271,6 +2262,7 @@ function SparksBar({
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
 
       <AnimatePresence>
         {memoryOpen && (
@@ -2451,15 +2443,15 @@ function AttachPanel({
       animate={{ opacity: 1, y: 0, height: 'auto' }}
       exit={{ opacity: 0, y: 6, height: 0 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="overflow-hidden w-full"
+      className="w-full"
       style={{
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
       }}
     >
-      <div className="mx-auto w-full max-w-[520px] px-5 pt-2 pb-0 sm:px-6 lg:px-9">
-        <div className="flex items-center justify-center gap-2 overflow-x-auto hide-scrollbar">
+      <div className="mx-auto w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]">
+        <div className="flex flex-col items-start gap-2">
         {options.map((opt, i) => (
           <motion.button
             key={opt.id}
@@ -2472,7 +2464,7 @@ function AttachPanel({
             }}
             whileTap={{ scale: 0.94 }}
             onClick={() => onSelect(opt.id)}
-            className="h-11 min-w-[92px] flex items-center justify-center gap-1.5 rounded-full px-3 text-[11px] font-bold"
+            className="h-11 w-11 flex flex-shrink-0 items-center justify-center rounded-full"
             style={{
               background: opt.id === 'sparks_home'
                 ? hasSparksMemory
@@ -2494,18 +2486,14 @@ function AttachPanel({
               backdropFilter: 'blur(18px)',
               WebkitBackdropFilter: 'blur(18px)',
             }}
+            aria-label={opt.label}
+            title={opt.label}
           >
             <opt.icon
-              size={14.5}
+              size={18}
               strokeWidth={2.1}
               style={{ color: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory) ? '#D4AF37' : opt.id === 'sparks_home' ? '#C4B5FD' : '#A0A6B0' }}
             />
-            <span
-              className="whitespace-nowrap leading-none"
-              style={{ color: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory) ? '#D4AF37' : opt.id === 'sparks_home' ? '#C4B5FD' : '#DDE1EA' }}
-            >
-              {opt.label}
-            </span>
           </motion.button>
         ))}
         </div>
@@ -2581,6 +2569,7 @@ function AttachedImagePreview({ file, onClear }) {
 function NormalBar({
   onSend,
   disabled,
+  disabledPlaceholder = 'Limite diario atingido',
   fileRef,
   cameraRef,
   autoFocus,
@@ -2965,32 +2954,6 @@ function NormalBar({
 
   const hasText = text.trim().length > 0 || !!attachedImage;
   const sendBlocked = disabled || isResponding;
-  const inputModeMeta = {
-    insight: {
-      label: 'Emy Insight',
-      detail: 'Interpretando o que você digitar',
-      color: '#8DD7FF',
-      icon: Brain,
-    },
-    mind: {
-      label: 'Emy Mind',
-      detail: 'Conversando com você',
-      color: '#C4B5FD',
-      icon: Heart,
-    },
-    sparks: {
-      label: 'Emy Sparks',
-      detail: 'Criando mensagens',
-      color: '#D4AF37',
-      icon: Sparkles,
-    },
-  }[emyMode] || {
-    label: 'Emy',
-    detail: 'Conversando com você',
-    color: '#C4B5FD',
-    icon: Sparkles,
-  };
-  const InputModeIcon = inputModeMeta.icon;
 
   const handleSend = () => {
     if (!hasText || sendBlocked) return;
@@ -3033,11 +2996,12 @@ function NormalBar({
 
   return (
     <div className="relative w-full">
+      <div className="relative">
       <div
         className={`mx-auto pt-2 ${
           isSparksSession
-            ? 'w-full max-w-[520px] px-5 sm:px-6 lg:px-9'
-            : 'w-[calc(100%-76px)] max-w-[420px] px-0 sm:w-[calc(100%-120px)] sm:max-w-[430px]'
+            ? 'w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]'
+            : 'w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]'
         }`}
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
@@ -3153,38 +3117,6 @@ function NormalBar({
         </AnimatePresence>
 
         <AnimatePresence>
-          {!pendingContextMode && emyMode !== 'sparks' && (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.18 }}
-              className="mx-auto mb-1.5 flex w-full max-w-[520px] items-center justify-start px-5 sm:px-6 lg:px-9"
-            >
-              <div
-                className="inline-flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1"
-                style={{
-                  color: inputModeMeta.color,
-                  background: 'rgba(10,12,18,0.46)',
-                  border: `1px solid ${inputModeMeta.color}30`,
-                  boxShadow: `0 8px 18px rgba(0,0,0,0.18), 0 0 12px ${inputModeMeta.color}12`,
-                  backdropFilter: 'blur(14px)',
-                  WebkitBackdropFilter: 'blur(14px)',
-                }}
-              >
-                <InputModeIcon size={12.5} strokeWidth={2.2} />
-                <span className="truncate text-[10.5px] font-black">
-                  {inputModeMeta.label}
-                </span>
-                <span className="hidden text-[10px] font-semibold sm:inline" style={{ color: 'rgba(232,235,244,0.58)' }}>
-                  {inputModeMeta.detail}
-                </span>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence>
           {hasSparksMemory && !pendingContextMode && (
             <ActiveMemoryBadge
               visible
@@ -3261,7 +3193,7 @@ function NormalBar({
             onKeyDown={handleKeyDown}
             onFocus={handleTextareaFocus}
             onBlur={() => setFocused(false)}
-            placeholder={pendingContextMode ? pendingContextPlaceholder : 'Me conta o que aconteceu...'}
+            placeholder={disabled ? disabledPlaceholder : pendingContextMode ? pendingContextPlaceholder : 'Digite aqui...'}
             rows={1}
             className="flex-1 min-w-0 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-center"
             style={{
@@ -3482,6 +3414,7 @@ function NormalBar({
       <AnimatePresence>
         {attachOpen && (
           <motion.div
+            className="absolute inset-x-0 bottom-full z-50 mb-2"
             style={{
               paddingBottom: 2,
               background: 'transparent',
@@ -3499,6 +3432,7 @@ function NormalBar({
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
 
       <TargetGenderSelectorSheet
         key="normal-target-selector"
@@ -3528,6 +3462,7 @@ export default function ChatInput({
   onSend,
   onModeSelect,
   disabled,
+  disabledPlaceholder,
   activeMode,
   emyMode,
   sparksSessionActive,
@@ -3736,6 +3671,7 @@ export default function ChatInput({
             <NormalBar
               onSend={handleSendWithImage}
               disabled={disabled}
+              disabledPlaceholder={disabledPlaceholder}
               fileRef={fileRef}
               cameraRef={cameraRef}
               autoFocus={forceText}

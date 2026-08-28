@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 
 export default function UsageLimitHint({
+  messagesRemaining = 0,
   credits = 0,
   plan = 'free',
   dailyLimit = 10,
@@ -13,6 +14,21 @@ export default function UsageLimitHint({
   const navigate = useNavigate();
 
   const safeCredits = Number(credits || 0);
+  const safeRemaining = Number(messagesRemaining || 0);
+  const normalizedPlan = String(plan || 'free').toLowerCase();
+  const limitReached = safeRemaining <= 0;
+  const title = limitReached
+    ? 'Limite diario atingido'
+    : safeRemaining === 1
+      ? 'Ultima mensagem disponivel hoje'
+      : `${safeRemaining} mensagens restantes hoje`;
+  const description = limitReached
+    ? normalizedPlan === 'free'
+      ? 'Voce usou todas as mensagens gratis de hoje.'
+      : 'Voce atingiu o limite disponivel agora.'
+    : safeRemaining === 1
+      ? 'Depois dela, voce pode esperar o reset ou usar creditos.'
+      : 'Voce esta perto do limite diario.';
 
   const handleBuyCredits = () => {
     if (typeof onBuyCredits === 'function') {
@@ -53,29 +69,31 @@ export default function UsageLimitHint({
             className="text-[14px] font-bold leading-tight"
             style={{ color: '#F5D76E' }}
           >
-            Limite diário atingido
+            {title}
           </h3>
 
           <p
             className="mt-1 text-[13px] leading-snug"
             style={{ color: '#D7C58A' }}
           >
-            Você usou todas as mensagens grátis de hoje.
+            {description}
           </p>
 
           <p
             className="mt-0.5 text-[12px] leading-snug"
             style={{ color: 'rgba(245,247,251,0.62)' }}
           >
-            {safeCredits > 0
-              ? `Você ainda tem ${safeCredits} crédito${safeCredits === 1 ? '' : 's'} para continuar.`
-              : 'Compre créditos para continuar conversando agora.'}
+            {limitReached && safeCredits > 0
+              ? `Voce ainda tem ${safeCredits} credito${safeCredits === 1 ? '' : 's'} para continuar.`
+              : limitReached
+                ? 'Compre creditos para continuar conversando agora.'
+                : `Limite diario: ${dailyLimit} mensagens.`}
           </p>
 
           <div className="mt-3 flex items-center gap-2">
             <motion.button
               whileTap={{ scale: 0.94 }}
-              onClick={() => navigate(createPageUrl('Subscription'))}
+              onClick={handleBuyCredits}
               className="h-8 px-3.5 rounded-full text-[12px] font-bold"
               style={{
                 background: 'rgba(212,175,55,0.14)',
@@ -90,7 +108,7 @@ export default function UsageLimitHint({
               className="text-[11px]"
               style={{ color: 'rgba(245,247,251,0.38)' }}
             >
-              Renova amanhã
+              Renova amanha
             </span>
           </div>
         </div>

@@ -34,6 +34,7 @@ const SURFACE_BLOCK_SELECTOR = [
 
 const SWIPE_PROGRESS_EVENT = 'emy-menu-swipe-progress';
 const SWIPE_SETTLE_EVENT = 'emy-menu-swipe-settle';
+const EMY_PHYSICAL_REACT_EVENT = 'emy:physical-react';
 
 export function getMenuPageIndex(pathname = '/') {
   const path = pathname === '/' ? '/' : `/${String(pathname).replace(/^\/+/, '').split('/')[0]}`;
@@ -95,6 +96,13 @@ function emitSwipeEvent(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
 
+function emitEmyPhysicalReaction(direction = 1) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(EMY_PHYSICAL_REACT_EVENT, {
+    detail: { direction },
+  }));
+}
+
 const NavigationItem = React.memo(function NavigationItem({
   item,
   index,
@@ -116,22 +124,6 @@ const NavigationItem = React.memo(function NavigationItem({
   const content = (
     <>
       <span className="relative flex items-center justify-center">
-        {active && (
-          <span
-            aria-hidden="true"
-            className="absolute inset-1/2 pointer-events-none"
-            style={{
-              width: isChat ? 62 : 52,
-              height: isChat ? 48 : 40,
-              transform: 'translate(-50%, -50%)',
-              borderRadius: '999px',
-              background:
-                'radial-gradient(ellipse at 50% 50%, rgba(242,217,133,0.36) 0%, rgba(212,175,55,0.20) 34%, rgba(212,175,55,0.07) 62%, transparent 82%)',
-              filter: 'blur(9px)',
-              opacity: 0.95,
-            }}
-          />
-        )}
         <Icon size={isChat ? 26 : 20} strokeWidth={isChat ? 2.35 : 2.15} />
       </span>
       <span className={`max-w-full truncate px-0.5 font-semibold leading-none ${isChat ? 'text-[12px]' : 'text-[10.5px]'}`}>
@@ -148,7 +140,11 @@ const NavigationItem = React.memo(function NavigationItem({
         style={style}
         aria-label={item.label}
         aria-current={active ? 'page' : undefined}
-        onClick={() => onSelectIndex(index)}
+        data-emy-character-look-disabled="true"
+        onClick={() => {
+          emitEmyPhysicalReaction(index >= 2 ? 1 : -1);
+          onSelectIndex(index);
+        }}
       >
         {content}
       </button>
@@ -162,7 +158,9 @@ const NavigationItem = React.memo(function NavigationItem({
       style={style}
       aria-label={item.label}
       aria-current={active ? 'page' : undefined}
+      data-emy-character-look-disabled="true"
       onClick={(event) => {
+        emitEmyPhysicalReaction(index >= 2 ? 1 : -1);
         if (active) {
           event.preventDefault();
         }
@@ -178,10 +176,17 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
   const startRef = useRef(null);
   const navGridRef = useRef(null);
   const handledEventsRef = useRef(new WeakSet());
+  const initialMenuSyncRef = useRef(false);
+  const previousMenuExpandedRef = useRef(null);
   const [dragDirection, setDragDirection] = useState(0);
   const activeIndex = controlledActiveIndex ?? getMenuPageIndex(location.pathname);
-  const [menuExpanded, setMenuExpanded] = useState(true);
+  const [menuExpanded, setMenuExpanded] = useState(() => {
+    return activeIndex >= 0;
+  });
   const visible = activeIndex >= 0;
+  const homeIndex = getMenuPageIndex('/Home');
+  const isHomePage = activeIndex === homeIndex;
+  const effectiveMenuExpanded = isHomePage ? menuExpanded : true;
 
   const reduceMotion = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -215,13 +220,59 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
   useEffect(() => {
     if (typeof window === 'undefined') return;
     window.dispatchEvent(new CustomEvent('emy:top-navigation-state', {
-      detail: { expanded: menuExpanded },
+      detail: { expanded: effectiveMenuExpanded },
     }));
-  }, [menuExpanded]);
+
+    if (previousMenuExpandedRef.current !== null && previousMenuExpandedRef.current !== effectiveMenuExpanded) {
+      if (effectiveMenuExpanded) {
+        emitEmyPhysicalReaction(1);
+      } else {
+        window.dispatchEvent(new CustomEvent(EMY_PHYSICAL_REACT_EVENT, {
+          detail: { reset: true },
+        }));
+      }
+    }
+
+    previousMenuExpandedRef.current = effectiveMenuExpanded;
+  }, [effectiveMenuExpanded]);
 
   useEffect(() => {
-    setMenuExpanded(true);
-  }, [activeIndex]);
+    if (!visible) return;
+
+    if (!initialMenuSyncRef.current) {
+      initialMenuSyncRef.current = true;
+      setMenuExpanded(isHomePage);
+      return;
+    }
+
+    setMenuExpanded(isHomePage);
+  }, [activeIndex, isHomePage, visible]);
+
+  useEffect(() => {
+    if (!visible || !isHomePage) return undefined;
+
+    const getScrollTop = (target) => {
+      if (target === document || target === window || target === document.body || target === document.documentElement) {
+        return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+      }
+
+      if (target instanceof Element) {
+        return target.scrollTop || 0;
+      }
+
+      return 0;
+    };
+
+    const handleScroll = (event) => {
+      const scrollTop = getScrollTop(event.target);
+      if (scrollTop > 16) {
+        setMenuExpanded(false);
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, true);
+    return () => window.removeEventListener('scroll', handleScroll, true);
+  }, [isHomePage, visible]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -489,30 +540,32 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
         className="md:hidden fixed left-0 right-0 z-40"
         style={{
           top: 0,
-          pointerEvents: menuExpanded ? 'auto' : 'none',
-          padding: 'calc(var(--emy-safe-top) + 2px) 10px 3px',
-          background: 'linear-gradient(180deg, rgba(5,6,10,0.84), rgba(12,14,20,0.72))',
+          pointerEvents: effectiveMenuExpanded ? 'auto' : 'none',
+          padding: isHomePage ? 'calc(var(--emy-safe-top) + 2px) 10px 3px' : '2px 10px 3px',
+          background:
+            'linear-gradient(180deg, rgba(5,6,10,0.88) 0%, rgba(8,10,15,0.82) 46%, rgba(12,14,20,0.46) 78%, rgba(12,14,20,0.08) 100%)',
           borderTop: '1px solid transparent',
           boxShadow: 'none',
           backdropFilter: 'blur(22px) saturate(1.2)',
           WebkitBackdropFilter: 'blur(22px) saturate(1.2)',
           overflow: 'visible',
-          opacity: menuExpanded ? 1 : 0,
-          transform: menuExpanded ? 'translate3d(0, 0, 0)' : 'translate3d(0, calc(-100% - 14px), 0)',
+          opacity: effectiveMenuExpanded ? 1 : 0,
+          transform: effectiveMenuExpanded ? 'translate3d(0, 0, 0)' : 'translate3d(0, calc(-100% - 14px), 0)',
           transition: reduceMotion
             ? 'none'
             : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease',
         }}
         aria-label="Navegação principal"
         data-emy-no-feed-swipe="true"
+        data-emy-character-look-disabled="true"
       >
                 <div
           aria-hidden="true"
           className="absolute left-0 right-0 top-full pointer-events-none"
           style={{
-            height: 42,
+            height: 32,
             background:
-              'linear-gradient(180deg, rgba(12,14,20,0.58) 0%, rgba(12,14,20,0.26) 34%, rgba(12,14,20,0.08) 68%, transparent 100%)',
+              'linear-gradient(180deg, rgba(12,14,20,0.08) 0%, transparent 100%)',
           }}
         /><div
           ref={navGridRef}
@@ -530,9 +583,9 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
               key={item.path}
               style={{
                 minWidth: 0,
-                opacity: menuExpanded ? 1 : 0,
-                transform: menuExpanded ? 'translateY(0)' : 'translateY(-8px)',
-                pointerEvents: menuExpanded ? 'auto' : 'none',
+                opacity: effectiveMenuExpanded ? 1 : 0,
+                transform: effectiveMenuExpanded ? 'translateY(0)' : 'translateY(-8px)',
+                pointerEvents: effectiveMenuExpanded ? 'auto' : 'none',
                 transition: reduceMotion
                   ? 'none'
                   : 'opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
