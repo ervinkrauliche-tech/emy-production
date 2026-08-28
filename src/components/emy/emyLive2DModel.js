@@ -115,6 +115,7 @@ export const emyLive2DModel = {
           },
         },
         scene: '/emy/scenes/manha.png',
+        sceneDesktop: '/emy/scenes/manhapc.png',
       },
       afternoon: {
         project: '/emy/pngremix/emyreal/tardeposeprincipal.pngRemix',
@@ -137,6 +138,7 @@ export const emyLive2DModel = {
           },
         },
         scene: '/emy/scenes/tarde.png',
+        sceneDesktop: '/emy/scenes/tardepc.png',
       },
       night: {
         project: '/emy/pngremix/emyreal/noiteposeprincipal.pngRemix',
@@ -159,6 +161,7 @@ export const emyLive2DModel = {
           },
         },
         scene: '/emy/scenes/noite.png',
+        sceneDesktop: '/emy/scenes/noitepc.png',
       },
     },
     personalityAccessories: {

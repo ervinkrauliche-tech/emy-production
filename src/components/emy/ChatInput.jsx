@@ -1900,6 +1900,25 @@ function SparksBar({
               </motion.button>
 
               {showQuickChips && (
+                <motion.button
+                  whileTap={{ scale: 0.88 }}
+                  onClick={openTextInput}
+                  disabled={disabled}
+                  className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
+                  style={{
+                    background: 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))',
+                    border: '1px solid rgba(212,175,55,0.24)',
+                    boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)',
+                    opacity: disabled ? 0.55 : 1,
+                  }}
+                  aria-label="Digitar mensagem"
+                  title="Digitar mensagem"
+                >
+                  <Pencil size={17} strokeWidth={2.2} style={{ color: '#D4AF37' }} />
+                </motion.button>
+              )}
+
+              {showQuickChips && (
                 <div
                   style={{
                     marginTop: 6,
@@ -2427,11 +2446,9 @@ function AttachPanel({
   onSelect,
   includeSparksHome = false,
   includeCamera = false,
-  includeMemory = false,
   hasSparksMemory = false,
 }) {
   const options = [
-    ...(includeMemory ? [{ id: 'memory', icon: Brain, label: 'Memórias' }] : []),
     ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
     ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
@@ -2443,14 +2460,14 @@ function AttachPanel({
       animate={{ opacity: 1, x: 0, scale: 1 }}
       exit={{ opacity: 0, x: 6, scale: 0.96 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="w-auto flex-shrink-0"
+      className="absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0"
       style={{
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
       }}
     >
-      <div className="flex flex-row-reverse items-center gap-2">
+      <div className="flex flex-col-reverse items-start gap-2">
         {options.map((opt, i) => (
           <motion.button
             key={opt.id}
@@ -2469,17 +2486,13 @@ function AttachPanel({
                 ? hasSparksMemory
                   ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
                   : 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
-                : opt.id === 'memory'
-                ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
                 : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
               border: opt.id === 'sparks_home'
                 ? hasSparksMemory
                   ? '1px solid rgba(212,175,55,0.22)'
                   : '1px solid rgba(167,139,250,0.16)'
-                : opt.id === 'memory'
-                ? '1px solid rgba(212,175,55,0.20)'
                 : '1px solid rgba(255,255,255,0.095)',
-              boxShadow: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory)
+              boxShadow: opt.id === 'sparks_home' && hasSparksMemory
                 ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
                 : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
               backdropFilter: 'blur(18px)',
@@ -2491,7 +2504,7 @@ function AttachPanel({
             <opt.icon
               size={18}
               strokeWidth={2.1}
-              style={{ color: opt.id === 'memory' || (opt.id === 'sparks_home' && hasSparksMemory) ? '#D4AF37' : opt.id === 'sparks_home' ? '#C4B5FD' : '#A0A6B0' }}
+              style={{ color: opt.id === 'sparks_home' && hasSparksMemory ? '#D4AF37' : opt.id === 'sparks_home' ? '#C4B5FD' : '#A0A6B0' }}
             />
           </motion.button>
         ))}
@@ -3113,27 +3126,60 @@ function NormalBar({
           )}
         </AnimatePresence>
 
-        <AnimatePresence>
-          {hasSparksMemory && !pendingContextMode && (
-            <ActiveMemoryBadge
-              visible
-              onClick={onToggleMemory}
-            />
-          )}
-        </AnimatePresence>
-
-        <div className="flex items-center gap-2">
+        <div className="relative flex items-center gap-2">
           <AnimatePresence initial={false}>
             {attachOpen && (
               <AttachPanel
                 onSelect={handleAttachSelect}
                 includeSparksHome={isSparksSession}
                 includeCamera={!isSparksSession}
-                includeMemory
                 hasSparksMemory={hasSparksMemory}
               />
             )}
           </AnimatePresence>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={() => {
+              setAttachOpen(false);
+              onToggleMemory?.();
+            }}
+            disabled={disabled}
+            className="relative z-30 flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-[20px]"
+            style={{
+              background: hasSparksMemory
+                ? 'linear-gradient(180deg, rgba(44,38,24,0.92), rgba(18,20,28,0.88))'
+                : memoryOpen
+                ? 'linear-gradient(180deg, rgba(42,34,62,0.86), rgba(18,20,28,0.82))'
+                : 'linear-gradient(180deg, rgba(29,32,43,0.86), rgba(17,19,28,0.82))',
+              border: hasSparksMemory
+                ? '1px solid rgba(212,175,55,0.26)'
+                : memoryOpen
+                ? '1px solid rgba(167,139,250,0.22)'
+                : '1px solid rgba(255,255,255,0.095)',
+              boxShadow: hasSparksMemory
+                ? '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(212,175,55,0.12)'
+                : memoryOpen
+                ? '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.09)'
+                : '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.045)',
+              color: hasSparksMemory ? '#D4AF37' : '#A0A6B0',
+              opacity: disabled ? 0.6 : 1,
+            }}
+            aria-label={hasSparksMemory ? 'Memória ativa' : 'Abrir memórias'}
+            title={hasSparksMemory ? 'Memória ativa' : 'Abrir memórias'}
+          >
+            <Brain size={17} strokeWidth={2.2} />
+            {hasSparksMemory && (
+              <span
+                className="absolute bottom-[8px] right-[8px] h-1.5 w-1.5 rounded-full"
+                style={{
+                  background: '#D4AF37',
+                  boxShadow: '0 0 8px rgba(212,175,55,0.75)',
+                }}
+              />
+            )}
+          </motion.button>
 
           <motion.div
             animate={
@@ -3485,6 +3531,7 @@ export default function ChatInput({
   const [attachOpenKey, setAttachOpenKey] = useState(0);
   const [sparksMemoryOpen, setSparksMemoryOpen] = useState(false);
   const [selectedSparksMemory, setSelectedSparksMemory] = useState(null);
+  const [showSparksActions, setShowSparksActions] = useState(false);
 
   useEffect(() => {
     const cleanMemory = String(sparksMemory || '').trim();
@@ -3527,8 +3574,13 @@ export default function ChatInput({
     if (emyMode !== 'sparks') {
       setForceText(false);
       setAttachedImage(null);
+      setShowSparksActions(false);
     }
   }, [emyMode]);
+
+  useEffect(() => {
+    if (isIdeasMode(activeMode)) setShowSparksActions(false);
+  }, [activeMode]);
 
   useEffect(() => {
     if (emyMode === 'sparks') {
@@ -3537,7 +3589,8 @@ export default function ChatInput({
   }, [forceText, emyMode, onSparksInputChange]);
 
   const ideas = isIdeasMode(activeMode) && !forceText;
-  const isSparksCollapsed = emyMode === 'sparks' && !forceText && !ideas;
+  const isSparksCollapsed =
+    emyMode === 'sparks' && showSparksActions && !forceText && !ideas;
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -3567,6 +3620,7 @@ export default function ChatInput({
   const handleBackToSparks = () => {
     setForceText(false);
     setAttachedImage(null);
+    setShowSparksActions(true);
     onSparksInputChange?.(false);
   };
 
@@ -3606,7 +3660,10 @@ export default function ChatInput({
           >
             <IdeasBar
               onModeSelect={onModeSelect}
-              onOpenText={() => setForceText(true)}
+              onOpenText={() => {
+                setShowSparksActions(false);
+                setForceText(true);
+              }}
               disabled={disabled}
               fileRef={fileRef}
               cameraRef={cameraRef}
@@ -3641,10 +3698,11 @@ export default function ChatInput({
     onSparksMemoryChange?.(mem?.text || mem?.label || '');
   }}
   onEditActions={() => onFeatureAction?.('edit_sparks_actions')}
-  onOpenText={() => {
-    setForceText(true);
-    onSparksInputChange?.(true);
-  }}
+              onOpenText={() => {
+                setShowSparksActions(false);
+                setForceText(true);
+                onSparksInputChange?.(true);
+              }}
 />
           </motion.div>
         ) : (

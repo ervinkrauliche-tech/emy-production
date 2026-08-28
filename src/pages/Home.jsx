@@ -3338,8 +3338,9 @@ export default function Home() {
   const [verticalScreen, setVerticalScreen] = useState('scene');
   const [emyDayState, setEmyDayState] = useState(getActiveEmyDayState);
   const homeView = verticalScreen === 'history' ? 'chat' : 'scene';
-  const emySceneBackground =
-    getEmyDayStateConfig(emyLive2DModel.pngRemix, emyDayState).scene || '/emy-chats-room-bg.png';
+  const emyDayStateConfig = getEmyDayStateConfig(emyLive2DModel.pngRemix, emyDayState);
+  const emySceneBackground = emyDayStateConfig.scene || '/emy-chats-room-bg.png';
+  const emyDesktopSceneBackground = emyDayStateConfig.sceneDesktop || emySceneBackground;
 
   useEffect(() => {
     const handleTopNavigationState = (event) => {
@@ -7756,14 +7757,28 @@ return (
       className="relative h-[100dvh] w-full flex flex-col overflow-hidden"
       style={{
         backgroundColor: '#080A0F',
+        overflow: 'clip',
         transition: 'background-color 220ms ease',
       }}
     >
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none md:hidden"
         style={{
           zIndex: 0,
           backgroundImage: `url(${emySceneBackground})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center bottom',
+          opacity: isFullChatView ? 0 : 1,
+          filter: 'none',
+          transform: 'none',
+          transition: 'opacity 160ms ease',
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none hidden md:block"
+        style={{
+          zIndex: 0,
+          backgroundImage: `url(${emyDesktopSceneBackground})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center bottom',
           opacity: isFullChatView ? 0 : 1,

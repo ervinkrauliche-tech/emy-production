@@ -1,17 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   EMY_DAY_STATE_OVERRIDE_EVENT,
-  EMY_DAY_STATES,
   EMY_DAY_STATE_UPDATE_MS,
   getActiveEmyDayState,
   getEmyDayStateConfig,
-  setStoredEmyDayStateOverride,
 } from './emyDayState';
 import { emyLive2DModel } from './emyLive2DModel';
 
 const MOBILE_LAYOUT_QUERY = '(max-width: 767px)';
-const EMY_DESKTOP_PNG_REMIX_DEBUG_LAYOUT_KEY = 'emy_desktop_pngremix_layout_debug_v1';
 const EMY_PHYSICAL_REACT_EVENT = 'emy:physical-react';
 const EMY_MENU_SWIPE_PROGRESS_EVENT = 'emy-menu-swipe-progress';
 const EMY_MENU_SWIPE_SETTLE_EVENT = 'emy-menu-swipe-settle';
@@ -50,187 +46,6 @@ function getPngRemixLayout(mode = getViewportLayoutMode()) {
     y: Number(modeLayout.y || 0),
     scale: Number(modeLayout.scale || 1) || 1,
   };
-}
-
-function getStoredDebugLayout(storageKey, fallbackLayout) {
-  if (typeof window === 'undefined') return fallbackLayout;
-
-  try {
-    const storedLayout = JSON.parse(window.localStorage.getItem(storageKey) || 'null');
-
-    if (!storedLayout) return fallbackLayout;
-
-    return {
-      x: Number.isFinite(Number(storedLayout.x)) ? Number(storedLayout.x) : fallbackLayout.x,
-      y: Number.isFinite(Number(storedLayout.y)) ? Number(storedLayout.y) : fallbackLayout.y,
-      scale: Number.isFinite(Number(storedLayout.scale))
-        ? Number(storedLayout.scale)
-        : fallbackLayout.scale,
-    };
-  } catch {
-    return fallbackLayout;
-  }
-}
-
-const DEBUG_DAY_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'morning', label: 'Manha' },
-  { value: 'afternoon', label: 'Tarde' },
-  { value: 'night', label: 'Noite' },
-];
-const DEBUG_POSE_OPTIONS = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'default', label: 'Principal' },
-  { value: 'thinking', label: 'Pensando' },
-];
-
-function PngRemixDebugPanel({
-  layout,
-  dayState,
-  poseState,
-  onLayoutChange,
-  onDayStateChange,
-  onPoseStateChange,
-}) {
-  const updateLayoutValue = (key, value) => {
-    onLayoutChange?.((currentLayout) => ({
-      ...currentLayout,
-      [key]: key === 'scale' ? Number(value) : Math.round(Number(value)),
-    }));
-  };
-  const nudgeLayoutValue = (key, amount) => {
-    onLayoutChange?.((currentLayout) => ({
-      ...currentLayout,
-      [key]: key === 'scale'
-        ? Number((Number(currentLayout[key] || 0) + amount).toFixed(2))
-        : Math.round(Number(currentLayout[key] || 0) + amount),
-    }));
-  };
-  const stopDebugEvent = (event) => event.stopPropagation();
-  const rowStyle = {
-    display: 'grid',
-    gridTemplateColumns: '42px 34px 1fr 34px 52px',
-    alignItems: 'center',
-    gap: 7,
-    minHeight: 34,
-  };
-  const roundButtonStyle = {
-    height: 32,
-    borderRadius: 16,
-    border: '1px solid rgba(255,255,255,0.13)',
-    background: 'rgba(255,255,255,0.07)',
-    color: '#F5F7FB',
-    fontSize: 18,
-    fontWeight: 800,
-  };
-  const segmentButtonStyle = (active) => ({
-    height: 30,
-    borderRadius: 999,
-    padding: '0 10px',
-    border: active ? '1px solid rgba(212,175,55,0.45)' : '1px solid rgba(255,255,255,0.10)',
-    background: active ? 'rgba(212,175,55,0.18)' : 'rgba(255,255,255,0.055)',
-    color: active ? '#F6D96D' : 'rgba(245,247,251,0.78)',
-    fontSize: 11,
-    fontWeight: 800,
-  });
-
-  return (
-    <div
-      data-emy-no-feed-swipe="true"
-      data-emy-character-look-disabled="true"
-      onPointerDown={stopDebugEvent}
-      onMouseDown={stopDebugEvent}
-      onClick={stopDebugEvent}
-      style={{
-        position: 'fixed',
-        top: 'calc(var(--emy-safe-top) + 14px)',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: 'min(560px, calc(100vw - 32px))',
-        zIndex: 9999,
-        pointerEvents: 'auto',
-        borderRadius: 18,
-        padding: '12px 14px 11px',
-        background: 'rgba(18,20,28,0.94)',
-        border: '1px solid rgba(255,255,255,0.10)',
-        boxShadow: '0 18px 42px rgba(0,0,0,0.42)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        color: '#F5F7FB',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 9 }}>
-        <span style={{ fontSize: 12, fontWeight: 800, color: 'rgba(245,247,251,0.88)' }}>
-          Emy PC
-        </span>
-        <span style={{ fontSize: 12, fontWeight: 800, color: '#F6D96D' }}>
-          X {layout.x} / Y {layout.y} / S {Number(layout.scale).toFixed(2)}
-        </span>
-      </div>
-
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-        {DEBUG_DAY_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onDayStateChange?.(option.value)}
-            style={segmentButtonStyle(dayState === option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-        {DEBUG_POSE_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onPoseStateChange?.(option.value)}
-            style={segmentButtonStyle(poseState === option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      {[
-        { key: 'x', label: 'X', min: -1200, max: 1200, step: 1, nudge: 1 },
-        { key: 'y', label: 'Y', min: -1400, max: 1600, step: 1, nudge: 1 },
-        { key: 'scale', label: 'Scale', min: 0.4, max: 5, step: 0.01, nudge: 0.01 },
-      ].map((control) => (
-        <div key={control.key} style={rowStyle}>
-          <span style={{ fontSize: 12, fontWeight: 800 }}>{control.label}</span>
-          <button
-            type="button"
-            onClick={() => nudgeLayoutValue(control.key, -control.nudge)}
-            style={roundButtonStyle}
-          >
-            -
-          </button>
-          <input
-            type="range"
-            min={control.min}
-            max={control.max}
-            step={control.step}
-            value={layout[control.key]}
-            onChange={(event) => updateLayoutValue(control.key, event.target.value)}
-            style={{ width: '100%', accentColor: '#8B5CF6' }}
-          />
-          <button
-            type="button"
-            onClick={() => nudgeLayoutValue(control.key, control.nudge)}
-            style={roundButtonStyle}
-          >
-            +
-          </button>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#F6D96D', textAlign: 'right' }}>
-            {control.key === 'scale' ? Number(layout.scale).toFixed(2) : layout[control.key]}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function clamp(value, min, max) {
@@ -670,11 +485,6 @@ export default function EmyLive2DCharacter({
   const playDragStartRef = useRef({ x: 0, y: 0 });
   const [layoutMode, setLayoutMode] = useState(getViewportLayoutMode);
   const [dayState, setDayState] = useState(getActiveEmyDayState);
-  const [desktopDebugDayState, setDesktopDebugDayState] = useState('auto');
-  const [desktopDebugPoseState, setDesktopDebugPoseState] = useState('auto');
-  const [desktopDebugLayout, setDesktopDebugLayout] = useState(() =>
-    getStoredDebugLayout(EMY_DESKTOP_PNG_REMIX_DEBUG_LAYOUT_KEY, getPngRemixLayout('desktop'))
-  );
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
   const [playDragOffset, setPlayDragOffset] = useState({ x: 0, y: 0, active: false });
   const [hairPhysicsOffset, setHairPhysicsOffset] = useState({
@@ -689,16 +499,8 @@ export default function EmyLive2DCharacter({
   const [mouthOpen, setMouthOpen] = useState(false);
   const [characterSize, setCharacterSize] = useState({ width: 0, height: 0 });
   const pngRemix = emyLive2DModel.pngRemix;
-  const effectiveDayState =
-    layoutMode === 'desktop' && EMY_DAY_STATES.includes(desktopDebugDayState)
-      ? desktopDebugDayState
-      : dayState;
-  const effectivePoseState =
-    layoutMode === 'desktop' && desktopDebugPoseState !== 'auto'
-      ? desktopDebugPoseState
-      : poseState;
-  const dayStateConfig = getEmyDayStateConfig(pngRemix, effectiveDayState);
-  const layout = layoutMode === 'desktop' ? desktopDebugLayout : getPngRemixLayout(layoutMode);
+  const dayStateConfig = getEmyDayStateConfig(pngRemix, dayState);
+  const layout = getPngRemixLayout(layoutMode);
   const baseTransform = style.transform || '';
   const characterReactionTransform = getCharacterReactionTransform(
     physicalReaction,
@@ -706,9 +508,9 @@ export default function EmyLive2DCharacter({
     playDragOffset,
   );
   const wholeBodyReactionTransform = getWholeBodyReactionTransform(bodyReaction);
-  const poseConfig = getPngRemixPoseConfig(dayStateConfig, effectivePoseState);
+  const poseConfig = getPngRemixPoseConfig(dayStateConfig, poseState);
   const bodyLayer = poseConfig.body;
-  const accessoryLayer = getPngRemixAccessoryLayer(pngRemix, effectivePoseState, emyMode);
+  const accessoryLayer = getPngRemixAccessoryLayer(pngRemix, poseState, emyMode);
   const pngRemixLayers = pngRemix?.enabled
     ? [
       ...(pngRemix.layers?.back || []).map((layer) => ({ layer, visible: true })),
@@ -779,35 +581,6 @@ export default function EmyLive2DCharacter({
       }, BODY_TOUCH_REACTION_FINISH_MS);
     }, BODY_TOUCH_REACTION_RESET_MS);
   };
-
-  function handleDesktopDebugDayStateChange(nextDayState) {
-    setDesktopDebugDayState(nextDayState);
-
-    if (nextDayState === 'auto') {
-      setStoredEmyDayStateOverride(null);
-      setDayState(getActiveEmyDayState());
-      return;
-    }
-
-    if (EMY_DAY_STATES.includes(nextDayState)) {
-      setStoredEmyDayStateOverride(nextDayState);
-      setDayState(nextDayState);
-    }
-  }
-
-  const desktopDebugPanel = layoutMode === 'desktop' && typeof document !== 'undefined'
-    ? createPortal(
-      <PngRemixDebugPanel
-        layout={desktopDebugLayout}
-        dayState={desktopDebugDayState}
-        poseState={desktopDebugPoseState}
-        onLayoutChange={setDesktopDebugLayout}
-        onDayStateChange={handleDesktopDebugDayStateChange}
-        onPoseStateChange={setDesktopDebugPoseState}
-      />,
-      document.body,
-    )
-    : null;
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -898,17 +671,6 @@ export default function EmyLive2DCharacter({
       window.removeEventListener(EMY_DAY_STATE_OVERRIDE_EVENT, syncDayState);
     };
   }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    try {
-      window.localStorage.setItem(
-        EMY_DESKTOP_PNG_REMIX_DEBUG_LAYOUT_KEY,
-        JSON.stringify(desktopDebugLayout),
-      );
-    } catch {}
-  }, [desktopDebugLayout]);
 
   const stopPlayDrag = () => {
     if (typeof window === 'undefined') return;
@@ -1565,8 +1327,7 @@ export default function EmyLive2DCharacter({
   if (!pngRemix?.enabled) return null;
 
   return (
-    <>
-      <div
+    <div
         ref={characterRef}
         aria-hidden="true"
         className={className}
@@ -1676,8 +1437,6 @@ export default function EmyLive2DCharacter({
             );
           })()
         ))}
-      </div>
-      {desktopDebugPanel}
-    </>
+    </div>
   );
 }
