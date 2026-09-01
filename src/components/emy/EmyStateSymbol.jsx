@@ -1,5 +1,7 @@
 import React from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+
+const IDEA_EFFECT_SRC = '/emy/pngremix/emyreal/emy-v2/ideia-lampada.svg';
 
 const STATE_CONFIG = {
   thinking: {
@@ -18,6 +20,13 @@ const STATE_CONFIG = {
     color: '#A78BFA',
     shadow: '0 2px 10px rgba(0,0,0,0.46), 0 0 14px rgba(167,139,250,0.2)',
   },
+  idea: {
+    type: 'image',
+    src: IDEA_EFFECT_SRC,
+    width: 28,
+    height: 28,
+    shadow: 'drop-shadow(0 3px 10px rgba(0,0,0,0.42)) drop-shadow(0 0 12px rgba(212,175,55,0.24))',
+  },
 };
 
 const MAX_EMY_STATE_EFFECTS = 2;
@@ -27,10 +36,10 @@ function toNumber(value, fallback) {
   return Number.isFinite(number) ? number : fallback;
 }
 
-function EmyThinkingDots({ color, shadow }) {
+function EmyThinkingDots({ color, shadow, reducedMotion }) {
   return (
     <span className="flex items-center justify-center gap-[7px]">
-      {[0, 1, 2].slice(0, MAX_EMY_STATE_EFFECTS).map((dot) => (
+      {[0, 1, 2].map((dot) => (
         <motion.span
           key={dot}
           className="block rounded-full"
@@ -40,12 +49,12 @@ function EmyThinkingDots({ color, shadow }) {
             backgroundColor: color,
             boxShadow: shadow,
           }}
-          animate={{
+          animate={reducedMotion ? { opacity: 0.86, scale: 0.86, y: 0 } : {
             y: [0, -4, 0],
             scale: [0.72, 1, 0.72],
             opacity: [0.4, 1, 0.4],
           }}
-          transition={{
+          transition={reducedMotion ? { duration: 0.01 } : {
             duration: 0.95,
             repeat: Infinity,
             ease: 'easeInOut',
@@ -57,7 +66,7 @@ function EmyThinkingDots({ color, shadow }) {
   );
 }
 
-function EmyStateMark({ mark, color, shadow }) {
+function EmyStateMark({ mark, color, shadow, reducedMotion }) {
   return (
     <motion.span
       className="block font-black leading-none"
@@ -67,12 +76,12 @@ function EmyStateMark({ mark, color, shadow }) {
         textShadow: shadow,
         fontFamily: 'Inter, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
       }}
-      animate={{
+      animate={reducedMotion ? { y: 0, rotate: 0, scale: 1 } : {
         y: [0, -2, 0],
         rotate: mark === '?' ? [0, -4, 3, 0] : [0, 2, -2, 0],
         scale: [1, 1.06, 1],
       }}
-      transition={{
+      transition={reducedMotion ? { duration: 0.01 } : {
         duration: mark === '?' ? 1.2 : 0.8,
         repeat: mark === '?' ? Infinity : 0,
         ease: [0.22, 1, 0.36, 1],
@@ -83,7 +92,7 @@ function EmyStateMark({ mark, color, shadow }) {
   );
 }
 
-function EmyConfusedMarks({ color, shadow }) {
+function EmyConfusedMarks({ color, shadow, reducedMotion }) {
   const marks = [
     { size: 19, x: -18, y: 4, rotate: -24, delay: 0.08 },
     { size: 33, x: 0, y: -7, rotate: 10, delay: 0 },
@@ -118,14 +127,20 @@ function EmyConfusedMarks({ color, shadow }) {
             rotate: item.rotate,
             scale: 0.72,
           }}
-          animate={{
+          animate={reducedMotion ? {
+            opacity: 0.82,
+            x: item.x,
+            y: item.y,
+            rotate: item.rotate,
+            scale: 0.96,
+          } : {
             opacity: [0.62, 1, 0.7],
             x: item.x,
             y: [item.y, item.y - 2, item.y],
             rotate: [item.rotate, item.rotate + 4, item.rotate],
             scale: [0.92, 1.04, 0.92],
           }}
-          transition={{
+          transition={reducedMotion ? { duration: 0.01 } : {
             duration: 1.15,
             repeat: Infinity,
             ease: 'easeInOut',
@@ -139,12 +154,42 @@ function EmyConfusedMarks({ color, shadow }) {
   );
 }
 
+function EmyStateImage({ src, width, height, shadow, reducedMotion }) {
+  return (
+    <motion.img
+      alt=""
+      aria-hidden="true"
+      src={src}
+      draggable="false"
+      style={{
+        width,
+        height,
+        objectFit: 'contain',
+        filter: shadow,
+        pointerEvents: 'none',
+        userSelect: 'none',
+      }}
+      animate={reducedMotion ? { opacity: 1, y: 0, scale: 1 } : {
+        opacity: [0.94, 1, 0.94],
+        y: [0, -2, 0],
+        scale: [0.98, 1.04, 0.98],
+      }}
+      transition={reducedMotion ? { duration: 0.01 } : {
+        duration: 1.05,
+        repeat: Infinity,
+        ease: 'easeInOut',
+      }}
+    />
+  );
+}
+
 export default function EmyStateSymbol({
   state = 'idle',
   anchor = {},
   counterScale = 1,
 }) {
   const config = STATE_CONFIG[state];
+  const reducedMotion = useReducedMotion();
   const characterScale = Math.max(toNumber(counterScale, 1), 0.01);
   const symbolScale = toNumber(anchor.scale, 1) / characterScale;
 
@@ -155,7 +200,7 @@ export default function EmyStateSymbol({
         position: 'absolute',
         left: anchor.left || '60%',
         top: anchor.top || '18%',
-        zIndex: 1000,
+        zIndex: 10000,
         width: 58,
         height: 42,
         display: 'flex',
@@ -171,10 +216,13 @@ export default function EmyStateSymbol({
         {config && (
           <motion.div
             key={state}
-            initial={{ opacity: 0, y: 6, scale: 0.86 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 6, scale: 0.86 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.9 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.9 }}
+            transition={{
+              duration: reducedMotion ? 0.01 : 0.2,
+              ease: [0.22, 1, 0.36, 1],
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -183,14 +231,31 @@ export default function EmyStateSymbol({
             }}
           >
             {config.type === 'dots' ? (
-              <EmyThinkingDots color={config.color} shadow={config.shadow} />
+              <EmyThinkingDots
+                color={config.color}
+                shadow={config.shadow}
+                reducedMotion={reducedMotion}
+              />
             ) : config.type === 'confused' ? (
-              <EmyConfusedMarks color={config.color} shadow={config.shadow} />
+              <EmyConfusedMarks
+                color={config.color}
+                shadow={config.shadow}
+                reducedMotion={reducedMotion}
+              />
+            ) : config.type === 'image' ? (
+              <EmyStateImage
+                src={config.src}
+                width={config.width}
+                height={config.height}
+                shadow={config.shadow}
+                reducedMotion={reducedMotion}
+              />
             ) : (
               <EmyStateMark
                 mark={config.mark}
                 color={config.color}
                 shadow={config.shadow}
+                reducedMotion={reducedMotion}
               />
             )}
           </motion.div>

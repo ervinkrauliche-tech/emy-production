@@ -44,10 +44,6 @@ const EMY_V2_ACCESSORY_LAYERS = [
   'colar-mind.png',
 ];
 
-const EMY_V2_IDEA_EFFECT_LAYERS = [
-  'ideia-lampada.svg',
-];
-
 const EMY_V2_HEAD_BLINK_ZONES = {
   mobile: {
     left: { left: 0.18, right: 0.43, top: 0.01, bottom: 0.18 },
@@ -187,7 +183,14 @@ export const emyLive2DModel = {
           idea: {
             body: 'manha-pose-ideia.png',
             frontLayers: ['manha-braco-ideia.png'],
-            overlayLayers: EMY_V2_IDEA_EFFECT_LAYERS,
+            look: {
+              x: 0.18,
+              y: -0.34,
+            },
+            alignment: {
+              x: 0,
+              y: -20,
+            },
           },
           explaining: {
             body: 'manha-pose-explicando.png',
@@ -231,11 +234,22 @@ export const emyLive2DModel = {
           idea: {
             body: 'tarde-pose-ideia.png',
             frontLayers: ['tarde-braco-ideia.png'],
-            overlayLayers: EMY_V2_IDEA_EFFECT_LAYERS,
+            look: {
+              x: 0.18,
+              y: -0.34,
+            },
+            alignment: {
+              x: 0,
+              y: -20,
+            },
           },
           explaining: {
             body: 'tarde-pose-explicando.png',
             frontLayers: ['tarde-braco-explicando-esq.png', 'tarde-braco-explicando-dir.png'],
+            alignment: {
+              x: 0,
+              y: -18,
+            },
           },
           waving: {
             body: 'tarde-pose-tchau.png',
@@ -275,7 +289,14 @@ export const emyLive2DModel = {
           idea: {
             body: 'noite-pose-ideia.png',
             frontLayers: ['noite-braco-ideia.png'],
-            overlayLayers: EMY_V2_IDEA_EFFECT_LAYERS,
+            look: {
+              x: 0.18,
+              y: -0.34,
+            },
+            alignment: {
+              x: 0,
+              y: -20,
+            },
           },
           explaining: {
             body: 'noite-pose-explicando.png',
@@ -311,7 +332,6 @@ export const emyLive2DModel = {
         ...buildLayerConfig(EMY_V2_THINKING_LAYERS, { x: 1, y: -6 }),
         ...buildLayerConfig(EMY_V2_POSE_LAYERS, { x: 0, y: 0 }),
         ...buildLayerConfig(EMY_V2_ACCESSORY_LAYERS, { x: 0, y: -14 }),
-        ...buildLayerConfig(EMY_V2_IDEA_EFFECT_LAYERS, { x: 0, y: 0 }),
       },
     },
     layout: {

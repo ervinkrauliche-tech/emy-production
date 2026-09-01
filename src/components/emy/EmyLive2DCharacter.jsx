@@ -624,7 +624,7 @@ export default function EmyLive2DCharacter({
   );
   const wholeBodyReactionTransform = getWholeBodyReactionTransform(bodyReaction);
   const normalizedPoseState = normalizePoseState(poseState);
-  const poseLookLocked = normalizedPoseState === 'thinking';
+  const poseLookLocked = normalizedPoseState === 'thinking' || normalizedPoseState === 'idea';
   const poseConfig = getPngRemixPoseConfig(dayStateConfig, poseState);
   const mouthShapes = getPngRemixMouthShapes(pngRemix);
   const activeMouthShape = speaking
@@ -1431,6 +1431,16 @@ export default function EmyLive2DCharacter({
 
     const handleMobileLookEnd = () => {
       mobileLookPressActiveRef.current = false;
+
+      if (layoutMode !== 'mobile') return;
+
+      clickTargetRef.current = null;
+      if (!mouseFollowEnabled) mouseTargetRef.current = { x: 0, y: 0 };
+
+      if (clickReleaseTimeoutRef.current) {
+        window.clearTimeout(clickReleaseTimeoutRef.current);
+        clickReleaseTimeoutRef.current = 0;
+      }
     };
 
     const handlePointerLeave = () => {
@@ -1471,15 +1481,9 @@ export default function EmyLive2DCharacter({
     }
     if (clickLookEnabled) {
       window.addEventListener('pointerdown', handleClickLook, true);
-      window.addEventListener('mousedown', handleClickLook, true);
-      window.addEventListener('touchstart', handleClickLook, true);
-      window.addEventListener('click', handleClickLook, true);
       window.addEventListener('pointermove', handleMobileLookMove, { passive: true });
-      window.addEventListener('touchmove', handleMobileLookMove, { passive: true });
       window.addEventListener('pointerup', handleMobileLookEnd);
       window.addEventListener('pointercancel', handleMobileLookEnd);
-      window.addEventListener('touchend', handleMobileLookEnd);
-      window.addEventListener('touchcancel', handleMobileLookEnd);
     }
     window.addEventListener('pointerleave', handlePointerLeave);
     rafId = window.requestAnimationFrame(animate);
@@ -1488,15 +1492,9 @@ export default function EmyLive2DCharacter({
       running = false;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handleClickLook, true);
-      window.removeEventListener('mousedown', handleClickLook, true);
-      window.removeEventListener('touchstart', handleClickLook, true);
-      window.removeEventListener('click', handleClickLook, true);
       window.removeEventListener('pointermove', handleMobileLookMove);
-      window.removeEventListener('touchmove', handleMobileLookMove);
       window.removeEventListener('pointerup', handleMobileLookEnd);
       window.removeEventListener('pointercancel', handleMobileLookEnd);
-      window.removeEventListener('touchend', handleMobileLookEnd);
-      window.removeEventListener('touchcancel', handleMobileLookEnd);
       window.removeEventListener('pointerleave', handlePointerLeave);
       if (rafId) window.cancelAnimationFrame(rafId);
       if (clickReleaseTimeoutRef.current) {
@@ -1525,7 +1523,7 @@ export default function EmyLive2DCharacter({
           position: 'absolute',
           pointerEvents: 'auto',
           cursor: 'pointer',
-          touchAction: layoutMode === 'mobile' ? 'none' : 'manipulation',
+          touchAction: 'manipulation',
           ...style,
           transform: `${baseTransform} translate3d(${layout.x}px, ${layout.y}px, 0) scale(${layout.scale}) ${characterReactionTransform} ${wholeBodyReactionTransform}`.trim(),
           transition: bodyReaction.active
@@ -1637,11 +1635,23 @@ export default function EmyLive2DCharacter({
             );
           })()
         ))}
-        <EmyStateSymbol
-          state={visualState}
-          anchor={stateSymbolAnchor}
-          counterScale={layout.scale}
-        />
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 10000,
+            pointerEvents: 'none',
+            userSelect: 'none',
+            transform: 'translateZ(0)',
+          }}
+        >
+          <EmyStateSymbol
+            state={visualState}
+            anchor={stateSymbolAnchor}
+            counterScale={layout.scale}
+          />
+        </div>
     </div>
   );
 }

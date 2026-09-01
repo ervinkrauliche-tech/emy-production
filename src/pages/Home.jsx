@@ -81,6 +81,7 @@ const EMY_SCENE_HISTORY_TITLE_STYLES = {
 const SCENE_HISTORY_OPEN_THRESHOLD = 0.58;
 const SCENE_HISTORY_ACTION_FADE_PROGRESS = 0.30;
 const SHOW_EMY_SCENE_CHARACTER = true;
+const SCENE_MOBILE_LAYOUT_QUERY = '(max-width: 767px)';
 const SCENE_INTRO_MESSAGES = [
   {
     id: 'default',
@@ -126,6 +127,22 @@ const EMY_CHAT_LAYOUT = {
       withoutHistory: '-6dvh',
     },
     recentHistoryLift: '5dvh',
+  },
+};
+const EMY_DESKTOP_CHARACTER_LAYOUT = {
+  centered: {
+    mode: 'desktop-centered',
+    transform: 'translate3d(clamp(-210px, -16vw, -150px), 0, 0) scale(0.92)',
+    width: 'min(34vw, 400px)',
+    height: 'clamp(460px, 76dvh, 820px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 30px)',
+  },
+  options: {
+    mode: 'desktop-options',
+    transform: 'translate3d(clamp(-238px, -18vw, -170px), 0, 0) scale(0.84)',
+    width: 'min(34vw, 400px)',
+    height: 'clamp(460px, 76dvh, 820px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 44px)',
   },
 };
 const EMY_CHAT_LAYOUT_EASING = 'cubic-bezier(0.22, 0.8, 0.25, 1)';
@@ -3846,6 +3863,11 @@ export default function Home() {
   const userScrollIntentUntilRef = useRef(0);
   const [bottomBarHeight, setBottomBarHeight] = useState(96);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [sceneIsMobileLayout, setSceneIsMobileLayout] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+
+    return window.matchMedia(SCENE_MOBILE_LAYOUT_QUERY).matches;
+  });
   const loadedConvIdRef = useRef(null);
   const swipeStartXRef = useRef(null);
   const swipeStartYRef = useRef(null);
@@ -8040,6 +8062,10 @@ const sceneHasReplyOptions =
   revealedActiveAssistantOptions.length > 0;
 const sceneChatLayoutMode = sceneHasReplyOptions ? 'options' : 'centered';
 const sceneChatLayout = EMY_CHAT_LAYOUT[sceneChatLayoutMode] || EMY_CHAT_LAYOUT.centered;
+const sceneCharacterLayout =
+  sceneIsMobileLayout
+    ? sceneChatLayout
+    : EMY_DESKTOP_CHARACTER_LAYOUT[sceneChatLayoutMode] || EMY_DESKTOP_CHARACTER_LAYOUT.centered;
 const sceneShouldReduceMotion = prefersReducedMotion();
 const sceneChatLayoutTransition = sceneShouldReduceMotion
   ? 'transform 80ms ease, opacity 120ms ease'
@@ -8175,13 +8201,17 @@ const sceneInitialToneActions = isSparksInitialEmptyState
       .map((id) => sceneInitialSparksActionPool.find((action) => String(action.id || '').toLowerCase() === id))
       .filter(Boolean)
   : [];
+const sceneInitialActionsDocked =
+  isSparksInitialEmptyState && sceneIsMobileLayout;
 const activeConversationHeight = activeConversationTurns.length === 0
   ? `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
   : sceneHasReplyOptions
     ? `min(66dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
     : `min(48dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`;
 const sceneInitialActionsTopOffset = isSparksInitialEmptyState
-  ? 'clamp(220px, 34dvh, 330px)'
+  ? sceneInitialActionsDocked
+    ? 0
+    : 'clamp(220px, 34dvh, 330px)'
   : 'clamp(118px, 17dvh, 154px)';
 const sceneResponseActionsTopOffset = sceneHasReplyOptions
   ? 'clamp(82px, 12dvh, 122px)'
@@ -8218,6 +8248,9 @@ const sceneActiveBaseLift = hasHistoryMessages
   ? sceneChatLayout.messageLift.withHistory
   : sceneChatLayout.messageLift.withoutHistory;
 const sceneActiveBlockLift = `translateY(calc(${sceneActiveBaseLift} - ${sceneActiveContentLiftPx}px))`;
+const sceneHistoryMessageGap = sceneHasReplyOptions
+  ? 'clamp(28px, 4dvh, 44px)'
+  : 'clamp(20px, 3dvh, 32px)';
 const sceneHistoryPullTransform = `translateY(${sceneHistoryPullOffset}px)`;
 const sceneHistoryRevealProgress = clampSceneHistoryProgress(
   sceneHistoryExpanded ? 1 : sceneHistoryProgress
@@ -8238,7 +8271,7 @@ const sceneHistorySurfaceTransform = sceneHistoryExpanded
 const sceneActiveBlockTransform = activeConversationTurns.length === 0
   ? sceneHistoryPullTransform
   : `${sceneActiveBlockLift} ${sceneHistoryPullTransform}`;
-const sceneHistoryBottomOffset = `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + ${activeConversationHeight} + 22px + ${sceneActiveContentLiftPx}px + ${sceneChatLayout.recentHistoryLift})`;
+const sceneHistoryBottomOffset = `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + ${activeConversationHeight} + ${sceneHistoryMessageGap} + ${sceneActiveContentLiftPx}px + ${sceneChatLayout.recentHistoryLift})`;
 const sceneHistoryStackTransform =
   `translate3d(0, calc(-50% + ${sceneHistoryRevealProgress * 50}%), 0)`;
 const sceneHistoryPullSecondaryOpacity =
@@ -8258,6 +8291,9 @@ const sceneActionMorphTransform =
   shouldDampenSceneSecondaryContent
     ? `translateX(${-Math.round(sceneHistoryRevealProgress * 118)}px) scale(${Math.max(0.92, 1 - sceneHistoryRevealProgress * 0.08)})`
     : undefined;
+const sceneActionContainerTransform = [
+  sceneActionMorphTransform,
+].filter(Boolean).join(' ') || undefined;
 const sceneCharacterOpacity = isFullChatView
   ? 0
   : Math.max(0, 1 - sceneCharacterRevealProgress * 1.18);
@@ -8375,6 +8411,22 @@ useEffect(() => () => {
   if (sceneHistoryExitTimeoutRef.current) {
     window.clearTimeout(sceneHistoryExitTimeoutRef.current);
   }
+}, []);
+
+useEffect(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+  const mediaQuery = window.matchMedia(SCENE_MOBILE_LAYOUT_QUERY);
+  const updateSceneMobileLayout = () => {
+    setSceneIsMobileLayout(mediaQuery.matches);
+  };
+
+  updateSceneMobileLayout();
+  mediaQuery.addEventListener?.('change', updateSceneMobileLayout);
+
+  return () => {
+    mediaQuery.removeEventListener?.('change', updateSceneMobileLayout);
+  };
 }, []);
 
 useEffect(() => {
@@ -8606,6 +8658,8 @@ const emyScenePoseState =
 const emySceneVisualState =
   emySceneConfused
     ? 'confused'
+    : emySceneIdeaPoseActive
+      ? 'idea'
     : emySceneThinking || shouldHoldSceneResponseForVoice
       ? 'thinking'
       : 'idle';
@@ -8996,9 +9050,9 @@ return (
           <div className="relative mx-auto h-full w-full max-w-[760px]">
             <div
               className="absolute inset-0 pointer-events-none"
-              data-emy-chat-layout={sceneChatLayout.mode}
+              data-emy-chat-layout={sceneCharacterLayout.mode}
               style={{
-                transform: sceneChatLayout.transform,
+                transform: sceneCharacterLayout.transform,
                 transformOrigin: 'center bottom',
                 transition: sceneHistoryDragging || sceneHistoryExiting ? 'none' : sceneChatLayoutTransition,
                 willChange: sceneHasReplyOptions ? 'transform' : undefined,
@@ -9012,9 +9066,9 @@ return (
                 audioElement={emyVoiceAudio}
                 style={{
                   left: '50%',
-                  bottom: sceneChatLayout.bottom,
-                  width: sceneChatLayout.width,
-                  height: sceneChatLayout.height,
+                  bottom: sceneCharacterLayout.bottom,
+                  width: sceneCharacterLayout.width,
+                  height: sceneCharacterLayout.height,
                   transform: 'translateX(-50%)',
                 }}
               />
@@ -10173,12 +10227,13 @@ return (
               style={{
                 gridColumn: sceneSidePanelGridColumn,
                 gridRow: sceneSidePanelGridRow,
+                alignSelf: sceneInitialActionsDocked ? 'end' : 'start',
                 paddingTop: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
                   ? 10
                   : activeConversationTurns.length === 0
                     ? sceneInitialActionsTopOffset
                     : sceneResponseActionsTopOffset,
-                paddingBottom: 18,
+                paddingBottom: sceneInitialActionsDocked ? 'clamp(18px, 3.4dvh, 34px)' : 18,
                 overflowY: 'visible',
                 scrollbarWidth: 'none',
                 touchAction: 'pan-y',
@@ -10186,14 +10241,14 @@ return (
                 maxWidth: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
                   ? 600
                   : isSparksInitialEmptyState
-                    ? 330
+                    ? 'min(86vw, 318px)'
                     : sceneHasReplyOptions
                       ? undefined
                       : 360,
                 marginLeft: sceneHasReplyOptions ? undefined : 'auto',
                 marginRight: sceneHasReplyOptions ? undefined : 'auto',
                 opacity: shouldDampenSceneSecondaryContent ? sceneHistoryPullSecondaryOpacity : 1,
-                transform: sceneActionMorphTransform,
+                transform: sceneActionContainerTransform,
                 transformOrigin: 'left top',
                 transition: sceneHistoryDragging
                   ? 'none'
@@ -10203,8 +10258,8 @@ return (
             >
               {shouldShowSceneEmptyState && (
                 <div
-                  className={`relative flex w-full ${isSparksInitialEmptyState ? 'max-w-[330px]' : 'max-w-[300px]'} flex-col ${sceneHasReplyOptions ? 'ml-auto' : 'mx-auto'}`}
-                  style={{ gap: 'clamp(7px, 1.2dvh, 10px)' }}
+                  className={`relative flex w-full ${isSparksInitialEmptyState ? 'max-w-[318px]' : 'max-w-[300px]'} flex-col ${sceneHasReplyOptions ? 'ml-auto' : 'mx-auto'}`}
+                  style={{ gap: isSparksInitialEmptyState ? 'clamp(5px, 0.8dvh, 7px)' : 'clamp(7px, 1.2dvh, 10px)' }}
                 >
                   {isSceneFlowStep && (
                     <button
@@ -10257,18 +10312,18 @@ return (
                               whileTap={{ scale: 0.96 }}
                               whileHover={{ scale: 1.015 }}
                               onClick={() => handleSceneFlowActionClick(action)}
-                              className="flex h-[44px] min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-[17px] px-1.5 text-center"
+                              className="flex h-[40px] min-w-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-[15px] px-1.5 text-center"
                               style={{
                                 color: '#F4F5FA',
-                                background: 'linear-gradient(180deg, rgba(27,30,38,0.82), rgba(12,14,20,0.78))',
-                                border: '1px solid rgba(255,255,255,0.082)',
-                                boxShadow: '0 10px 24px rgba(0,0,0,0.21), inset 0 1px 0 rgba(255,255,255,0.035)',
-                                backdropFilter: 'blur(12px)',
-                                WebkitBackdropFilter: 'blur(12px)',
+                                background: 'linear-gradient(180deg, rgba(27,30,38,0.62), rgba(12,14,20,0.52))',
+                                border: '1px solid rgba(255,255,255,0.066)',
+                                boxShadow: '0 8px 18px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.028)',
+                                backdropFilter: 'blur(14px)',
+                                WebkitBackdropFilter: 'blur(14px)',
                               }}
                             >
-                              <ActionIcon size={15} strokeWidth={2.2} />
-                              <span className="max-w-full truncate text-[10.5px] font-black leading-none">
+                              <ActionIcon size={14} strokeWidth={2.15} />
+                              <span className="max-w-full truncate text-[10px] font-black leading-none">
                                 {label}
                               </span>
                             </motion.button>
@@ -10278,15 +10333,15 @@ return (
 
                       {sceneInitialToneActions.length > 0 && (
                         <div
-                          className="mt-1.5 flex items-center justify-center gap-1 rounded-[16px] px-1.5 py-1"
+                          className="mx-auto mt-1 flex w-fit items-center justify-center gap-1 rounded-full px-1.5 py-0.5"
                           style={{
-                            background: 'rgba(9,11,17,0.22)',
-                            border: '1px solid rgba(255,255,255,0.045)',
-                            backdropFilter: 'blur(8px)',
-                            WebkitBackdropFilter: 'blur(8px)',
+                            background: 'rgba(9,11,17,0.16)',
+                            border: '1px solid rgba(255,255,255,0.035)',
+                            backdropFilter: 'blur(10px)',
+                            WebkitBackdropFilter: 'blur(10px)',
                           }}
                         >
-                          <span className="shrink-0 px-1 text-[10.5px] font-bold" style={{ color: 'rgba(232,235,244,0.62)' }}>
+                          <span className="shrink-0 px-1 text-[10px] font-bold" style={{ color: 'rgba(232,235,244,0.58)' }}>
                             Tom
                           </span>
                           {sceneInitialToneActions.map((action, index) => {
@@ -10299,12 +10354,12 @@ return (
                                 aria-label={`Tom ${label}`}
                                 whileTap={{ scale: 0.96 }}
                                 onClick={() => handleSceneFlowActionClick(action)}
-                                className="h-7 min-w-[62px] rounded-[13px] px-2.5 text-[10.5px] font-black"
+                                className="h-6 min-w-[54px] rounded-full px-2 text-[10px] font-black"
                                 style={{
                                   color: '#F5F7FB',
-                                  background: 'rgba(255,255,255,0.045)',
-                                  border: '1px solid rgba(255,255,255,0.060)',
-                                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035)',
+                                  background: 'rgba(255,255,255,0.038)',
+                                  border: '1px solid rgba(255,255,255,0.052)',
+                                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)',
                                 }}
                               >
                                 {label}
