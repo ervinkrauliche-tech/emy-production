@@ -623,7 +623,7 @@ export default function ChatHistory() {
             '0 26px 80px rgba(0,0,0,0.58), 0 0 34px rgba(122,62,255,0.045)',
         }}
       >
-        <div className="px-5 pt-[86px] pb-3 flex-shrink-0">
+        <div className="px-5 pt-5 pb-3 md:pt-[86px] flex-shrink-0">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div className="min-w-0">
               <div className="mb-1.5 flex items-center gap-2">
@@ -702,7 +702,7 @@ export default function ChatHistory() {
             WebkitOverflowScrolling: 'touch',
             touchAction: 'pan-y',
             overscrollBehaviorY: 'contain',
-            paddingBottom: 'calc(18px + env(safe-area-inset-bottom))',
+            paddingBottom: 'calc(96px + env(safe-area-inset-bottom))',
           }}
         >
           {isLoading ? (

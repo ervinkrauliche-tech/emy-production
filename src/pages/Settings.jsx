@@ -516,7 +516,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
           WebkitOverflowScrolling: 'touch',
           overscrollBehaviorY: 'contain',
           touchAction: 'pan-y',
-          paddingTop: embedded ? 0 : 86,
+          paddingTop: embedded ? 0 : isMobileViewport ? 12 : 86,
           paddingBottom: embedded
             ? 'calc(20px + env(safe-area-inset-bottom))'
             : 'calc(22px + env(safe-area-inset-bottom))',

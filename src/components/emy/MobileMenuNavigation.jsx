@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Crown, Search, Settings, Sparkles, UserRound } from 'lucide-react';
+import { Crown, Menu, Search, Settings, Sparkles, UserRound } from 'lucide-react';
 
 const MENU_ITEMS = [
   { label: 'Planos', path: '/Subscription', icon: Crown },
@@ -112,14 +112,15 @@ const NavigationItem = React.memo(function NavigationItem({
 }) {
   const Icon = item.icon;
   const isChat = item.label === 'Emy';
-  const color = active ? '#D4AF37' : '#A8AFBE';
+  const color = active ? '#D4AF37' : '#FFFFFF';
   const className = `relative z-10 w-full min-w-0 rounded-[14px] px-1 pt-1 flex flex-col items-center justify-center gap-0.5 active:scale-[0.98] ${isChat ? 'h-[54px]' : 'h-[48px]'}`;
   const style = {
     color,
-    background: 'transparent',
+    background: active ? 'rgba(212,175,55,0.10)' : 'transparent',
     border: '1px solid transparent',
     textShadow: active ? '0 0 12px rgba(212,175,55,0.22)' : 'none',
-    transition: reduceMotion ? 'none' : 'color 160ms ease, text-shadow 160ms ease',
+    boxShadow: active ? '0 0 22px rgba(212,175,55,0.16)' : 'none',
+    transition: reduceMotion ? 'none' : 'color 160ms ease, background 160ms ease, box-shadow 160ms ease, text-shadow 160ms ease',
   };
   const content = (
     <>
@@ -180,9 +181,7 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
   const previousMenuExpandedRef = useRef(null);
   const [dragDirection, setDragDirection] = useState(0);
   const activeIndex = controlledActiveIndex ?? getMenuPageIndex(location.pathname);
-  const [menuExpanded, setMenuExpanded] = useState(() => {
-    return activeIndex >= 0;
-  });
+  const [menuExpanded, setMenuExpanded] = useState(false);
   const visible = activeIndex >= 0;
   const homeIndex = getMenuPageIndex('/Home');
   const isHomePage = activeIndex === homeIndex;
@@ -241,11 +240,9 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
 
     if (!initialMenuSyncRef.current) {
       initialMenuSyncRef.current = true;
-      setMenuExpanded(isHomePage);
-      return;
     }
 
-    setMenuExpanded(isHomePage);
+    setMenuExpanded(false);
   }, [activeIndex, isHomePage, visible]);
 
   useEffect(() => {
@@ -524,7 +521,41 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
 
   return (
     <>
-{dragDirection !== 0 && !reduceMotion && (
+      {isHomePage && (
+        <button
+          type="button"
+          className="md:hidden fixed z-[52] flex h-10 w-10 items-center justify-center active:scale-95"
+          style={{
+            right: 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
+            bottom: effectiveMenuExpanded
+              ? 'calc(var(--emy-safe-bottom) + 68px)'
+              : 'calc(var(--emy-safe-bottom) + 18px)',
+            color: '#FFFFFF',
+            background: 'transparent',
+            border: 'none',
+            boxShadow: 'none',
+            backdropFilter: 'none',
+            WebkitBackdropFilter: 'none',
+            transition: reduceMotion ? 'none' : 'bottom 220ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease',
+          }}
+          data-emy-no-feed-swipe="true"
+          data-emy-character-look-disabled="true"
+          aria-label={effectiveMenuExpanded ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
+          onClick={() => {
+            setMenuExpanded((expanded) => {
+              const nextExpanded = !expanded;
+              window.dispatchEvent(new CustomEvent(EMY_PHYSICAL_REACT_EVENT, {
+                detail: nextExpanded ? { direction: 1 } : { reset: true },
+              }));
+              return nextExpanded;
+            });
+          }}
+        >
+          <Menu size={19} strokeWidth={2.35} />
+        </button>
+      )}
+
+      {dragDirection !== 0 && !reduceMotion && (
         <div
           className="md:hidden fixed top-0 bottom-0 z-[39] pointer-events-none"
           style={{
@@ -539,18 +570,21 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
       <nav
         className="md:hidden fixed left-0 right-0 z-40"
         style={{
-          top: 0,
+          bottom: 0,
           pointerEvents: effectiveMenuExpanded ? 'auto' : 'none',
-          padding: isHomePage ? 'calc(var(--emy-safe-top) + 2px) 10px 3px' : '2px 10px 3px',
+          padding: isHomePage ? '3px 10px calc(var(--emy-safe-bottom) + 10px)' : '3px 10px 10px',
           background:
-            'linear-gradient(180deg, rgba(5,6,10,0.88) 0%, rgba(8,10,15,0.82) 46%, rgba(12,14,20,0.46) 78%, rgba(12,14,20,0.08) 100%)',
-          borderTop: '1px solid transparent',
-          boxShadow: 'none',
-          backdropFilter: 'blur(22px) saturate(1.2)',
-          WebkitBackdropFilter: 'blur(22px) saturate(1.2)',
+            isHomePage
+              ? 'linear-gradient(0deg, rgba(5,6,10,0.86) 0%, rgba(8,10,15,0.62) 48%, rgba(12,14,20,0.30) 74%, rgba(12,14,20,0.08) 92%, rgba(12,14,20,0.00) 100%)'
+              : 'linear-gradient(0deg, rgba(5,6,10,0.96) 0%, rgba(8,10,15,0.92) 58%, rgba(10,12,18,0.62) 82%, rgba(10,12,18,0.00) 100%)',
+          borderTop: 'none',
+          borderBottom: 'none',
+          boxShadow: isHomePage ? 'none' : '0 -14px 34px rgba(0,0,0,0.34)',
+          backdropFilter: 'none',
+          WebkitBackdropFilter: 'none',
           overflow: 'visible',
           opacity: effectiveMenuExpanded ? 1 : 0,
-          transform: effectiveMenuExpanded ? 'translate3d(0, 0, 0)' : 'translate3d(0, calc(-100% - 14px), 0)',
+          transform: effectiveMenuExpanded ? 'translate3d(0, 0, 0)' : 'translate3d(0, calc(100% + 14px), 0)',
           transition: reduceMotion
             ? 'none'
             : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease',
@@ -561,11 +595,10 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
       >
                 <div
           aria-hidden="true"
-          className="absolute left-0 right-0 top-full pointer-events-none"
+          className="absolute bottom-full left-0 right-0 pointer-events-none"
           style={{
-            height: 32,
-            background:
-              'linear-gradient(180deg, rgba(12,14,20,0.08) 0%, transparent 100%)',
+            height: 0,
+            background: 'transparent',
           }}
         /><div
           ref={navGridRef}
@@ -584,7 +617,7 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
               style={{
                 minWidth: 0,
                 opacity: effectiveMenuExpanded ? 1 : 0,
-                transform: effectiveMenuExpanded ? 'translateY(0)' : 'translateY(-8px)',
+                transform: effectiveMenuExpanded ? 'translateY(0)' : 'translateY(8px)',
                 pointerEvents: effectiveMenuExpanded ? 'auto' : 'none',
                 transition: reduceMotion
                   ? 'none'

@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
-  Menu,
   MoreVertical,
   X,
   Copy,
@@ -884,8 +883,6 @@ function EmyPlusPanel({ open, onSelect, currentPlan = 'free' }) {
 }
 
 export default function ChatHeader({
-  onMenuOpen,
-  topMenuExpanded = false,
   onAction,
   messages = [],
   isTyping = false,
@@ -1062,7 +1059,7 @@ export default function ChatHeader({
                   exit={{ rotate: -60, opacity: 0 }}
                   transition={{ duration: 0.18 }}
                 >
-                  <MoreVertical className="w-[18px] h-[18px]" style={{ color: '#A0A6B0' }} />
+                  <MoreVertical className="w-[18px] h-[18px]" style={{ color: '#FFFFFF' }} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1131,35 +1128,8 @@ export default function ChatHeader({
   return (
     <>
       <div className="relative z-[60] w-full flex items-center justify-between gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
-        <motion.button
-          whileTap={{ scale: 0.94 }}
-          animate={{ y: topMenuExpanded ? 58 : 0 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          onClick={() => {
-            window.dispatchEvent(new CustomEvent('emy:physical-react', {
-              detail: topMenuExpanded ? { reset: true } : { direction: 1 },
-            }));
-            window.dispatchEvent(new CustomEvent('emy:toggle-top-navigation'));
-            setConvOpen(false);
-            setModeOpen(false);
-            setPlusOpen(false);
-          }}
-          className="md:hidden w-10 h-10 flex items-center justify-center flex-shrink-0"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            boxShadow: 'none',
-            backdropFilter: 'none',
-            WebkitBackdropFilter: 'none',
-          }}
-          data-emy-character-look-disabled="true"
-          aria-label="Abrir menu superior"
-        >
-          <Menu className="w-[18px] h-[18px]" style={{ color: '#E8EAF0' }} />
-        </motion.button>
-
         <div
-          className="flex-1 flex justify-start min-w-0 pl-1 md:col-start-2 md:flex-none md:justify-center md:pl-0 relative"
+          className="flex-1 flex justify-start min-w-0 pl-0 md:col-start-2 md:flex-none md:justify-center relative"
           data-emy-top-control="true"
         >
           <motion.div

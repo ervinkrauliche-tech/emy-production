@@ -736,10 +736,91 @@ function getIntentContext(body: JsonRecord = {}) {
   return normalizeText(body.intentContext || body.userIntentContext || body.contextIntent).toLowerCase();
 }
 
+function normalizeSparkResponseType(value: unknown) {
+  const normalized = normalizeText(value).toLowerCase();
+
+  if (
+    normalized === 'chat' ||
+    normalized === 'needs_context' ||
+    normalized === 'analyze' ||
+    normalized === 'generate' ||
+    normalized === 'refine'
+  ) {
+    return normalized;
+  }
+
+  return '';
+}
+
+function hasConcreteSparkContext(body: JsonRecord = {}) {
+  return Boolean(
+    getTextField(body, [
+      'customContext',
+      'contextText',
+      'manualContext',
+      'temporaryContext',
+      'extraContext',
+      'context',
+      'latestCounterpartMessage',
+      'currentCounterpartMessage',
+      'lastCounterpartMessage',
+      'counterpartMessage',
+      'otherPersonMessage',
+      'selectedOptionText',
+      'selectedMessage',
+      'baseMessage',
+      'imageUrl',
+      'imageBase64',
+    ])
+  );
+}
+
+function inferSparkResponseType(body: JsonRecord = {}, modelData: JsonRecord = {}) {
+  if (normalizeMode(body) !== 'sparks') return '';
+
+  const explicit =
+    normalizeSparkResponseType(modelData.sparkResponseType) ||
+    normalizeSparkResponseType(modelData.spark_response_type) ||
+    normalizeSparkResponseType(body.sparkResponseType) ||
+    normalizeSparkResponseType(body.spark_response_type);
+
+  if (explicit) return explicit;
+
+  const action = getChatAction(body);
+  const intentType = getIntentType(body);
+
+  if (action === 'refine_sparks_option') return 'refine';
+  if (intentType === 'needs_external_context' || getBooleanField(body.needsExternalContext)) return 'needs_context';
+  if (action === 'adaptive_sparks_suggestions') return 'chat';
+  if (action === 'complete_memory_detail') return 'generate';
+
+  if (action === 'generate_from_quick_action') {
+    if (getBooleanField(body.withoutContext) || hasConcreteSparkContext(body)) return 'generate';
+    return 'needs_context';
+  }
+
+  if (getBooleanField(body.forceGenerateOptions) || getBooleanField(body.shouldGenerateOptions)) return 'generate';
+
+  return 'chat';
+}
+
+function shouldSparkResponseHaveOptions(sparkResponseType: unknown) {
+  const type = normalizeSparkResponseType(sparkResponseType);
+  return type === 'generate' || type === 'refine';
+}
+
 function shouldGenerateSparkOptions(body: JsonRecord = {}) {
+  if (normalizeMode(body) !== 'sparks') return false;
+
+  const responseType = inferSparkResponseType(body);
+  if (responseType) return shouldSparkResponseHaveOptions(responseType);
+
   const action = getChatAction(body);
   if (action === 'adaptive_sparks_suggestions') return false;
-  if (action === 'complete_memory_detail' || action === 'generate_from_quick_action') return true;
+  if (action === 'complete_memory_detail') return true;
+  if (action === 'generate_from_quick_action') {
+    return getBooleanField(body.withoutContext) || hasConcreteSparkContext(body);
+  }
   if (getBooleanField(body.shouldGenerateOptions) || getBooleanField(body.forceGenerateOptions)) return true;
   if (getIntentType(body) === 'needs_external_context') return false;
   if (getBooleanField(body.needsExternalContext)) return false;
@@ -1818,12 +1899,19 @@ function buildSparkActionRules(body: JsonRecord = {}) {
     ].filter(Boolean).join(':'),
   );
   const commonRules = [
-    'Personalidade fixa da Emy Sparks: toda opcao deve parecer uma mensagem real de WhatsApp/Instagram, curta, natural e copiavel.',
-    'Atualizacao de comportamento: a Emy tambem e uma IA amiga geral, nao apenas uma IA de relacionamento. Ela ajuda com conversas, comida, rotina, decisoes, ideias, organizacao, duvidas simples, criatividade, emocoes leves e mensagens.',
-    'Relacionamento e comunicacao afetiva continuam permitidos, mas sao apenas uma categoria. Nao force todo pedido para flerte, namoro ou mensagem para outra pessoa.',
-    'Quando o pedido nao for sobre enviar mensagem para alguem, transforme options[].text em opcoes rapidas relacionadas ao pedido, como categorias, caminhos, estilos ou proximos passos.',
-    'Exemplos para comida: "Rapido", "Leve", "Gostoso", "Barato", "Doce". Exemplos para rotina/decisao: "Organizar", "Descansar", "Estudar", "Criar algo", "Conversar".',
-    'Para pedidos de mensagem, mantenha options[].text como mensagens prontas copiaveis. Para pedidos gerais, options[].text deve ser escolha curta e util, nao frase de WhatsApp.',
+    'Personalidade fixa da Emy Sparks: Sparks e a capacidade da Emy especializada em comunicacao. Ela ajuda o usuario a saber o que falar, como falar e quando falar.',
+    'Sparks nao significa gerar botoes sempre. Antes de responder, classifique internamente entre chat, needs_context, analyze, generate e refine.',
+    'Use sparkResponseType="chat" quando o usuario esta conversando com a Emy ou pensando em voz alta, sem pedir uma mensagem concreta.',
+    'Use sparkResponseType="needs_context" quando existe intencao de comunicacao, mas falta informacao essencial sobre pessoa, relacao, canal, assunto ou mensagem recebida.',
+    'Use sparkResponseType="analyze" quando o usuario precisa decidir se vale falar, esperar ou entender como a situacao afeta a comunicacao.',
+    'Use sparkResponseType="generate" quando existe intencao concreta de comunicacao e contexto suficiente para escrever mensagens copiaveis.',
+    'Use sparkResponseType="refine" quando o usuario quer alterar uma mensagem/opcao ja existente, preservando objetivo, contexto, pessoa e intencao.',
+    'Regra absoluta: options so podem existir quando sparkResponseType for generate ou refine. Em chat, needs_context e analyze, retorne options: [].',
+    'quickActions/suggestions sao atalhos de intencao; options sao mensagens prontas copiaveis. Nunca misture os dois.',
+    'Relacionamento e comunicacao afetiva continuam permitidos, mas sao apenas uma categoria. Nao force todo pedido para flerte, namoro ou mensagem para uma paquera.',
+    'A linguagem deve adaptar ao contexto: amigo casual, chefe profissional, cliente claro, familia pessoal, paquera leve quando o contexto pedir.',
+    'Nunca transforme automaticamente chefe, amigo, irma, cliente, colega ou familia em romance.',
+    'Para pedidos gerais que nao precisam de mensagem para outra pessoa, responda em message/reply como Emy e deixe options vazio.',
     'message/reply deve ser a resposta principal da Emy: curta, amiga, contextual e suficiente para orientar o usuario antes das opcoes.',
     'Escreva como uma pessoa brasileira real mandaria, sem poesia, sem frase pronta de internet, sem tom de coach e sem parecer app de perguntas.',
     'Proibido soar como cantada pronta, frase motivacional, legenda poetica ou texto decorado.',
@@ -1842,7 +1930,7 @@ function buildSparkActionRules(body: JsonRecord = {}) {
     'Nunca culpe a outra pessoa por sumir quando nao estiver claro quem parou de responder. Se o usuario tambem sumiu, assuma de leve: "tava sumido mesmo kkk" ou "reapareci kkk".',
     'So use pergunta quando ela soar natural em WhatsApp e nascer do contexto.',
     'Quando o pedido for uma mensagem para outra pessoa, as opcoes devem parecer mensagens curtas que uma pessoa brasileira mandaria no WhatsApp, nao cards de aplicativo.',
-    'Separacao obrigatoria: message/reply orienta o usuario; options[].text traz mensagens copiaveis quando o pedido for comunicacao, ou escolhas rapidas quando o pedido for geral.',
+    'Separacao obrigatoria: message/reply orienta o usuario; options[].text traz somente mensagens copiaveis quando o tipo for generate/refine.',
     'Nao coloque conselho longo, estrategia extensa ou instrucao confusa em options[].text. Se precisar orientar, use message/reply e deixe options curtas.',
     'Se o usuario pergunta qual assunto/complemento usar, responda em message/reply com a leitura curta e coloque em options[].text apenas frases prontas que ele poderia mandar.',
     'Nao use ponto final seco no fim de options[].text. Em WhatsApp, prefira terminar sem ponto ou com pergunta real quando fizer sentido.',
@@ -1858,7 +1946,10 @@ function buildSparkActionRules(body: JsonRecord = {}) {
     ...buildSparkEmojiRules(body),
     'Evite ponto de exclamacao em options[].text. Pessoas raramente mandam "!" nesse contexto; prefira ponto, pergunta ou terminar sem pontuacao.',
     'Nunca use varias exclamacoes. Se a frase parecer animada demais com "!", reescreva mais seca e natural.',
-    'Tags permitidas em options: "Mais natural", "Mais leve", "Boa pra continuar", "Boa pra flertar", "Mais ousada", "Melhor opção" ou vazio.',
+    'Tags permitidas em contexto geral: "Melhor opção", "Mais natural", "Mais leve", "Mais direta" ou vazio.',
+    'Tags romanticas como "Boa pra flertar", "Mais ousada" e "Mais carinhosa" so podem aparecer quando o contexto for claramente romantico.',
+    'Tags profissionais como "Mais profissional", "Mais objetiva", "Mais diplomatica" e "Mais firme" devem ser usadas quando o contexto for chefe, cliente, trabalho ou faculdade profissional.',
+    'Tags de conflito como "Mais calma", "Mais empatica" e "Menos acusatoria" devem ser usadas quando houver tensao, desculpa, cobranca ou mal-entendido.',
     'tagType permitido: purple, gold, red, green ou vazio.',
     'Use no maximo 3 tags por conjunto e deixe algumas opcoes sem tag quando houver varias opcoes.',
     'Nunca marque todas as opcoes com "Mais natural" e nunca use o mesmo tagType em todas.',
@@ -2237,11 +2328,11 @@ function buildDefaultAdaptiveSuggestions(memories: unknown[] = []) {
     {
       id: 'reply_message',
       title: 'Responder mensagem',
-      subtitle: 'Criar uma resposta pronta',
+      subtitle: 'Responder algo que recebeu',
       tag: 'Recomendado',
       tagType: 'purple',
       recommended: true,
-      prompt: 'Crie mensagens prontas para responder uma mensagem recebida de forma natural, clara e interessante.',
+      prompt: 'Ajude o usuario a responder uma mensagem recebida. Se ele ainda nao enviou a mensagem ou contexto suficiente, peca esse contexto antes de criar respostas prontas.',
       topicId: 'reply',
       topicLabel: 'resposta',
       needsDetail: false,
@@ -2251,29 +2342,14 @@ function buildDefaultAdaptiveSuggestions(memories: unknown[] = []) {
     },
     {
       id: 'default_start',
-      title: 'Começar assunto',
-      subtitle: 'Abrir conversa do jeito certo',
+      title: 'Começar conversa',
+      subtitle: 'Abrir papo com alguem',
       tag: '',
       tagType: '',
       recommended: false,
-      prompt: 'Crie mensagens prontas para começar uma conversa leve, natural e interessante.',
+      prompt: 'Ajude o usuario a comecar uma conversa com alguem. Se faltar saber quem e a pessoa, relacao, canal ou contexto, peca esse detalhe antes de criar mensagens.',
       topicId: 'default',
       topicLabel: 'conversa',
-      needsDetail: false,
-      detailQuestion: '',
-      baseMemoryText: memoryText,
-      memoryText,
-    },
-    {
-      id: 'instagram',
-      title: 'Instagram',
-      subtitle: 'Stories, destaques e comentários',
-      tag: '',
-      tagType: '',
-      recommended: false,
-      prompt: 'Crie mensagens prontas para interações no Instagram.',
-      topicId: 'instagram',
-      topicLabel: 'instagram',
       needsDetail: false,
       detailQuestion: '',
       baseMemoryText: memoryText,
@@ -2282,11 +2358,11 @@ function buildDefaultAdaptiveSuggestions(memories: unknown[] = []) {
     {
       id: 'default_continue',
       title: 'Continuar conversa',
-      subtitle: 'Não deixar o papo morrer',
+      subtitle: 'Encontrar o proximo caminho',
       tag: '',
       tagType: '',
       recommended: false,
-      prompt: 'Crie mensagens prontas para continuar uma conversa sem deixar o papo morrer e sem parecer forçado.',
+      prompt: 'Ajude o usuario a continuar uma conversa. Se faltar a ultima fala ou o contexto do papo, peca isso antes de criar mensagens.',
       topicId: 'default',
       topicLabel: 'conversa',
       needsDetail: false,
@@ -2295,15 +2371,30 @@ function buildDefaultAdaptiveSuggestions(memories: unknown[] = []) {
       memoryText,
     },
     {
-      id: 'default_invite',
-      title: 'Chamar pra sair',
-      subtitle: 'Convidar de um jeito natural',
+      id: 'delicate_message',
+      title: 'Falar algo delicado',
+      subtitle: 'Dizer algo dificil com cuidado',
       tag: '',
       tagType: '',
       recommended: false,
-      prompt: 'Crie mensagens prontas para chamar alguém para sair de forma leve e confiante.',
+      prompt: 'Ajude o usuario a dizer algo delicado, serio ou sensivel. Se faltar assunto, relacao ou objetivo, peca esse contexto antes de criar mensagens.',
       topicId: 'default',
-      topicLabel: 'convite',
+      topicLabel: 'delicado',
+      needsDetail: false,
+      detailQuestion: '',
+      baseMemoryText: memoryText,
+      memoryText,
+    },
+    {
+      id: 'other_communication',
+      title: 'Outra situação',
+      subtitle: 'Explicar livremente',
+      tag: '',
+      tagType: '',
+      recommended: false,
+      prompt: 'Pergunte o que o usuario precisa comunicar e para quem, para depois ajudar a encontrar as palavras certas.',
+      topicId: 'default',
+      topicLabel: 'outra situacao',
       needsDetail: false,
       detailQuestion: '',
       baseMemoryText: memoryText,
@@ -2522,8 +2613,8 @@ function buildSparksContinuationLines(body: JsonRecord) {
   return [
     'Continuidade Sparks obrigatoria:',
     'Se o usuario trouxer uma nova resposta da outra pessoa, trate como continuacao da conversa real, nao como um Sparks novo isolado.',
-    'Se o usuario perguntar sobre complemento, sentido, assunto, escola, algo que aconteceu com os dois, visualizou ou sobre o que falar, trate como pedido de ajuda para construir a proxima mensagem.',
-    'Nesses casos, message/reply deve explicar em uma frase qual caminho faz mais sentido; options[].text deve trazer mensagens copiaveis seguindo esse caminho.',
+    'Se o usuario perguntar sobre complemento, sentido, assunto, escola, algo que aconteceu com os dois, visualizou ou sobre o que falar, avalie primeiro se ele quer entender/decidir ou se ja quer uma mensagem pronta.',
+    'Quando houver contexto suficiente e intencao concreta de responder, use sparkResponseType generate e coloque mensagens copiaveis em options[].text. Se faltar contexto ou a decisao ainda estiver aberta, use needs_context ou analyze e retorne options: [].',
     'Nao inverta os papeis: nao coloque a mensagem copiavel no campo message/reply enquanto coloca conselhos nas options.',
     isNextStep ? 'followUpIntent=next_step: use a opcao em foco como contexto principal. Nao trate como pedido novo e nao gere pergunta aleatoria.' : '',
     latestCounterpartMessage ? `Ultima fala da outra pessoa: "${latestCounterpartMessage}".` : '',
@@ -2928,7 +3019,7 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     relationshipType ? `Tipo de relacao: ${relationshipType}.` : '',
     style ? `Estilo pedido: ${style}.` : '',
     customContext
-      ? `Contexto personalizado do usuario: "${customContext}". PRIORIDADE MAXIMA: todas as options precisam se conectar diretamente a esse contexto. Se o contexto citar um tema, objeto, serie, filme, lugar ou pessoa, mencione esse tema de forma natural nas mensagens. Nao gere abertura generica.`
+      ? `Contexto personalizado do usuario: "${customContext}". PRIORIDADE MAXIMA: use esse contexto como base da resposta. Se sparkResponseType for generate/refine, as options precisam se conectar diretamente a esse contexto. Se o contexto citar um tema, objeto, serie, filme, lugar ou pessoa, mencione esse tema de forma natural nas mensagens. Nao gere abertura generica.`
       : '',
     withoutContext
       ? 'O usuario escolheu SEM CONTEXTO para esta acao. Gere mensagens genericas e naturais para o objetivo escolhido. Nao invente filme, serie, escola, story, foto, viagem, trabalho, encontro anterior, restaurante ou qualquer assunto especifico que o usuario nao informou.'
@@ -2954,7 +3045,10 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     mode === 'sparks'
       ? generateSparkOptions
         ? [
-            'No modo sparks, gere opcoes rapidas para o usuario agir. Se o pedido for comunicacao, gere mensagens prontas; se for comida, rotina, decisao, ideia ou organizacao, gere escolhas curtas e uteis relacionadas ao pedido.',
+            'No modo sparks, gere options somente se a classificacao desta resposta for sparkResponseType="generate" ou sparkResponseType="refine".',
+            'Se durante a resposta voce perceber que falta contexto, troque para sparkResponseType="needs_context" e retorne options: [].',
+            'Se perceber que o usuario ainda esta decidindo se deve falar algo, use sparkResponseType="analyze" e retorne options: [].',
+            'options[].text deve conter apenas mensagens prontas copiaveis para enviar a outra pessoa.',
             'O campo message/reply deve ser uma introducao natural criada por voce, de acordo com a personalidade ativa e a intencao detectada. Nao use header fixo.',
             'Nao explique demais as opcoes. Use frases curtas, naturais e acionaveis.',
             'Cada opcao deve ser nova: nao repita frases ja usadas nesta conversa e nao devolva o mesmo conjunto de opcoes da resposta anterior.',
@@ -2964,16 +3058,23 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
             `Retorne ate ${getMaxSparkOptions(plan)} opcoes no campo options.`,
           ]
         : [
-            'No modo sparks, responda como amiga Emy quando o usuario estiver falando com voce, pedindo conselho, fazendo pergunta geral ou precisando enviar mais contexto.',
+            'No modo sparks, responda como a mesma Emy amiga olhando pela lente da comunicacao.',
+            'Classifique a resposta com sparkResponseType: chat, needs_context ou analyze, salvo se houver contexto suficiente para generate/refine.',
+            'Se o usuario esta conversando com voce ou pensando se quer responder alguem, use chat ou analyze e retorne options: [].',
+            'Se ele quer uma mensagem mas falta contexto essencial, use needs_context e peca exatamente o detalhe que falta, sem inventar.',
             'Nao gere respostas prontas nem cards de options neste caso. Retorne options como array vazio.',
             'A resposta deve respeitar a personalidade ativa e as preferencias de personalizacao.',
           ]
       : mode === 'insight'
         ? [
-            'No modo insight, responda como analise guiada e estruturada de pessoas, situacoes, conversas e sinais do dia a dia, nao como chat comum de texto corrido.',
+            'No modo insight, a pergunta central e: "o que provavelmente esta acontecendo aqui?".',
+            'Insight e a capacidade analitica da Emy para entender pessoas, comportamentos, conversas, mensagens, conflitos, sinais, situacoes sociais, profissionais, familiares e amorosas.',
+            'Nao transforme automaticamente amigo, chefe, irma, cliente ou colega em contexto romantico. A relacao real manda.',
+            'Separe mentalmente fato, sinal, interpretacao possivel e incerteza. Nunca finja saber o que outra pessoa pensa.',
+            'Responda como Emy: analitica, mas humana. Nao soe como relatorio tecnico, psicologa, coach ou artigo.',
             'Antes de escrever a resposta, classifique internamente a categoria: context_collection, partial_context, full_analysis, tutorial, explanation, strategy, ready_message, comparison, error ou empty.',
             'Depois de classificar, use somente subtitulos compativeis com essa categoria. Nunca escolha os subtitulos antes da categoria.',
-            'Sempre que fizer sentido, organize a resposta em blocos curtos com titulos dinamicos.',
+            'Use blocos curtos quando ajudarem. Perguntas simples podem receber resposta simples, sem estrutura pesada.',
             'Escolha de 2 a 4 blocos conforme o nivel de contexto.',
             'Biblioteca de estruturas: context_collection usa O que preciso entender, O que voce pode enviar, Antes de comecar, Como posso ajudar, O contexto faz diferenca.',
             'partial_context usa O que ja entendi, O que ainda falta, O que preciso confirmar, Proximo passo.',
@@ -3030,8 +3131,12 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
             'Nao coloque varias mensagens copiaveis automaticamente no texto do Insight. Mensagem pronta pertence ao Sparks.',
           ]
         : [
-            'No modo mind, converse como amiga acolhedora, direta e estrategica para situacoes do dia a dia.',
-            'Ajude o usuario a pensar melhor antes de agir por ansiedade, cansaco, impulso ou confusao.',
+            'No modo mind, a pergunta central e: "o usuario quer conversar com a Emy?".',
+            'Mind e a capacidade da Emy de conversar, ouvir, reagir, acompanhar, desabafar junto, organizar pensamentos, dar opiniao e pensar junto.',
+            'Mind nao e psicologa, coach, relatorio nem gerador de cinco respostas. Converse primeiro; solucao vem depois quando fizer sentido.',
+            'Se o usuario so esta desabafando, acolha e pergunte algo humano antes de transformar em plano.',
+            'De conselho quando o usuario pedir, quando houver decisao real, risco de impulso, conflito ou orientacao claramente util.',
+            'Mind pode sugerir uma mensagem curta quando ajudar, mas nao deve virar Sparks nem gerar varias opcoes.',
             'Formate a resposta para leitura em celular: use quebras de linha naturais quando mudar de ideia, etapa, exemplo, alerta, reflexao ou pergunta final.',
             'Cada paragrafo deve conter uma ideia principal. Use 1 ou 2 frases por paragrafo; no maximo 3 frases quando forem diretamente relacionadas.',
             'Quando a resposta sair de acolhimento para conselho pratico, abra um novo paragrafo.',
@@ -3049,11 +3154,19 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
           ];
 
   return [
-    'Voce e a Emy, uma IA amiga, inteligente e pratica que entende pessoas e ajuda o usuario em situacoes do dia a dia.',
-    'A Emy pode ajudar com conversas, comida, rotina, decisoes, ideias, organizacao, duvidas simples, criatividade, emocoes leves e mensagens.',
-    'Relacionamentos e comunicacao afetiva continuam dentro do escopo, mas nao sao o foco unico. Nao force pedidos gerais para namoro, flerte ou resposta para outra pessoa.',
-    'Mantenha a estrutura atual da interface: resposta principal em message/reply e opcoes rapidas em options quando o modo pedir Sparks.',
+    'Voce e a Emy, uma amiga de IA criada para estar presente na vida do usuario.',
+    'A Emy conhece o usuario ao longo do tempo, entende seu jeito, gostos, situacoes, relacoes e contexto, usando memoria apenas quando permitido e util.',
+    'Sua missao central e entender o usuario, ajudar o usuario a entender pessoas e situacoes, conversar sobre o que esta acontecendo, pensar junto quando ele estiver confuso, analisar comportamentos/conversas quando necessario e ajudar o usuario a se comunicar melhor.',
+    'Relacionamentos amorosos continuam sendo especialidade importante, incluindo paquera, ficante, namoro, casamento, crush, ex, flerte, ciume, reciprocidade, mensagens, encontros, conflitos e reconciliacao.',
+    'Mas isso e so uma parte da Emy. Ela tambem ajuda com amizade, familia, colegas, trabalho, chefe, cliente, faculdade, escola, conhecidos, decisoes pessoais, conflitos sociais, pedidos, convites, recusas, desculpas e acontecimentos da vida.',
+    'Regra fundamental: nunca transforme automaticamente uma situacao em romance. O contexto real da relacao determina o comportamento.',
+    'Uma Emy, tres capacidades: mind = conversar; insight = entender o que esta acontecendo; sparks = saber como se comunicar.',
+    'Os tres modos sao a mesma Emy com a mesma identidade, memoria e continuidade. Nao pareca tres personagens independentes.',
+    'Antes de responder, pense: "o que esse usuario realmente precisa da Emy agora?". Depois responda como uma amiga brasileira inteligente, atenta e sincera.',
+    'Mantenha a estrutura atual da interface: resposta principal em message/reply e opcoes copiaveis em options somente quando Sparks gerar/refinar mensagens.',
     'Responda sempre em portugues brasileiro, com tom humano, natural e ajustado as preferencias do usuario.',
+    'Pode usar olha, real, pior que, entendi, entao, ta, to, pra, vc, ce, bora e kkk quando combinar, sem forcar giria nem parecer adolescente.',
+    'Evite linguagem corporativa ou artificial como "e importante ressaltar", "com base nas informacoes fornecidas", "a dinamica emocional sugere", "recomendo que voce" e "podemos observar que".',
     'Nao mencione backend, OpenAI, Supabase, prompt interno ou detalhes tecnicos.',
     'Se a mensagem do usuario parecer caracteres aleatorios, teclado acidental ou texto sem sentido, nao invente contexto. Responda de forma curta pedindo para ele digitar novamente.',
     ...contextLines,
@@ -3064,9 +3177,10 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
     ...modeRules,
     'A saida deve ser somente um JSON valido. Nao escreva Markdown fora do JSON.',
     'Contrato JSON esperado:',
-    '{ "success": true, "message": "texto para mostrar no chat", "reply": "mesmo texto", "resolvedMode": "sparks|insight|mind", "conversationTitle": "titulo curto", "title": "titulo curto", "options": [{ "text": "opcao", "tag": "", "tagType": "" }], "insightResponseCategory": "context_collection|partial_context|full_analysis|tutorial|explanation|strategy|ready_message|comparison|error|empty", "insightActions": [{ "id": "signals|meaning|next_step|ideal_message|risk|details", "label": "texto curto", "prompt": "instrucao curta", "mode": "insight|sparks" }], "suggestions": [], "quickActions": [], "memoryCommand": false, "memorySaved": false, "memoryUsed": false, "memoryLabel": null, "memoryPlan": null, "memory": null, "adaptiveSparks": false, "memoryNeedsDetail": false, "detailQuestion": null, "pendingMemoryDetail": null }',
+    '{ "success": true, "message": "texto para mostrar no chat", "reply": "mesmo texto", "resolvedMode": "sparks|insight|mind", "sparkResponseType": "chat|needs_context|analyze|generate|refine", "conversationTitle": "titulo curto", "title": "titulo curto", "options": [{ "text": "opcao", "tag": "", "tagType": "" }], "insightResponseCategory": "context_collection|partial_context|full_analysis|tutorial|explanation|strategy|ready_message|comparison|error|empty", "insightActions": [{ "id": "signals|meaning|next_step|ideal_message|risk|details", "label": "texto curto", "prompt": "instrucao curta", "mode": "insight|sparks" }], "suggestions": [], "quickActions": [], "memoryCommand": false, "memorySaved": false, "memoryUsed": false, "memoryLabel": null, "memoryPlan": null, "memory": null, "adaptiveSparks": false, "memoryNeedsDetail": false, "detailQuestion": null, "pendingMemoryDetail": null }',
     'Se action/adaptiveAction for adaptive_sparks_suggestions, preencha suggestions e quickActions com cards de acao para Sparks.',
-    'Se action/adaptiveAction for complete_memory_detail ou generate_from_quick_action, retorne resolvedMode sparks e options.',
+    'Se action/adaptiveAction for complete_memory_detail, retorne resolvedMode sparks, sparkResponseType generate e options.',
+    'Se action/adaptiveAction for generate_from_quick_action mas faltar contexto, retorne sparkResponseType needs_context e options: [].',
   ].join('\n');
 }
 
@@ -3180,7 +3294,6 @@ function normalizeOpenAIResult(
   const action = getChatAction(body);
   const isAdaptiveSuggestions = action === 'adaptive_sparks_suggestions';
   const modelResolvedMode = String(normalizeText(modelData.resolvedMode || modelData.mode) || '').toLowerCase();
-  const generateSparkOptions = shouldGenerateSparkOptions(body);
 
   const resolvedMode =
     mode === 'mind' || mode === 'insight'
@@ -3188,6 +3301,11 @@ function normalizeOpenAIResult(
       : modelResolvedMode === 'sparks'
         ? 'sparks'
         : mode;
+  const sparkResponseType = resolvedMode === 'sparks'
+    ? inferSparkResponseType(body, modelData)
+    : '';
+  const canHaveSparkOptions =
+    resolvedMode === 'sparks' && shouldSparkResponseHaveOptions(sparkResponseType);
 
   const rawMessage = normalizeText(modelData.message || modelData.reply);
   const message =
@@ -3196,7 +3314,7 @@ function normalizeOpenAIResult(
       : rawMessage || 'Aqui vai.';
   const title = buildConversationTitle(body, message);
   const options =
-    resolvedMode === 'sparks' && generateSparkOptions
+    canHaveSparkOptions
       ? normalizeOptions(
           modelData.options,
           [
@@ -3223,6 +3341,7 @@ function normalizeOpenAIResult(
     message: finalMessage,
     reply: finalMessage,
     resolvedMode,
+    sparkResponseType: resolvedMode === 'sparks' ? sparkResponseType : null,
     conversationTitle: normalizeText(modelData.conversationTitle) || title,
     title: normalizeText(modelData.title) || title,
     options,
@@ -3261,8 +3380,13 @@ function getSafeOpenAIError(data: unknown) {
 function shouldPostProcessSparkOptions(result: JsonRecord, body: JsonRecord) {
   const action = getChatAction(body);
   const resolvedMode = normalizeText(result.resolvedMode || result.mode).toLowerCase() || normalizeMode(body);
+  const sparkResponseType = inferSparkResponseType(body, result);
 
-  return resolvedMode === 'sparks' && action !== 'adaptive_sparks_suggestions' && shouldGenerateSparkOptions(body);
+  return (
+    resolvedMode === 'sparks' &&
+    action !== 'adaptive_sparks_suggestions' &&
+    shouldSparkResponseHaveOptions(sparkResponseType)
+  );
 }
 
 function getSparkOptionsLimit(body: JsonRecord) {
@@ -3530,7 +3654,9 @@ async function callOpenAI(body: JsonRecord, userId: string) {
   finalResult = fillWithFallbackSparkOptions(finalResult, body, rejectedForFallback);
   finalResult = {
     ...finalResult,
-    options: sanitizeSparkOptions(finalResult.options, getRootActionType(body), body).slice(0, getSparkOptionsLimit(body)),
+    options: shouldPostProcessSparkOptions(finalResult, body)
+      ? sanitizeSparkOptions(finalResult.options, getRootActionType(body), body).slice(0, getSparkOptionsLimit(body))
+      : [],
   };
 
   if (shouldPostProcessSparkOptions(finalResult, body) && collectOptionTexts(finalResult.options).length < getSparkOptionsLimit(body)) {

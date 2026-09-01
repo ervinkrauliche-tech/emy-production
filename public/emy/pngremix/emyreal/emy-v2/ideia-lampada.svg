@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="2000" viewBox="0 0 1024 2000" fill="none">
+  <defs>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(662 103) rotate(90) scale(92 92)">
+      <stop stop-color="#FFEFA6" stop-opacity="0.68"/>
+      <stop offset="0.46" stop-color="#D4AF37" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bulb" x1="626" y1="45" x2="697" y2="151" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF8C9"/>
+      <stop offset="0.52" stop-color="#F8D84D"/>
+      <stop offset="1" stop-color="#C88C13"/>
+    </linearGradient>
+    <linearGradient id="base" x1="640" y1="124" x2="683" y2="164" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7F0D5"/>
+      <stop offset="1" stop-color="#A98A42"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="585" y="15" width="154" height="176" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.22"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#F8D84D" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <g transform="translate(662 103) scale(0.5) translate(-662 -103)">
+    <circle cx="662" cy="103" r="92" fill="url(#glow)"/>
+    <g filter="url(#soft-shadow)">
+      <path d="M662 35c-31 0-56 24-56 54 0 18 8 32 20 44 8 8 12 16 14 27h44c2-11 6-19 14-27 12-12 20-26 20-44 0-30-25-54-56-54Z" fill="url(#bulb)" stroke="#FFF3A3" stroke-width="4"/>
+      <path d="M641 159h42v12c0 7-6 13-13 13h-16c-7 0-13-6-13-13v-12Z" fill="url(#base)" stroke="#F7E8A7" stroke-width="3"/>
+      <path d="M641 145h42M639 158h46M646 171h32" stroke="#8A6F33" stroke-width="5" stroke-linecap="round"/>
+      <path d="M661 128v-30m0 0c-10-11-24-8-24 4 0 12 16 14 24-4Zm0 0c10-11 24-8 24 4 0 12-16 14-24-4Z" stroke="#9A771B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+      <path d="M662 9v-24M722 31l17-17M746 89h24M602 31l-17-17M578 89h-24M707 165l14 18M617 165l-14 18" stroke="#F8D84D" stroke-width="9" stroke-linecap="round" opacity="0.76"/>
+      <path d="M628 63c8-12 21-18 35-18" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.58"/>
+    </g>
+  </g>
+</svg>

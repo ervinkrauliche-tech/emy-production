@@ -6,6 +6,7 @@ import {
   getEmyDayStateConfig,
 } from './emyDayState';
 import { emyLive2DModel } from './emyLive2DModel';
+import EmyStateSymbol from './EmyStateSymbol';
 
 const MOBILE_LAYOUT_QUERY = '(max-width: 767px)';
 const EMY_PHYSICAL_REACT_EVENT = 'emy:physical-react';
@@ -24,13 +25,37 @@ const SWIPE_HAIR_SETTLE_RETURN_MS = 220;
 const SWIPE_HAIR_SETTLE_IMPULSE = 0.55;
 const SWIPE_HAIR_SETTLE_RECOIL = 0.18;
 const EYE_OPEN_LAYERS = {
-  left: ['brancoesquerda.png', 'irisesquerda.png'],
-  right: ['brancodireita.png', 'irisdireita.png'],
+  left: [
+    'olho-principal-esq-branco.png',
+    'olho-principal-esq-iris.png',
+    'olho-principal-esq-cilios.png',
+  ],
+  right: [
+    'olho-principal-dir-branco.png',
+    'olho-principal-dir-iris.png',
+    'olho-principal-dir-cilios.png',
+  ],
 };
 const EYE_CLOSED_LAYERS = {
-  left: ['fechadoesq.png'],
-  right: ['fechadodir.png'],
+  left: ['olho-fechado-esq.png'],
+  right: ['olho-fechado-dir.png'],
 };
+const IRIS_LAYERS = new Set(['olho-principal-esq-iris.png', 'olho-principal-dir-iris.png']);
+const MOUTH_SHAPES = {
+  CLOSED: 'closed',
+  OPEN: 'open',
+  ROUND: 'round',
+  SMILE: 'smile',
+  TWIST: 'twist',
+  SAD: 'sad',
+};
+const SPEAKING_MOUTH_SHAPES = [
+  MOUTH_SHAPES.OPEN,
+  MOUTH_SHAPES.ROUND,
+  MOUTH_SHAPES.SMILE,
+  MOUTH_SHAPES.OPEN,
+  MOUTH_SHAPES.CLOSED,
+];
 function getViewportLayoutMode() {
   if (typeof window === 'undefined') return 'desktop';
 
@@ -54,6 +79,13 @@ function clamp(value, min, max) {
 
 function randomBetween(min, max) {
   return min + Math.random() * (max - min);
+}
+
+function pickSpeakingMouthShape(currentShape = MOUTH_SHAPES.CLOSED) {
+  const availableShapes = SPEAKING_MOUTH_SHAPES.filter((shape) => shape !== currentShape);
+  const nextIndex = Math.floor(Math.random() * availableShapes.length);
+
+  return availableShapes[nextIndex] || MOUTH_SHAPES.OPEN;
 }
 
 function isMouseFollowEnabled(mode) {
@@ -96,9 +128,7 @@ function isIdleMotionEnabled(mode) {
   return modes.includes(mode);
 }
 
-function getLayerFixedOffsetTransform(layer) {
-  const layerOffset = emyLive2DModel.pngRemix?.mouseFollow?.layerOffsets?.[layer];
-
+function getLayerOffsetTransform(layerOffset) {
   if (!layerOffset) return undefined;
 
   const offsetX = Number(layerOffset.x || 0);
@@ -111,9 +141,23 @@ function getLayerFixedOffsetTransform(layer) {
   return `translate3d(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px, 0) translate3d(${offsetXPercent.toFixed(2)}%, ${offsetYPercent.toFixed(2)}%, 0)`;
 }
 
+function getLayerFixedOffsetTransform(layer) {
+  return getLayerOffsetTransform(emyLive2DModel.pngRemix?.mouseFollow?.layerOffsets?.[layer]);
+}
+
+function getPoseLayerOffsetTransform(layer, poseConfig, layoutMode) {
+  const layerOffset = poseConfig?.layerOffsets?.[layer];
+  const modeLayerOffset = layerOffset?.[layoutMode] || layerOffset;
+
+  return getLayerOffsetTransform(modeLayerOffset);
+}
+
 function getLayerAlignmentTransform(layer, characterSize, poseConfig) {
   const alignment = emyLive2DModel.pngRemix?.layerAlignment;
-  const isPoseLayer = layer === poseConfig?.body || poseConfig?.frontLayers?.includes(layer);
+  const isPoseLayer =
+    layer === poseConfig?.body ||
+    poseConfig?.frontLayers?.includes(layer) ||
+    poseConfig?.overlayLayers?.includes(layer);
   const layerAlignment = isPoseLayer
     ? poseConfig?.alignment || alignment?.layers?.[layer]
     : alignment?.layers?.[layer];
@@ -223,16 +267,22 @@ function getLayerHairPhysicsTransform(layer, hairOffset, layoutMode) {
 }
 
 function getWholeBodyReactionTransform(bodyReaction) {
-  if (!bodyReaction.active || !bodyReaction.x) return '';
+  if (!bodyReaction.active) return '';
 
+  const pngRemix = emyLive2DModel.pngRemix;
+  const referenceHairLayer = pngRemix?.layers?.back?.[0] || 'cabeloatras.png';
   const referenceHairX = Number(
-    emyLive2DModel.pngRemix?.hairPhysics?.layers?.['cabeloatras.png']?.x || 1,
+    pngRemix?.hairPhysics?.layers?.[referenceHairLayer]?.x ||
+    pngRemix?.hairPhysics?.layers?.['cabeloatras.png']?.x ||
+    1,
   );
   const hairDirection = Math.sign(referenceHairX) || 1;
   const x = Number(bodyReaction.x) * hairDirection * 1.4;
-  const rotate = x * 0.012;
+  const y = Number(bodyReaction.y || 0);
+  const scale = Number(bodyReaction.scale || 1);
+  const rotate = Number(bodyReaction.rotate ?? x * 0.012);
 
-  return `translate3d(${x.toFixed(2)}px, 0, 0) rotate(${rotate.toFixed(3)}deg)`;
+  return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotate.toFixed(3)}deg)`;
 }
 
 function getCharacterReactionTransform(
@@ -399,6 +449,9 @@ function normalizePoseState(poseState) {
   const normalizedPose = String(poseState || '').trim().toLowerCase();
 
   if (normalizedPose === 'thinking') return 'thinking';
+  if (normalizedPose === 'idea') return 'idea';
+  if (normalizedPose === 'explaining') return 'explaining';
+  if (normalizedPose === 'waving') return 'waving';
 
   return 'default';
 }
@@ -416,6 +469,18 @@ function getPngRemixPoseConfig(dayStateConfig, poseState) {
   );
 }
 
+function getPoseLookOffset(poseConfig, layoutMode) {
+  const look = poseConfig?.look;
+  const modeLook = look?.[layoutMode] || look;
+
+  if (!modeLook) return { x: 0, y: 0 };
+
+  return {
+    x: Number(modeLook.x || 0),
+    y: Number(modeLook.y || 0),
+  };
+}
+
 function getPngRemixAccessoryLayer(pngRemix, poseState, emyMode) {
   const normalizedPose = normalizePoseState(poseState);
   const normalizedMode = normalizeEmyMode(emyMode);
@@ -424,8 +489,45 @@ function getPngRemixAccessoryLayer(pngRemix, poseState, emyMode) {
   return poseAccessories[normalizedMode] || pngRemix?.personalityAccessories?.[normalizedMode];
 }
 
+function getPngRemixMouthShapes(pngRemix) {
+  const layers = pngRemix?.layers || {};
+
+  return {
+    [MOUTH_SHAPES.CLOSED]: layers.mouthShapes?.closed || layers.mouthClosed,
+    [MOUTH_SHAPES.OPEN]: layers.mouthShapes?.open || layers.mouthOpen,
+    [MOUTH_SHAPES.ROUND]: layers.mouthShapes?.round || layers.mouthOpen,
+    [MOUTH_SHAPES.SMILE]: layers.mouthShapes?.smile || layers.mouthClosed,
+    [MOUTH_SHAPES.TWIST]: layers.mouthShapes?.twist || layers.mouthClosed,
+    [MOUTH_SHAPES.SAD]: layers.mouthShapes?.sad || layers.mouthClosed,
+  };
+}
+
+function getIdleMouthShape(normalizedPoseState, visualState) {
+  const normalizedVisualState = String(visualState || '').trim().toLowerCase();
+
+  if (normalizedVisualState === 'confused') return MOUTH_SHAPES.TWIST;
+  if (normalizedVisualState === 'sad') return MOUTH_SHAPES.SAD;
+  if (['idea', 'explaining', 'waving'].includes(normalizedPoseState)) return MOUTH_SHAPES.SMILE;
+
+  return MOUTH_SHAPES.CLOSED;
+}
+
 function getPreloadPngRemixLayers(pngRemix) {
   const layers = new Set();
+
+  Object.values(pngRemix?.layers || {}).forEach((layerGroup) => {
+    if (Array.isArray(layerGroup)) {
+      layerGroup.forEach((layer) => {
+        if (layer) layers.add(layer);
+      });
+    } else if (layerGroup && typeof layerGroup === 'object') {
+      Object.values(layerGroup).forEach((layer) => {
+        if (layer) layers.add(layer);
+      });
+    } else if (layerGroup) {
+      layers.add(layerGroup);
+    }
+  });
 
   Object.values(pngRemix?.dayStates || {}).forEach((dayStateConfig) => {
     if (dayStateConfig?.body) layers.add(dayStateConfig.body);
@@ -433,6 +535,9 @@ function getPreloadPngRemixLayers(pngRemix) {
     Object.values(dayStateConfig?.poses || {}).forEach((poseConfig) => {
       if (poseConfig?.body) layers.add(poseConfig.body);
       (poseConfig?.frontLayers || []).forEach((layer) => {
+        if (layer) layers.add(layer);
+      });
+      (poseConfig?.overlayLayers || []).forEach((layer) => {
         if (layer) layers.add(layer);
       });
     });
@@ -455,6 +560,7 @@ export default function EmyLive2DCharacter({
   speaking = false,
   emyMode = 'sparks',
   poseState = 'default',
+  visualState = 'idle',
   className = '',
   style = {},
 }) {
@@ -468,6 +574,7 @@ export default function EmyLive2DCharacter({
   const blinkTimeoutRef = useRef(0);
   const blinkEndTimeoutRef = useRef(0);
   const scheduleBlinkRef = useRef(null);
+  const poseLookTimeoutRef = useRef(0);
   const physicalReactionRafRef = useRef(0);
   const physicalReactionTimeoutRef = useRef(0);
   const physicalReactionResetTimeoutRef = useRef(0);
@@ -493,14 +600,22 @@ export default function EmyLive2DCharacter({
     active: false,
     smooth: false,
   });
-  const [bodyReaction, setBodyReaction] = useState({ x: 0, active: false });
+  const [bodyReaction, setBodyReaction] = useState({
+    x: 0,
+    y: 0,
+    scale: 1,
+    rotate: 0,
+    active: false,
+  });
   const [physicalReaction, setPhysicalReaction] = useState({ active: false, direction: 1 });
   const [closedEyes, setClosedEyes] = useState({ left: false, right: false });
-  const [mouthOpen, setMouthOpen] = useState(false);
+  const [mouthShape, setMouthShape] = useState(MOUTH_SHAPES.CLOSED);
+  const [poseLookActive, setPoseLookActive] = useState(false);
   const [characterSize, setCharacterSize] = useState({ width: 0, height: 0 });
   const pngRemix = emyLive2DModel.pngRemix;
   const dayStateConfig = getEmyDayStateConfig(pngRemix, dayState);
   const layout = getPngRemixLayout(layoutMode);
+  const stateSymbolAnchor = pngRemix?.stateSymbol?.[layoutMode] || pngRemix?.stateSymbol?.mobile || {};
   const baseTransform = style.transform || '';
   const characterReactionTransform = getCharacterReactionTransform(
     physicalReaction,
@@ -508,7 +623,20 @@ export default function EmyLive2DCharacter({
     playDragOffset,
   );
   const wholeBodyReactionTransform = getWholeBodyReactionTransform(bodyReaction);
+  const normalizedPoseState = normalizePoseState(poseState);
+  const poseLookLocked = normalizedPoseState === 'thinking';
   const poseConfig = getPngRemixPoseConfig(dayStateConfig, poseState);
+  const mouthShapes = getPngRemixMouthShapes(pngRemix);
+  const activeMouthShape = speaking
+    ? mouthShape
+    : getIdleMouthShape(normalizedPoseState, visualState);
+  const poseLookOffset = poseLookActive
+    ? getPoseLookOffset(poseConfig, layoutMode)
+    : { x: 0, y: 0 };
+  const effectiveMouseOffset = {
+    x: clamp(mouseOffset.x + poseLookOffset.x, -1, 1),
+    y: clamp(mouseOffset.y + poseLookOffset.y, -1, 1),
+  };
   const bodyLayer = poseConfig.body;
   const accessoryLayer = getPngRemixAccessoryLayer(pngRemix, poseState, emyMode);
   const pngRemixLayers = pngRemix?.enabled
@@ -521,14 +649,17 @@ export default function EmyLive2DCharacter({
         layer,
         visible: isOpenEyeLayerVisible(layer, closedEyes),
       })),
-      { layer: pngRemix.layers?.mouthClosed, visible: !mouthOpen },
-      { layer: pngRemix.layers?.mouthOpen, visible: mouthOpen },
       ...(pngRemix.layers?.eyesClosed || []).map((layer) => ({
         layer,
         visible: isClosedEyeLayerVisible(layer, closedEyes),
       })),
+      ...Object.entries(mouthShapes).map(([shape, layer]) => ({
+        layer,
+        visible: shape === activeMouthShape,
+      })),
       ...(poseConfig.frontLayers || []).map((layer) => ({ layer, visible: true })),
       ...(pngRemix.layers?.front || []).map((layer) => ({ layer, visible: true })),
+      ...(poseConfig.overlayLayers || []).map((layer) => ({ layer, visible: true })),
     ].filter(({ layer }) => Boolean(layer))
     : [];
   const triggerBodyTouchReaction = () => {
@@ -548,16 +679,23 @@ export default function EmyLive2DCharacter({
       hairPhysicsReleaseTimeoutRef.current = 0;
     }
 
-    const firstSway = (Math.random() < 0.5 ? -1 : 1) * randomBetween(0.32, 0.56);
-    const secondSway = -firstSway * randomBetween(0.35, 0.5);
+    const direction = Math.random() < 0.5 ? -1 : 1;
+    const firstSway = direction * randomBetween(0.34, 0.52);
+    const secondSway = -firstSway * randomBetween(0.28, 0.42);
 
     setHairPhysicsOffset({
-      x: firstSway,
+      x: firstSway * 1.15,
       y: 0,
       active: true,
       smooth: true,
     });
-    setBodyReaction({ x: firstSway, active: true });
+    setBodyReaction({
+      x: firstSway,
+      y: -2.2,
+      scale: 1.012,
+      rotate: direction * 0.16,
+      active: true,
+    });
 
     bodyTouchReactionTimeoutRef.current = window.setTimeout(() => {
       setHairPhysicsOffset({
@@ -566,21 +704,65 @@ export default function EmyLive2DCharacter({
         active: true,
         smooth: true,
       });
-      setBodyReaction({ x: secondSway, active: true });
+      setBodyReaction({
+        x: secondSway,
+        y: 1.05,
+        scale: 0.997,
+        rotate: -direction * 0.07,
+        active: true,
+      });
       bodyTouchReactionTimeoutRef.current = 0;
     }, BODY_TOUCH_REACTION_MS);
 
     bodyTouchReactionResetTimeoutRef.current = window.setTimeout(() => {
       setHairPhysicsOffset({ x: 0, y: 0, active: false, smooth: true });
-      setBodyReaction({ x: 0, active: true });
+      setBodyReaction({ x: 0, y: 0, scale: 1, rotate: 0, active: true });
       bodyTouchReactionResetTimeoutRef.current = 0;
 
       bodyTouchReactionFinishTimeoutRef.current = window.setTimeout(() => {
-        setBodyReaction({ x: 0, active: false });
+        setBodyReaction({ x: 0, y: 0, scale: 1, rotate: 0, active: false });
         bodyTouchReactionFinishTimeoutRef.current = 0;
       }, BODY_TOUCH_REACTION_FINISH_MS);
     }, BODY_TOUCH_REACTION_RESET_MS);
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    if (poseLookTimeoutRef.current) {
+      window.clearTimeout(poseLookTimeoutRef.current);
+      poseLookTimeoutRef.current = 0;
+    }
+
+    setPoseLookActive(false);
+
+    if (!poseLookLocked) {
+      return undefined;
+    }
+
+    clickTargetRef.current = null;
+    mouseTargetRef.current = { x: 0, y: 0 };
+    mouseCurrentRef.current = { x: 0, y: 0 };
+    renderedMouseOffsetRef.current = { x: 0, y: 0 };
+    setMouseOffset({ x: 0, y: 0 });
+
+    if (clickReleaseTimeoutRef.current) {
+      window.clearTimeout(clickReleaseTimeoutRef.current);
+      clickReleaseTimeoutRef.current = 0;
+    }
+
+    poseLookTimeoutRef.current = window.setTimeout(() => {
+      setPoseLookActive(true);
+      poseLookTimeoutRef.current = 0;
+    }, 120);
+
+    return () => {
+      if (poseLookTimeoutRef.current) {
+        window.clearTimeout(poseLookTimeoutRef.current);
+        poseLookTimeoutRef.current = 0;
+      }
+    };
+  }, [poseLookLocked, layoutMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -693,6 +875,7 @@ export default function EmyLive2DCharacter({
     }
     if (!pngRemix?.enabled || typeof window === 'undefined') return;
     if (layoutMode !== 'mobile') return;
+    if (poseLookLocked) return;
     if (playDragActiveRef.current || playDragPendingRef.current) return;
 
     const point = getEventClientPoint(event);
@@ -893,7 +1076,7 @@ export default function EmyLive2DCharacter({
       window.removeEventListener('mousedown', handleCapturedPress, true);
       window.removeEventListener('touchstart', handleCapturedPress, true);
     };
-  }, [layoutMode, pngRemix?.enabled]);
+  }, [layoutMode, pngRemix?.enabled, poseLookLocked]);
 
   useEffect(() => {
     if (!pngRemix?.enabled || typeof window === 'undefined') return undefined;
@@ -1094,7 +1277,7 @@ export default function EmyLive2DCharacter({
       bodyTouchReactionTimeoutRef.current = 0;
       bodyTouchReactionResetTimeoutRef.current = 0;
       bodyTouchReactionFinishTimeoutRef.current = 0;
-      setBodyReaction({ x: 0, active: false });
+      setBodyReaction({ x: 0, y: 0, scale: 1, rotate: 0, active: false });
       if (blinkTimeoutRef.current) window.clearTimeout(blinkTimeoutRef.current);
       if (blinkEndTimeoutRef.current) window.clearTimeout(blinkEndTimeoutRef.current);
       blinkTimeoutRef.current = 0;
@@ -1104,7 +1287,7 @@ export default function EmyLive2DCharacter({
 
   useEffect(() => {
     if (!speaking || typeof window === 'undefined') {
-      setMouthOpen(false);
+      setMouthShape(MOUTH_SHAPES.CLOSED);
       return undefined;
     }
 
@@ -1114,8 +1297,8 @@ export default function EmyLive2DCharacter({
     const tick = () => {
       if (cancelled) return;
 
-      setMouthOpen((current) => !current);
-      timeoutId = window.setTimeout(tick, randomBetween(90, 150));
+      setMouthShape((current) => pickSpeakingMouthShape(current));
+      timeoutId = window.setTimeout(tick, randomBetween(85, 145));
     };
 
     tick();
@@ -1123,13 +1306,13 @@ export default function EmyLive2DCharacter({
     return () => {
       cancelled = true;
       if (timeoutId) window.clearTimeout(timeoutId);
-      setMouthOpen(false);
+      setMouthShape(MOUTH_SHAPES.CLOSED);
     };
   }, [speaking]);
 
   useEffect(() => {
-    const mouseFollowEnabled = isMouseFollowEnabled(layoutMode);
-    const clickLookEnabled = isClickLookEnabled(layoutMode);
+    const mouseFollowEnabled = isMouseFollowEnabled(layoutMode) && !poseLookLocked;
+    const clickLookEnabled = isClickLookEnabled(layoutMode) && !poseLookLocked;
 
     if (typeof window === 'undefined' || (!mouseFollowEnabled && !clickLookEnabled)) {
       mouseTargetRef.current = { x: 0, y: 0 };
@@ -1153,8 +1336,13 @@ export default function EmyLive2DCharacter({
       if (!point) return null;
 
       const rect = characterRef.current?.getBoundingClientRect();
-      const originX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
-      const originY = rect ? rect.top + rect.height * 0.42 : window.innerHeight / 2;
+      const lookOriginConfig = pngRemix?.mouseFollow?.lookOrigin?.[layoutMode] ||
+        pngRemix?.mouseFollow?.lookOrigin ||
+        {};
+      const originXRatio = Number(lookOriginConfig.x ?? 0.5);
+      const originYRatio = Number(lookOriginConfig.y ?? 0.24);
+      const originX = rect ? rect.left + rect.width * originXRatio : window.innerWidth / 2;
+      const originY = rect ? rect.top + rect.height * originYRatio : window.innerHeight / 2;
 
       return {
         x: clamp((point.clientX - originX) / Math.max(window.innerWidth * 0.45, 1), -1, 1),
@@ -1322,7 +1510,7 @@ export default function EmyLive2DCharacter({
       mobileLookPressActiveRef.current = false;
       setMouseOffset({ x: 0, y: 0 });
     };
-  }, [layoutMode, pngRemix?.mouseFollow?.smoothing]);
+  }, [layoutMode, pngRemix?.mouseFollow?.smoothing, poseLookLocked]);
 
   if (!pngRemix?.enabled) return null;
 
@@ -1370,9 +1558,20 @@ export default function EmyLive2DCharacter({
           (() => {
             const fixedOffsetTransform = getLayerFixedOffsetTransform(layer);
             const alignmentTransform = getLayerAlignmentTransform(layer, characterSize, poseConfig);
+            const poseLayerOffsetTransform = getPoseLayerOffsetTransform(
+              layer,
+              poseConfig,
+              layoutMode,
+            );
+            const layerEffectiveMouseOffset = poseLookLocked && IRIS_LAYERS.has(layer)
+              ? {
+                  x: clamp(mouseOffset.x + poseLookOffset.x * 0.48, -1, 1),
+                  y: clamp(mouseOffset.y + poseLookOffset.y * 0.82, -1, 1),
+                }
+              : effectiveMouseOffset;
             const mouseFollowTransform = getLayerMouseFollowTransform(
               layer,
-              mouseOffset,
+              layerEffectiveMouseOffset,
               layoutMode,
             );
             const hairPhysicsTransform = getLayerHairPhysicsTransform(
@@ -1387,6 +1586,7 @@ export default function EmyLive2DCharacter({
             const layerTransform = [
               fixedOffsetTransform,
               alignmentTransform,
+              poseLayerOffsetTransform,
               layerMouseTransform,
               hairPhysicsTransform,
             ].filter(Boolean).join(' ') || undefined;
@@ -1437,6 +1637,11 @@ export default function EmyLive2DCharacter({
             );
           })()
         ))}
+        <EmyStateSymbol
+          state={visualState}
+          anchor={stateSymbolAnchor}
+          counterScale={layout.scale}
+        />
     </div>
   );
 }

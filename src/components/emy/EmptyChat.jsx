@@ -35,46 +35,52 @@ const MODE_CONFIG = {
       },
       {
         id: 'read_signals',
-        label: 'Ela demonstrou interesse?',
+        label: 'Demonstrou interesse?',
         subtitle: 'Ler abertura e distância',
-        prompt: 'Peça para o usuário enviar a mensagem, conversa ou situação concreta antes de dizer se ela demonstrou interesse.',
+        prompt: 'Peça para o usuário enviar a mensagem, conversa ou situação concreta antes de dizer se a pessoa demonstrou interesse.',
       },
       {
         id: 'read_intent',
-        label: 'O que ela quis dizer?',
+        label: 'O que quis dizer?',
         subtitle: 'Interpretar a mensagem',
-        prompt: 'Peça para o usuário colar a mensagem dela ou explicar o contexto antes de interpretar o que ela quis dizer.',
+        prompt: 'Peça para o usuário colar a mensagem da pessoa ou explicar o contexto antes de interpretar o que ela quis dizer.',
       },
     ],
   },
 
   sparks: {
-    greeting: 'Vamos fazer ela responder',
-    sub: 'Escolhe uma ideia e eu crio mensagens prontas',
+    greeting: 'O que você quer comunicar?',
+    sub: 'Me manda o contexto ou escolhe um caminho',
     shortcuts: [
       {
-        id: 'puxar_assunto',
-        label: 'Boa pra começar',
-        subtitle: 'Começar uma conversa leve',
-        prompt: 'Me dê ideias para puxar assunto com ela.',
-      },
-      {
         id: 'responder',
-        label: 'Manter o interesse',
-        subtitle: 'Continuar sem deixar morrer',
-        prompt: 'Me ajuda a continuar a conversa com ela de forma natural.',
+        label: 'Responder mensagem',
+        subtitle: 'Criar resposta para algo recebido',
+        prompt: 'Ajude o usuário a responder uma mensagem recebida. Se ele ainda não enviou a mensagem ou contexto suficiente, peça esse contexto antes de criar respostas prontas.',
       },
       {
-        id: 'convidar',
-        label: 'Chamar pra sair',
-        subtitle: 'Convidar de um jeito natural',
-        prompt: 'Me dê formas de convidar ela para sair.',
+        id: 'puxar_assunto',
+        label: 'Começar conversa',
+        subtitle: 'Abrir um papo com alguém',
+        prompt: 'Ajude o usuário a começar uma conversa com alguém. Se faltar saber quem é a pessoa, relação, canal ou contexto, peça esse detalhe antes de criar mensagens.',
       },
       {
-        id: 'cantadas',
-        label: 'Mais ousado',
-        subtitle: 'Com mais atitude',
-        prompt: 'Me dê cantadas criativas para usar com ela.',
+        id: 'continuar',
+        label: 'Continuar conversa',
+        subtitle: 'Encontrar o próximo caminho',
+        prompt: 'Ajude o usuário a continuar uma conversa. Se faltar a última fala ou o contexto do papo, peça isso antes de criar mensagens.',
+      },
+      {
+        id: 'delicado',
+        label: 'Falar algo delicado',
+        subtitle: 'Dizer algo difícil com cuidado',
+        prompt: 'Ajude o usuário a dizer algo delicado, sério ou sensível. Se faltar assunto, relação ou objetivo, peça esse contexto antes de criar mensagens.',
+      },
+      {
+        id: 'outra_situacao',
+        label: 'Outra situação',
+        subtitle: 'Encontrar as palavras certas',
+        prompt: 'Pergunte o que o usuário precisa comunicar e para quem, para depois ajudar a encontrar as palavras certas.',
       },
     ],
   },
@@ -184,62 +190,62 @@ const MIND_EXTRA_ACTIONS = [
 const DEFAULT_ADAPTIVE_SPARKS = [
   {
     id: 'adaptive_default_recommended',
-    title: 'Boa pra começar',
-    subtitle: 'Começar uma conversa leve',
+    title: 'Responder mensagem',
+    subtitle: 'Criar resposta para algo recebido',
     tag: 'Recomendado',
     tagType: 'purple',
     recommended: true,
-    prompt: 'Crie mensagens prontas para começar uma conversa leve, natural e interessante.',
-    topicId: 'default',
-    topicLabel: 'conversa',
+    prompt: 'Ajude o usuário a responder uma mensagem recebida. Se ele ainda não enviou a mensagem ou contexto suficiente, peça esse contexto antes de criar respostas prontas.',
+    topicId: 'reply',
+    topicLabel: 'resposta',
     needsDetail: false,
   },
   {
     id: 'adaptive_default_continue',
-    title: 'Manter o interesse',
-    subtitle: 'Continuar sem deixar morrer',
+    title: 'Começar conversa',
+    subtitle: 'Abrir papo com alguém',
     tag: '',
     tagType: '',
     recommended: false,
-    prompt: 'Crie mensagens prontas para manter o interesse em uma conversa sem parecer forçado.',
+    prompt: 'Ajude o usuário a começar uma conversa com alguém. Se faltar saber quem é a pessoa, relação, canal ou contexto, peça esse detalhe antes de criar mensagens.',
     topicId: 'default',
     topicLabel: 'conversa',
     needsDetail: false,
   },
   {
     id: 'adaptive_default_invite',
-    title: 'Chamar pra sair',
-    subtitle: 'Convidar de um jeito natural',
+    title: 'Continuar conversa',
+    subtitle: 'Encontrar o próximo caminho',
     tag: '',
     tagType: '',
     recommended: false,
-    prompt: 'Crie mensagens prontas para chamar alguém para sair de forma leve e confiante.',
+    prompt: 'Ajude o usuário a continuar uma conversa. Se faltar a última fala ou o contexto do papo, peça isso antes de criar mensagens.',
     topicId: 'default',
-    topicLabel: 'convite',
+    topicLabel: 'conversa',
     needsDetail: false,
   },
   {
     id: 'adaptive_default_bold',
-    title: 'Mais ousado',
-    subtitle: 'Com mais atitude',
+    title: 'Falar algo delicado',
+    subtitle: 'Dizer algo difícil com cuidado',
     tag: '',
     tagType: '',
     recommended: false,
-    prompt: 'Crie mensagens prontas com tom mais ousado, confiante e natural, sem exagerar.',
+    prompt: 'Ajude o usuário a dizer algo delicado, sério ou sensível. Se faltar assunto, relação ou objetivo, peça esse contexto antes de criar mensagens.',
     topicId: 'default',
-    topicLabel: 'ousadia',
+    topicLabel: 'delicado',
     needsDetail: false,
   },
   {
     id: 'adaptive_default_style',
-    title: 'Do seu jeito',
-    subtitle: 'Mais natural para o seu estilo',
+    title: 'Outra situação',
+    subtitle: 'Explicar livremente',
     tag: '',
     tagType: '',
     recommended: false,
-    prompt: 'Crie mensagens prontas adaptadas ao meu estilo, naturais e fáceis de enviar.',
+    prompt: 'Pergunte o que o usuário precisa comunicar e para quem, para depois ajudar a encontrar as palavras certas.',
     topicId: 'default',
-    topicLabel: 'estilo',
+    topicLabel: 'outra situacao',
     needsDetail: false,
   },
 ];
@@ -587,14 +593,14 @@ function AdaptiveSparksEmptyState({
           className="text-center text-[18px] font-semibold leading-tight"
           style={{ color: '#F5F7FB', letterSpacing: '-0.02em' }}
         >
-          Vamos fazer ela responder
+          O que você quer comunicar?
         </p>
 
         <p
           className="text-center text-[12px] mt-1.5 leading-snug"
           style={{ color: 'rgba(160,165,180,0.55)' }}
         >
-          A Emy adapta as ideias ao que ela lembra de você.
+          A Emy entende o contexto antes de sugerir o que dizer.
         </p>
       </motion.div>
 

@@ -981,7 +981,7 @@ export default function Subscription() {
       >
         <div
           data-emy-feed-swipe-surface="true"
-          className="flex-1 overflow-y-auto hide-scrollbar relative z-10 pb-6"
+          className="flex-1 overflow-y-auto hide-scrollbar relative z-10 pb-[calc(96px+env(safe-area-inset-bottom))] md:pb-6"
           style={{ touchAction: 'pan-y' }}
         >
           <SubscriptionHeader tab={tab} user={user} />

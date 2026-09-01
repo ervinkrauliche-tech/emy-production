@@ -320,8 +320,7 @@ function MobilePersistentRail({
     : 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
   const getPanelPaddingTop = (key) => {
     if (key === 'chat') return 0;
-    if (key === 'settings' || key === 'chats') return 'calc(var(--emy-safe-top) + 148px)';
-    return 'calc(var(--emy-safe-top) + 76px)';
+    return 'calc(var(--emy-safe-top) + 12px)';
   };
 
   return (

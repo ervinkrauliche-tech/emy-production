@@ -43,7 +43,104 @@ import {
 } from '@/components/emy/emyDayState';
 import { emyLive2DModel } from '@/components/emy/emyLive2DModel';
 import { speakEmy, stopEmySpeech } from '@/components/emy/emyVoice';
-import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText } from 'lucide-react';
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText } from 'lucide-react';
+
+const EMY_SCENE_SKY_BACKGROUNDS = {
+  morning: '/emy/scenes/sky-morning.jpg',
+  afternoon: '/emy/scenes/sky-afternoon.jpg',
+  night: '/emy/scenes/sky-night.jpg',
+};
+
+const EMY_SCENE_SKY_DESKTOP_BACKGROUNDS = {
+  morning: '/emy/scenes/sky-morning-pc.png',
+  afternoon: '/emy/scenes/sky-afternoon-pc.png',
+  night: '/emy/scenes/sky-night-pc.png',
+};
+
+const EMY_SCENE_ROOM_BACKGROUNDS = {
+  morning: '/emy/scenes/room-morning.png',
+  afternoon: '/emy/scenes/room-afternoon.png',
+  night: '/emy/scenes/room-night.png',
+};
+
+const EMY_SCENE_HISTORY_TITLE_STYLES = {
+  morning: {
+    color: '#5E4318',
+    textShadow: '0 1px 0 rgba(255,244,214,0.82), 0 3px 14px rgba(255,255,255,0.48)',
+  },
+  afternoon: {
+    color: '#172033',
+    textShadow: '0 1px 0 rgba(255,255,255,0.72), 0 3px 16px rgba(255,255,255,0.34)',
+  },
+  night: {
+    color: 'rgba(247,248,252,0.94)',
+    textShadow: '0 3px 16px rgba(0,0,0,0.58), 0 0 18px rgba(167,139,250,0.18)',
+  },
+};
+
+const SCENE_HISTORY_OPEN_THRESHOLD = 0.58;
+const SCENE_HISTORY_ACTION_FADE_PROGRESS = 0.30;
+const SHOW_EMY_SCENE_CHARACTER = true;
+const SCENE_INTRO_MESSAGES = [
+  {
+    id: 'default',
+    text: 'O que vamos fazer?',
+    subtitle: 'Escolha uma opção ou fale comigo.',
+    chunks: ['O que', 'O que vamos', 'O que vamos fazer?'],
+    pose: 'explaining',
+  },
+];
+const SCENE_INTRO_START_DELAY_MS = 320;
+const SCENE_INTRO_CHUNK_DELAY_MS = 430;
+const SCENE_INTRO_SUBTITLE_DELAY_MS = 260;
+const SCENE_INITIAL_PRIMARY_ACTION_IDS = new Set([
+  'reply_message',
+  'default_start',
+  'default_continue',
+]);
+const SCENE_INITIAL_TONE_ACTION_IDS = new Set([
+  'delicate_message',
+  'other_communication',
+]);
+const EMY_CHAT_LAYOUT = {
+  centered: {
+    mode: 'centered',
+    transform: 'translate3d(clamp(-18px, -3vw, -8px), 0, 0) scale(1.08)',
+    width: 'min(98vw, 440px)',
+    height: 'clamp(410px, 72dvh, 760px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 36px)',
+    messageLift: {
+      withHistory: '-26dvh',
+      withoutHistory: '-28dvh',
+    },
+    recentHistoryLift: '7dvh',
+  },
+  options: {
+    mode: 'options',
+    transform: 'translate3d(clamp(-128px, -22vw, -74px), 0, 0) scale(0.86)',
+    width: 'min(98vw, 440px)',
+    height: 'clamp(410px, 72dvh, 760px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 58px)',
+    messageLift: {
+      withHistory: '-4dvh',
+      withoutHistory: '-6dvh',
+    },
+    recentHistoryLift: '5dvh',
+  },
+};
+const EMY_CHAT_LAYOUT_EASING = 'cubic-bezier(0.22, 0.8, 0.25, 1)';
+const AFTERNOON_EMY_POSES = [
+  { id: 'default', label: 'Normal' },
+  { id: 'thinking', label: 'Pensando' },
+  { id: 'idea', label: 'Ideia' },
+  { id: 'explaining', label: 'Explicando' },
+  { id: 'waving', label: 'Tchauzinho' },
+];
+
+const clampSceneHistoryProgress = (value) => {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+};
 
 const DESKTOP_CENTERED_START_STYLE = {
   width: '100%',
@@ -88,36 +185,55 @@ const SIGNUP_WELCOME_ACTIONS = [
   },
 ];
 
-const SCENE_SPARK_REFINE_STYLES = [
-  {
-    id: 'mais_natural',
-    label: 'Mais natural',
-    shortLabel: 'Natural',
-    color: '#D4AF37',
-    instruction: 'reescreva de um jeito mais natural, brasileiro e de WhatsApp, mantendo a intencao principal',
-  },
-  {
-    id: 'mais_leve',
-    label: 'Mais leve',
-    shortLabel: 'Leve',
-    color: '#6EE7B7',
-    instruction: 'deixe mais leve, casual e facil de responder, sem parecer forcado',
-  },
-  {
-    id: 'boa_pra_flertar',
-    label: 'Boa pra flertar',
-    shortLabel: 'Flertar',
+function createSceneSparkRefinement(id, label, instruction, shortLabel = '') {
+  return {
+    id,
+    label,
+    shortLabel: shortLabel || label,
     color: '#C4B5FD',
-    instruction: 'deixe melhor para flertar de forma sutil, natural e brasileira, sem declaracao exagerada',
-  },
-  {
-    id: 'mais_engracada',
-    label: 'Mais engracada',
-    shortLabel: 'Engracada',
-    color: '#FCD34D',
-    instruction: 'deixe mais engracada e leve, com humor brasileiro natural, sem forcar piada',
-  },
-];
+    instruction,
+  };
+}
+
+const SCENE_SPARK_REFINEMENT_GROUPS = {
+  general: [
+    createSceneSparkRefinement('mais_natural', 'Mais natural', 'reescreva de um jeito mais natural, brasileiro e de WhatsApp, mantendo a intencao principal', 'Natural'),
+    createSceneSparkRefinement('mais_curta', 'Mais curta', 'encurte mantendo o sentido, a intencao e o ritmo natural da mensagem', 'Curta'),
+    createSceneSparkRefinement('mais_direta', 'Mais direta', 'deixe mais direta, clara e sem rodeios, sem ficar seca demais', 'Direta'),
+    createSceneSparkRefinement('mais_leve', 'Mais leve', 'deixe mais leve, casual e facil de responder, sem parecer forcado', 'Leve'),
+  ],
+  romantic: [
+    createSceneSparkRefinement('mais_natural', 'Mais natural', 'reescreva de um jeito mais natural, brasileiro e de WhatsApp, mantendo a intencao principal', 'Natural'),
+    createSceneSparkRefinement('mais_curta', 'Mais curta', 'encurte mantendo o sentido, a intencao e o ritmo natural da mensagem', 'Curta'),
+    createSceneSparkRefinement('mais_flertando', 'Mais flertando', 'deixe com flerte leve e natural, sem cantada pronta e sem exagerar', 'Flertando'),
+    createSceneSparkRefinement('mais_ousada', 'Mais ousada', 'deixe mais ousada, mas ainda natural, respeitosa e sem parecer declaracao pesada', 'Ousada'),
+    createSceneSparkRefinement('mais_carinhosa', 'Mais carinhosa', 'deixe mais carinhosa e proxima, sem ficar melosa ou intensa demais', 'Carinhosa'),
+    createSceneSparkRefinement('mais_sutil', 'Mais sutil', 'deixe mais sutil, deixando espaco para a outra pessoa responder', 'Sutil'),
+  ],
+  friendship: [
+    createSceneSparkRefinement('mais_natural', 'Mais natural', 'reescreva de um jeito mais natural, brasileiro e de WhatsApp, mantendo a intencao principal', 'Natural'),
+    createSceneSparkRefinement('mais_curta', 'Mais curta', 'encurte mantendo o sentido, a intencao e o ritmo natural da mensagem', 'Curta'),
+    createSceneSparkRefinement('mais_engracada', 'Mais engraçada', 'deixe mais engraçada e leve, com humor brasileiro natural, sem forcar piada', 'Engraçada'),
+    createSceneSparkRefinement('mais_direta', 'Mais direta', 'deixe mais direta, clara e sem rodeios, sem ficar seca demais', 'Direta'),
+    createSceneSparkRefinement('mais_leve', 'Mais leve', 'deixe mais leve, casual e facil de responder, sem parecer forcado', 'Leve'),
+  ],
+  professional: [
+    createSceneSparkRefinement('mais_profissional', 'Mais profissional', 'deixe mais profissional, educada e objetiva, sem soar fria', 'Profissional'),
+    createSceneSparkRefinement('mais_objetiva', 'Mais objetiva', 'deixe mais objetiva e clara, mantendo respeito e contexto', 'Objetiva'),
+    createSceneSparkRefinement('mais_curta', 'Mais curta', 'encurte mantendo o sentido, a intencao e o tom profissional', 'Curta'),
+    createSceneSparkRefinement('mais_diplomatica', 'Mais diplomática', 'deixe mais diplomatica, cuidadosa e boa para ambiente profissional', 'Diplomática'),
+    createSceneSparkRefinement('mais_firme', 'Mais firme', 'deixe mais firme e clara, sem soar agressiva', 'Firme'),
+  ],
+  delicate: [
+    createSceneSparkRefinement('mais_calma', 'Mais calma', 'deixe mais calma, sem pressa e sem tom acusatorio', 'Calma'),
+    createSceneSparkRefinement('mais_empatica', 'Mais empática', 'deixe mais empatica, validando o outro sem perder o objetivo', 'Empática'),
+    createSceneSparkRefinement('mais_firme', 'Mais firme', 'deixe mais firme e clara, sem soar agressiva', 'Firme'),
+    createSceneSparkRefinement('mais_clara', 'Mais clara', 'deixe mais clara e facil de entender, sem aumentar o conflito', 'Clara'),
+    createSceneSparkRefinement('menos_acusatoria', 'Menos acusatória', 'tire qualquer tom de acusacao e deixe a mensagem mais cuidadosa', 'Sem acusar'),
+  ],
+};
+
+const SCENE_SPARK_REFINE_STYLES = SCENE_SPARK_REFINEMENT_GROUPS.general;
 
 function createSignupWelcomeMessage(user, mode = 'sparks') {
   return {
@@ -201,20 +317,27 @@ function markSignupWelcomeConsumed(userId) {
 }
 
 const LOCAL_DEFAULT_ADAPTIVE_SPARKS = [
-  { id: 'reply_message', title: 'Responder', subtitle: 'Mensagem pronta', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Crie mensagens prontas para responder uma mensagem recebida de forma natural, clara e interessante.', topicId: 'reply', topicLabel: 'resposta', needsDetail: false },
-  { id: 'default_start', title: 'Começar', subtitle: 'Puxar assunto', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para começar uma conversa leve, natural e interessante.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
-  { id: 'instagram', title: 'Instagram', subtitle: 'Stories e posts', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para interações no Instagram.', topicId: 'instagram', topicLabel: 'instagram', needsDetail: false },
-  { id: 'default_continue', title: 'Continuar', subtitle: 'Manter papo', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para continuar uma conversa sem deixar o papo morrer e sem parecer forçado.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
-  { id: 'default_flirt', title: 'Convidar', subtitle: 'Chamar pra sair', tag: '', tagType: '', recommended: false, prompt: 'Crie mensagens prontas para chamar a pessoa para sair de um jeito leve, natural e sem forçar.', topicId: 'default', topicLabel: 'convite', needsDetail: false },
+  { id: 'reply_message', title: 'Responder', sceneTitle: 'Responder', subtitle: 'Mensagem recebida', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Ajude o usuario a responder uma mensagem recebida. Se ele ainda nao enviou a mensagem ou contexto suficiente, peca esse contexto antes de criar respostas prontas.', topicId: 'reply', topicLabel: 'resposta', needsDetail: false },
+  { id: 'default_start', title: 'Começar', sceneTitle: 'Começar', subtitle: 'Abrir conversa', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a comecar uma conversa com alguem. Se faltar saber quem e a pessoa, relacao, canal ou contexto, peca esse detalhe antes de criar mensagens.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
+  { id: 'default_continue', title: 'Continuar', sceneTitle: 'Continuar', subtitle: 'Proximo caminho', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a continuar uma conversa. Se faltar a ultima fala ou o contexto do papo, peca isso antes de criar mensagens.', topicId: 'default', topicLabel: 'conversa', needsDetail: false },
+  { id: 'delicate_message', title: 'Delicado', sceneTitle: 'Delicado', subtitle: 'Dizer com cuidado', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a dizer algo delicado, serio ou sensivel. Se faltar assunto, relacao ou objetivo, peca esse contexto antes de criar mensagens.', topicId: 'default', topicLabel: 'delicado', needsDetail: false },
+  { id: 'other_communication', title: 'Outra', sceneTitle: 'Livre', subtitle: 'Situação livre', tag: '', tagType: '', recommended: false, prompt: 'Pergunte o que o usuario precisa comunicar e para quem, para depois ajudar a encontrar as palavras certas.', topicId: 'default', topicLabel: 'outra situacao', needsDetail: false },
 ];
 
 const MAX_SCENE_SIDE_ACTIONS = 5;
+const SCENE_INITIAL_ACTION_LABELS = {
+  default_start: 'Criar',
+  delicate_message: 'Suave',
+  other_communication: 'Livre',
+};
+const SCENE_IDEA_POSE_LEAD_MS = 460;
+const SCENE_IDEA_POSE_DURATION_MS = 2600;
 
 const INSIGHT_HOME_ACTIONS = [
   { id: 'insight_analyze', title: 'Analisar', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intenção provável, riscos e melhor próximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
   { id: 'insight_print', title: 'Print', subtitle: 'Interpretar', tag: '', tagType: '', recommended: false, prompt: 'Analise o print da conversa com foco em intenção, sinais emocionais e contexto antes de sugerir qualquer ação.', topicId: 'insight', topicLabel: 'print', needsDetail: false },
-  { id: 'insight_interest', title: 'Interesse', subtitle: 'Ler sinais', tag: '', tagType: '', recommended: false, prompt: 'Avalie se ela demonstrou interesse, indiferença ou abertura, explicando os sinais antes de sugerir próximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
-  { id: 'insight_meaning', title: 'Significado', subtitle: 'Intenção', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que ela provavelmente quis dizer e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
+  { id: 'insight_interest', title: 'Interesse', subtitle: 'Ler sinais', tag: '', tagType: '', recommended: false, prompt: 'Avalie se a pessoa demonstrou interesse, indiferença ou abertura, explicando os sinais antes de sugerir próximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
+  { id: 'insight_meaning', title: 'Significado', subtitle: 'Intenção', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que a pessoa provavelmente quis dizer e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
   { id: 'insight_timing', title: 'Timing', subtitle: 'Responder?', tag: '', tagType: '', recommended: false, prompt: 'Avalie se vale responder agora, esperar ou mudar a abordagem, explicando o motivo.', topicId: 'insight', topicLabel: 'timing', needsDetail: false },
   { id: 'insight_next_step', title: 'Próximo', subtitle: 'Passo seguro', tag: '', tagType: '', recommended: false, prompt: 'Sugira o próximo passo mais inteligente depois de interpretar a situação.', topicId: 'insight', topicLabel: 'proximo passo', needsDetail: false },
 ];
@@ -228,25 +351,25 @@ const MIND_HOME_ACTIONS = [
 ];
 
 const SCENE_INSIGHT_EMPTY_ACTIONS = [
-  { id: 'insight_analyze', title: 'Analisar conversa', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intencao provavel, riscos e melhor proximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
-  { id: 'insight_interest', title: 'Ela demonstrou interesse?', subtitle: 'Ler sinais', tag: '', tagType: '', recommended: false, prompt: 'Avalie se ela demonstrou interesse, indiferenca ou abertura, explicando os sinais antes de sugerir proximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
-  { id: 'insight_meaning', title: 'O que isso significa?', subtitle: 'Intencao', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que isso provavelmente significa e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
-  { id: 'insight_next_step', title: 'Proximo passo', subtitle: 'Passo seguro', tag: '', tagType: '', recommended: false, prompt: 'Sugira o proximo passo mais inteligente depois de interpretar a situacao.', topicId: 'insight', topicLabel: 'proximo passo', needsDetail: false },
-  { id: 'insight_context', title: 'Adicionar contexto', subtitle: 'Mais detalhes', tag: '', tagType: '', recommended: false, prompt: 'Peca o contexto necessario para analisar melhor a situacao antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'contexto', needsDetail: true },
+  { id: 'insight_analyze', title: 'Analisar conversa', sceneTitle: 'Analisar', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intencao provavel, riscos e melhor proximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
+  { id: 'insight_interest', title: 'Demonstrou interesse?', sceneTitle: 'Interesse', subtitle: 'Ler sinais', tag: '', tagType: '', recommended: false, prompt: 'Avalie se a pessoa demonstrou interesse, indiferenca ou abertura, explicando os sinais antes de sugerir proximos passos.', topicId: 'insight', topicLabel: 'interesse', needsDetail: false },
+  { id: 'insight_meaning', title: 'O que isso significa?', sceneTitle: 'Significado', subtitle: 'Intencao', tag: '', tagType: '', recommended: false, prompt: 'Interprete o que isso provavelmente significa e quais leituras fazem mais sentido no contexto.', topicId: 'insight', topicLabel: 'significado', needsDetail: false },
+  { id: 'insight_next_step', title: 'Proximo passo', sceneTitle: 'Próximo', subtitle: 'Passo seguro', tag: '', tagType: '', recommended: false, prompt: 'Sugira o proximo passo mais inteligente depois de interpretar a situacao.', topicId: 'insight', topicLabel: 'proximo passo', needsDetail: false },
+  { id: 'insight_context', title: 'Adicionar contexto', sceneTitle: 'Contexto', subtitle: 'Mais detalhes', tag: '', tagType: '', recommended: false, prompt: 'Peca o contexto necessario para analisar melhor a situacao antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'contexto', needsDetail: true },
 ];
 
 const SCENE_MIND_EMPTY_ACTIONS = [
-  { id: 'mind_vent', title: 'Desabafar', subtitle: 'Falar sem filtro', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Converse comigo como uma conselheira acolhedora. Ajude o usuario a desabafar, organizar sentimentos e pensar com clareza.', topicId: 'mind', topicLabel: 'desabafo', needsDetail: false },
-  { id: 'mind_organize', title: 'Organizar pensamento', subtitle: 'Colocar ordem', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a organizar pensamentos, separar fatos de interpretacoes e enxergar a situacao com calma.', topicId: 'mind', topicLabel: 'pensamentos', needsDetail: false },
-  { id: 'mind_now', title: 'O que fazer agora?', subtitle: 'Orientar', tag: '', tagType: '', recommended: false, prompt: 'Converse com o usuario para entender o momento e orientar o que fazer agora com cuidado e clareza.', topicId: 'mind', topicLabel: 'agora', needsDetail: false },
-  { id: 'mind_decide', title: 'Me ajuda a decidir', subtitle: 'Escolher com calma', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a comparar caminhos, entender prioridades e decidir com calma.', topicId: 'mind', topicLabel: 'decisao', needsDetail: false },
-  { id: 'mind_anxiety', title: 'Acalmar ansiedade', subtitle: 'Respirar e organizar', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a desacelerar, acolher a ansiedade e escolher um proximo passo simples.', topicId: 'mind', topicLabel: 'ansiedade', needsDetail: false },
+  { id: 'mind_vent', title: 'Desabafar', sceneTitle: 'Desabafar', subtitle: 'Falar sem filtro', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Converse comigo como uma conselheira acolhedora. Ajude o usuario a desabafar, organizar sentimentos e pensar com clareza.', topicId: 'mind', topicLabel: 'desabafo', needsDetail: false },
+  { id: 'mind_organize', title: 'Organizar pensamento', sceneTitle: 'Organizar', subtitle: 'Colocar ordem', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a organizar pensamentos, separar fatos de interpretacoes e enxergar a situacao com calma.', topicId: 'mind', topicLabel: 'pensamentos', needsDetail: false },
+  { id: 'mind_now', title: 'O que fazer agora?', sceneTitle: 'Agora', subtitle: 'Orientar', tag: '', tagType: '', recommended: false, prompt: 'Converse com o usuario para entender o momento e orientar o que fazer agora com cuidado e clareza.', topicId: 'mind', topicLabel: 'agora', needsDetail: false },
+  { id: 'mind_decide', title: 'Me ajuda a decidir', sceneTitle: 'Decidir', subtitle: 'Escolher com calma', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a comparar caminhos, entender prioridades e decidir com calma.', topicId: 'mind', topicLabel: 'decisao', needsDetail: false },
+  { id: 'mind_anxiety', title: 'Acalmar ansiedade', sceneTitle: 'Acalmar', subtitle: 'Respirar e organizar', tag: '', tagType: '', recommended: false, prompt: 'Ajude o usuario a desacelerar, acolher a ansiedade e escolher um proximo passo simples.', topicId: 'mind', topicLabel: 'ansiedade', needsDetail: false },
 ];
 
 const SCENE_EMPTY_COPY_BY_MODE = {
   sparks: {
-    title: 'O que voc\u00ea quer responder hoje?',
-    subtitle: 'Me manda o contexto ou escolhe um caminho abaixo.',
+    title: 'O que vamos fazer?',
+    subtitle: 'Escolha uma op\u00e7\u00e3o ou fale comigo.',
   },
   insight: {
     title: 'O que voc\u00ea quer entender?',
@@ -357,6 +480,92 @@ function normalizeSceneActionText(value = '') {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+}
+
+function getSceneSparkRefineStyles({ message = {}, relationshipType = '', lastAction = null } = {}) {
+  const source = normalizeSceneActionText([
+    relationshipType,
+    message?.rootActionType,
+    message?.rootActionLabel,
+    message?.actionType,
+    message?.actionLabel,
+    message?.originalActionType,
+    message?.originalActionLabel,
+    message?.rootUserIntent,
+    message?.sourceUserMessage,
+    message?.content,
+    lastAction?.suggestion?.title,
+    lastAction?.suggestion?.subtitle,
+    lastAction?.suggestion?.prompt,
+    lastAction?.choice?.label,
+    lastAction?.choice?.actionPrompt,
+  ].filter(Boolean).join(' '));
+
+  const professionalHints = [
+    'chefe',
+    'cliente',
+    'trabalho',
+    'empresa',
+    'profissional',
+    'reuniao',
+    'equipe',
+    'gestor',
+    'gestora',
+    'colega',
+  ];
+  const familyHints = ['familia', 'mae', 'pai', 'irma', 'irmao', 'tio', 'tia', 'primo', 'prima'];
+  const delicateHints = [
+    'desculpa',
+    'conflito',
+    'briga',
+    'cobrar',
+    'cobranca',
+    'delicado',
+    'sensivel',
+    'chatead',
+    'magoad',
+    'firme',
+  ];
+  const romanticHints = [
+    'paquera',
+    'crush',
+    'ficante',
+    'namor',
+    'flerte',
+    'flert',
+    'date',
+    'encontro',
+    'sair',
+    'convite',
+    'ousad',
+    'carinhos',
+    'interesse',
+  ];
+  const friendshipHints = ['amizade', 'amigo', 'amiga', 'brother', 'colega'];
+
+  if (professionalHints.some((hint) => source.includes(hint))) {
+    return SCENE_SPARK_REFINEMENT_GROUPS.professional;
+  }
+
+  if (familyHints.some((hint) => source.includes(hint))) {
+    return delicateHints.some((hint) => source.includes(hint))
+      ? SCENE_SPARK_REFINEMENT_GROUPS.delicate
+      : SCENE_SPARK_REFINEMENT_GROUPS.general;
+  }
+
+  if (delicateHints.some((hint) => source.includes(hint))) {
+    return SCENE_SPARK_REFINEMENT_GROUPS.delicate;
+  }
+
+  if (romanticHints.some((hint) => source.includes(hint))) {
+    return SCENE_SPARK_REFINEMENT_GROUPS.romantic;
+  }
+
+  if (friendshipHints.some((hint) => source.includes(hint))) {
+    return SCENE_SPARK_REFINEMENT_GROUPS.friendship;
+  }
+
+  return SCENE_SPARK_REFINEMENT_GROUPS.general;
 }
 
 function buildNaturalSceneActionFallback(label = '') {
@@ -513,39 +722,30 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function SceneTypingIndicator() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -4 }}
-      transition={{ duration: 0.18 }}
-      className="relative w-fit max-w-[78%] rounded-[18px] px-3.5 py-2.5"
-      style={{
-        color: 'rgba(247,248,252,0.86)',
-        background: 'rgba(10,12,18,0.38)',
-        border: '1px solid rgba(255,255,255,0.055)',
-        boxShadow: '0 14px 30px rgba(0,0,0,0.18)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-      }}
-    >
-      <div className="mb-1 text-[10px] font-black uppercase tracking-[0.08em]" style={{ color: '#D4AF37' }}>
-        Emy
-      </div>
-      <div className="flex items-center gap-1.5">
-        {[0, 1, 2].map((dot) => (
-          <motion.span
-            key={dot}
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ background: 'rgba(244,246,252,0.72)' }}
-            animate={prefersReducedMotion() ? undefined : { opacity: [0.35, 1, 0.35], y: [0, -2, 0] }}
-            transition={{ duration: 0.85, repeat: Infinity, delay: dot * 0.12 }}
-          />
-        ))}
-      </div>
-    </motion.div>
-  );
+function isLikelyConfusingUserText(value = '') {
+  const raw = String(value || '').trim();
+  if (!raw) return false;
+
+  const normalized = raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const compact = normalized.replace(/[^a-z0-9]/g, '');
+  const letters = normalized.match(/[a-z]/g) || [];
+  const vowels = normalized.match(/[aeiou]/g) || [];
+
+  if (!compact) return true;
+  if (letters.length === 0) return true;
+  if (/^k{2,}$/i.test(compact)) return false;
+  if (/^(oi|ola|olha|ok|sim|nao|bomdia|boatarde|boanoite|tudobem)$/.test(compact)) return false;
+  if (/^(.)\1{4,}$/.test(compact)) return true;
+  if (/^(asd|asdf|qwe|qwer|zxc|hjkl|fds)+$/i.test(compact)) return true;
+  if (compact.length >= 5 && vowels.length === 0) return true;
+  if (compact.length >= 8 && vowels.length / Math.max(letters.length, 1) < 0.12) return true;
+
+  return false;
 }
 
 function getSceneTypewriterDelay(char = '', nextChar = '') {
@@ -554,6 +754,21 @@ function getSceneTypewriterDelay(char = '', nextChar = '') {
   if (/\s/.test(char)) return 42;
   if (/[.!?,;:]/.test(nextChar)) return 70;
   return 64;
+}
+
+function estimateSceneTextLines(text = '', charsPerLine = 42) {
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return 0;
+
+  return Math.max(1, Math.ceil(normalized.length / charsPerLine));
+}
+
+function getSceneActiveContentLiftPx(userText = '', assistantText = '') {
+  const userLines = estimateSceneTextLines(userText, 48);
+  const assistantLines = estimateSceneTextLines(assistantText, 44);
+  const extraLift = Math.max(0, userLines - 1) * 14 + Math.max(0, assistantLines - 2) * 18;
+
+  return Math.min(104, extraLift);
 }
 
 function TypewriterMessageText({
@@ -678,6 +893,11 @@ function compactSceneActionTitle(value = '') {
   return text.split(' ')[0] || text;
 }
 
+function getSceneInitialActionTitle(action = {}) {
+  const id = String(action.id || '').toLowerCase();
+  return SCENE_INITIAL_ACTION_LABELS[id] || action.title || action.label || action.name || '';
+}
+
 function compactSceneActionSubtitle(value = '') {
   const text = String(value || '').replace(/\s+/g, ' ').trim();
   const normalized = text.toLowerCase();
@@ -701,20 +921,11 @@ function compactSceneActionSubtitle(value = '') {
 }
 
 function getSceneSpeechText(message = {}) {
-  const mode = String(message?.mode || '').trim();
   const content = String(message?.content || '').trim();
 
   if (!content) return '';
-  if (mode === 'sparks') return truncateSceneText(content, 150);
 
-  const sentences = content
-    .replace(/\n+/g, ' ')
-    .split(/(?<=[.!?])\s+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const compact = sentences.slice(0, mode === 'insight' ? 1 : 2).join(' ');
-
-  return truncateSceneText(compact || content, mode === 'insight' ? 118 : 138);
+  return content;
 }
 
 function normalizeSceneSideAction(action = {}, fallbackIndex = 0, mode = 'mind') {
@@ -3129,6 +3340,97 @@ function getOptionTextsFromActionMessage(message = {}) {
     .slice(0, 8);
 }
 
+function normalizeSparkOptionMarkKey(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getSparksOptionText(option = '') {
+  return String(typeof option === 'string' ? option : option?.text || '').trim();
+}
+
+function getSparksOptionTag(option = '') {
+  if (typeof option === 'string') return '';
+
+  return String(option?.tag || option?.badge || option?.tone || option?.style || '').trim();
+}
+
+function getSparksOptionActionMark(action = {}) {
+  const type = String(action?.type || '').trim();
+
+  if (type === 'refine') {
+    return {
+      type: 'refined',
+      label: `Refinada${action?.refinementLabel ? `: ${action.refinementLabel}` : ''}`,
+    };
+  }
+
+  if (type === 'sparks_option_sent') {
+    return { type: 'used', label: 'Usada' };
+  }
+
+  if (type === 'sparks_option_copied') {
+    return { type: 'used', label: 'Copiada' };
+  }
+
+  if (type === 'sparks_option_selected') {
+    return { type: 'selected', label: 'Selecionada' };
+  }
+
+  return null;
+}
+
+function getSparksTimelineMark(message = {}) {
+  const source = `${message?.sparkActionType || ''} ${message?.sparkActionLabel || ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (source.includes('refine') || source.includes('ajust') || source.includes('tom')) {
+    return { type: 'refined', label: 'Refinada' };
+  }
+
+  if (source.includes('sent') || source.includes('envi')) {
+    return { type: 'used', label: 'Usada' };
+  }
+
+  if (source.includes('copy') || source.includes('copi')) {
+    return { type: 'used', label: 'Copiada' };
+  }
+
+  if (source.includes('select') || source.includes('escolh')) {
+    return { type: 'selected', label: 'Selecionada' };
+  }
+
+  return { type: 'used', label: 'Usada' };
+}
+
+function markSparksOptionInMessages(messages = [], sourceMessageId = '', optionText = '', mark = null) {
+  const optionKey = normalizeSparkOptionMarkKey(optionText);
+
+  if (!sourceMessageId || !optionKey || !mark) return messages;
+
+  return messages.map((message) => {
+    if (String(message?.id || '') !== sourceMessageId) return message;
+
+    return {
+      ...message,
+      sparkOptionMarks: {
+        ...(message.sparkOptionMarks || {}),
+        [optionKey]: {
+          ...mark,
+          optionText,
+          updatedAt: Date.now(),
+        },
+      },
+    };
+  });
+}
+
 function buildFocusedSparksOptionContext(action = {}) {
   const selectedOptionText = String(action.selectedOptionText || action.text || '').trim();
   if (!selectedOptionText) return null;
@@ -3339,8 +3641,13 @@ export default function Home() {
   const [emyDayState, setEmyDayState] = useState(getActiveEmyDayState);
   const homeView = verticalScreen === 'history' ? 'chat' : 'scene';
   const emyDayStateConfig = getEmyDayStateConfig(emyLive2DModel.pngRemix, emyDayState);
-  const emySceneBackground = emyDayStateConfig.scene || '/emy-chats-room-bg.png';
+  const emySceneBackground =
+    EMY_SCENE_ROOM_BACKGROUNDS[emyDayState] || emyDayStateConfig.scene || '/emy-chats-room-bg.png';
   const emyDesktopSceneBackground = emyDayStateConfig.sceneDesktop || emySceneBackground;
+  const emySceneSkyBackground =
+    EMY_SCENE_SKY_BACKGROUNDS[emyDayState] || EMY_SCENE_SKY_BACKGROUNDS.afternoon;
+  const emyDesktopSceneSkyBackground =
+    EMY_SCENE_SKY_DESKTOP_BACKGROUNDS[emyDayState] || emySceneSkyBackground;
 
   useEffect(() => {
     const handleTopNavigationState = (event) => {
@@ -3371,6 +3678,12 @@ export default function Home() {
       window.removeEventListener(EMY_DAY_STATE_OVERRIDE_EVENT, syncEmyDayState);
     };
   }, []);
+
+  useEffect(() => {
+    if (emyDayState !== 'afternoon') {
+      setManualAfternoonPoseIndex(0);
+    }
+  }, [emyDayState]);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -3435,15 +3748,39 @@ export default function Home() {
   const [settledSceneSparksMessageIds, setSettledSceneSparksMessageIds] = useState(() => new Set());
   const [selectedSceneSparkIndex, setSelectedSceneSparkIndex] = useState(null);
   const [showActiveResponseTonePanel, setShowActiveResponseTonePanel] = useState(false);
+  const [showSceneSparksContextPanel, setShowSceneSparksContextPanel] = useState(false);
+  const [sceneSparksContextText, setSceneSparksContextText] = useState('');
+  const [selectedSceneExpandedSparkKey, setSelectedSceneExpandedSparkKey] = useState(null);
+  const [showSceneExpandedTonePanel, setShowSceneExpandedTonePanel] = useState(false);
   const [sceneSparkActionMarks, setSceneSparkActionMarks] = useState({});
   const [sceneResponseSequence, setSceneResponseSequence] = useState({ key: '', animate: false });
+  const [emySceneIdeaPoseKey, setEmySceneIdeaPoseKey] = useState('');
+  const [manualAfternoonPoseIndex, setManualAfternoonPoseIndex] = useState(0);
   const [sceneRevealedActionCount, setSceneRevealedActionCount] = useState(MAX_SCENE_SIDE_ACTIONS);
   const [emySceneTextSpeaking, setEmySceneTextSpeaking] = useState(false);
+  const [sceneVisibleAssistantText, setSceneVisibleAssistantText] = useState('');
+  const [sceneIdeaLeadReadyKey, setSceneIdeaLeadReadyKey] = useState('');
+  const [sceneHistoryExpanded, setSceneHistoryExpanded] = useState(false);
+  const [sceneHistoryProgress, setSceneHistoryProgress] = useState(0);
+  const [sceneHistoryDragging, setSceneHistoryDragging] = useState(false);
+  const [sceneHistoryExiting, setSceneHistoryExiting] = useState(false);
+  const [sceneHistoryPullOffset, setSceneHistoryPullOffset] = useState(0);
+  const [sceneHistoryDesktopButtonVisible, setSceneHistoryDesktopButtonVisible] = useState(false);
   const [emySceneVoiceSpeaking, setEmySceneVoiceSpeaking] = useState(false);
   const [emyVoiceAudio, setEmyVoiceAudio] = useState(null);
   const [sceneVoiceStartedKey, setSceneVoiceStartedKey] = useState('');
-  const emySceneSpeaking = emySceneTextSpeaking || emySceneVoiceSpeaking;
+  const sceneIntroMessage = SCENE_INTRO_MESSAGES[0];
+  const [sceneIntroText, setSceneIntroText] = useState('');
+  const [sceneIntroSubtitleVisible, setSceneIntroSubtitleVisible] = useState(false);
+  const [sceneIntroPoseActive, setSceneIntroPoseActive] = useState(false);
+  const emySceneSpeaking = emySceneTextSpeaking || emySceneVoiceSpeaking || sceneIntroPoseActive;
   const sceneAwaitingAssistantRef = useRef(false);
+  const sceneIdeaPoseTimeoutRef = useRef(0);
+  const sceneIdeaLeadTimeoutRef = useRef(0);
+  const sceneIntroTimersRef = useRef([]);
+  const sceneIntroStartedRef = useRef(false);
+  const sceneIntroRunningRef = useRef(false);
+  const sceneIntroSpeechActiveRef = useRef(false);
   const [user, setUser] = useState(() =>
     applyLocalDevPlanOverride(authUser || session?.user || null)
   );
@@ -3515,6 +3852,9 @@ export default function Home() {
   const swipeCanOpenMenuRef = useRef(false);
   const verticalViewSwipeRef = useRef(null);
   const sceneHistoryPullRef = useRef(null);
+  const sceneHistoryReturnPullRef = useRef(null);
+  const sceneHistoryExitTimeoutRef = useRef(0);
+  const sceneExpandedHistoryRef = useRef(null);
   const limitHintTimeoutRef = useRef(null);
   const creditWarningTimeoutRef = useRef(null);
   const titleToastTimeoutRef = useRef(null);
@@ -5092,6 +5432,13 @@ const handleChatTouchEnd = useCallback((event) => {
 }, [verticalScreen]);
 
 const handleSceneHistoryTouchStart = useCallback((event) => {
+  const gestureSurface = event.target?.closest?.('[data-emy-scene-history-gesture="true"]');
+
+  if (!gestureSurface) {
+    sceneHistoryPullRef.current = null;
+    return;
+  }
+
   const touch = event.touches?.[0];
 
   if (!touch) return;
@@ -5099,7 +5446,106 @@ const handleSceneHistoryTouchStart = useCallback((event) => {
   sceneHistoryPullRef.current = {
     x: touch.clientX,
     y: touch.clientY,
+    progress: sceneHistoryExpanded ? 1 : 0,
   };
+}, [sceneHistoryExpanded]);
+
+const handleSceneHistorySurfacePress = useCallback((event) => {
+  const target = event.target;
+  const interactiveTextTarget = target?.closest?.(
+    'input, textarea, select, [contenteditable="true"], [data-emy-allow-input-focus="true"]'
+  );
+
+  if (interactiveTextTarget) return;
+
+  const activeElement = typeof document === 'undefined' ? null : document.activeElement;
+
+  if (
+    activeElement instanceof HTMLElement &&
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeElement.tagName)
+  ) {
+    activeElement.blur();
+  }
+}, []);
+
+const handleSceneHistoryTouchMove = useCallback((event) => {
+  const start = sceneHistoryPullRef.current;
+  const touch = event.touches?.[0];
+
+  if (!start || !touch || verticalScreen !== 'scene') return;
+
+  const deltaX = touch.clientX - start.x;
+  const deltaY = touch.clientY - start.y;
+  const mostlyVertical = Math.abs(deltaY) > Math.abs(deltaX) * 1.15;
+  const hasIntentionalPull = Math.abs(deltaY) > 8;
+
+  if (!mostlyVertical || !hasIntentionalPull) return;
+
+  setSceneHistoryDragging(true);
+
+  if (!sceneHistoryExpanded) {
+    const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight;
+    const pullLimitDown = Math.min(560, Math.max(280, viewportHeight * 0.70));
+    const pullStrength = deltaY > 0 ? 0.94 : 0.38;
+    const pull = Math.max(-44, Math.min(pullLimitDown, deltaY * pullStrength));
+    const progress = clampSceneHistoryProgress(pull / pullLimitDown);
+    setSceneHistoryProgress(progress);
+    setSceneHistoryPullOffset(pull);
+    return;
+  }
+
+  const expandedHistoryElement = sceneExpandedHistoryRef.current;
+  const expandedHistoryScrollTop = expandedHistoryElement?.scrollTop || 0;
+  const expandedHistoryAtTop = expandedHistoryScrollTop <= 16;
+  const expandedHistoryAtBottom = expandedHistoryElement
+    ? expandedHistoryScrollTop + expandedHistoryElement.clientHeight >= expandedHistoryElement.scrollHeight - 16
+    : true;
+
+  if ((deltaY > 0 && expandedHistoryAtTop) || (deltaY < 0 && expandedHistoryAtBottom)) {
+    const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight;
+    const pullLimit = Math.min(120, Math.max(58, viewportHeight * 0.15));
+    const pull = Math.max(-pullLimit, Math.min(pullLimit, deltaY * 0.48));
+    const closingProgress = Math.abs(pull) / pullLimit;
+    setSceneHistoryProgress(clampSceneHistoryProgress(1 - closingProgress));
+    setSceneHistoryPullOffset(pull);
+  }
+}, [sceneHistoryExpanded, verticalScreen]);
+
+const openSceneHistory = useCallback(() => {
+  if (sceneHistoryExitTimeoutRef.current) {
+    window.clearTimeout(sceneHistoryExitTimeoutRef.current);
+    sceneHistoryExitTimeoutRef.current = 0;
+  }
+
+  setSceneHistoryExiting(false);
+  setSceneHistoryDragging(false);
+  setSceneHistoryPullOffset(0);
+  setSceneHistoryProgress(1);
+  setSceneHistoryExpanded(true);
+}, []);
+
+const closeSceneHistory = useCallback(() => {
+  if (sceneHistoryExitTimeoutRef.current) {
+    window.clearTimeout(sceneHistoryExitTimeoutRef.current);
+    sceneHistoryExitTimeoutRef.current = 0;
+  }
+
+  setSceneHistoryDragging(false);
+  setSceneHistoryPullOffset(0);
+  setSceneHistoryProgress(1);
+  setSceneHistoryExpanded(false);
+  setSceneHistoryExiting(true);
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      setSceneHistoryProgress(0);
+    });
+  });
+
+  sceneHistoryExitTimeoutRef.current = window.setTimeout(() => {
+    setSceneHistoryExiting(false);
+    sceneHistoryExitTimeoutRef.current = 0;
+  }, 360);
 }, []);
 
 const handleSceneHistoryTouchEnd = useCallback((event) => {
@@ -5108,18 +5554,82 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
 
   sceneHistoryPullRef.current = null;
 
-  if (!start || !touch || verticalScreen !== 'scene') return;
+  if (!start || !touch || verticalScreen !== 'scene') {
+    setSceneHistoryPullOffset(0);
+    setSceneHistoryDragging(false);
+    setSceneHistoryProgress(sceneHistoryExpanded ? 1 : 0);
+    return;
+  }
 
   const deltaX = touch.clientX - start.x;
   const deltaY = touch.clientY - start.y;
   const mostlyVertical = Math.abs(deltaY) > Math.abs(deltaX) * 1.25;
+  const pulledUp = deltaY < -56;
   const pulledDown = deltaY > 56;
+  const pulledTowardSceneHistory = pulledUp || pulledDown;
 
-  if (mostlyVertical && pulledDown) {
+  const expandedHistoryElement = sceneExpandedHistoryRef.current;
+  const expandedHistoryScrollTop = expandedHistoryElement?.scrollTop || 0;
+  const expandedHistoryAtTop = expandedHistoryScrollTop <= 16;
+  const expandedHistoryAtBottom = expandedHistoryElement
+    ? expandedHistoryScrollTop + expandedHistoryElement.clientHeight >= expandedHistoryElement.scrollHeight - 16
+    : true;
+
+  if (
+    mostlyVertical &&
+    sceneHistoryExpanded &&
+    ((pulledDown && expandedHistoryAtTop) || (pulledUp && expandedHistoryAtBottom))
+  ) {
     event.stopPropagation();
-    setVerticalScreen('history');
+    closeSceneHistory();
+    return;
   }
-}, [verticalScreen]);
+
+  if (
+    mostlyVertical &&
+    !sceneHistoryExpanded &&
+    pulledTowardSceneHistory &&
+    sceneHistoryProgress >= SCENE_HISTORY_OPEN_THRESHOLD
+  ) {
+    event.stopPropagation();
+    openSceneHistory();
+    return;
+  }
+
+  setSceneHistoryPullOffset(0);
+  setSceneHistoryDragging(false);
+  setSceneHistoryProgress(sceneHistoryExpanded ? 1 : 0);
+}, [closeSceneHistory, openSceneHistory, sceneHistoryExpanded, sceneHistoryProgress, verticalScreen]);
+
+const handleSceneHistoryReturnTouchStart = useCallback((event) => {
+  const touch = event.touches?.[0];
+
+  if (!touch) return;
+
+  sceneHistoryReturnPullRef.current = {
+    x: touch.clientX,
+    y: touch.clientY,
+  };
+}, []);
+
+const handleSceneHistoryReturnTouchEnd = useCallback((event) => {
+  const start = sceneHistoryReturnPullRef.current;
+  const touch = event.changedTouches?.[0];
+
+  sceneHistoryReturnPullRef.current = null;
+
+  if (!start || !touch) return;
+
+  const deltaX = touch.clientX - start.x;
+  const deltaY = touch.clientY - start.y;
+  const mostlyVertical = Math.abs(deltaY) > Math.abs(deltaX) * 1.15;
+  const pulledUp = deltaY < -24;
+
+  if (mostlyVertical && pulledUp) {
+    event.stopPropagation();
+    closeSceneHistory();
+  }
+}, [closeSceneHistory]);
 
   const isNearBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -5825,6 +6335,8 @@ useEffect(() => {
     setPendingContextRequest(null);
     setPendingWelcomeContextAction(null);
     setPendingSceneActionFlow(null);
+    setShowSceneSparksContextPanel(false);
+    setSceneSparksContextText('');
     setSparksInputActive(false);
   }, []);
 
@@ -6365,6 +6877,7 @@ Se precisar de gancho, use abertura neutra de conversa.`
       setLastFocusedSparksOption(focusedOptionContext);
     }
 
+    const sparkOptionActionMark = getSparksOptionActionMark(action);
     const sourceSparksMessageId = String(
       action?.message?.id ||
         action?.parentMessageId ||
@@ -6372,6 +6885,24 @@ Se precisar de gancho, use abertura neutra de conversa.`
         action?.messageId ||
         ''
     ).trim();
+    const sourceSparksOptionText = String(
+      action?.selectedOptionText ||
+        action?.text ||
+        focusedOptionContext?.selectedOptionText ||
+        ''
+    ).trim();
+
+    if (sourceSparksMessageId && sourceSparksOptionText && sparkOptionActionMark) {
+      setMessages((currentMessages) =>
+        markSparksOptionInMessages(
+          currentMessages,
+          sourceSparksMessageId,
+          sourceSparksOptionText,
+          sparkOptionActionMark
+        )
+      );
+    }
+
     const settlesSceneSparks = [
       'sparks_option_copied',
       'refine',
@@ -6796,6 +7327,10 @@ Se precisar de gancho, use abertura neutra de conversa.`
     setEditingTitleValue('');
     setPendingMemoryDetail(null);
     setPendingWelcomeContextAction(null);
+    setShowActiveResponseTonePanel(false);
+    setShowSceneSparksContextPanel(false);
+    setSceneSparksContextText('');
+    setSelectedSceneSparkIndex(null);
     setTargetGender('neutral');
     setRelationshipType('unknown');
     loadedConvIdRef.current = null;
@@ -7474,25 +8009,41 @@ const activeSceneActionTotal = activeAssistantMessage
 const shouldAnimateSceneResponse =
   sceneResponseSequence.key === activeAssistantSequenceKey &&
   sceneResponseSequence.animate;
+const shouldHoldSceneResponseForIdeaPose =
+  shouldAnimateSceneResponse &&
+  Boolean(activeAssistantSequenceKey) &&
+  sceneIdeaLeadReadyKey !== activeAssistantSequenceKey;
 const shouldHoldSceneResponseForVoice =
   shouldAnimateSceneResponse &&
+  !shouldHoldSceneResponseForIdeaPose &&
   Boolean(activeAssistantSpeechText) &&
   sceneVoiceStartedKey !== activeAssistantSequenceKey;
-const shouldRunSceneTypewriter = shouldAnimateSceneResponse && !shouldHoldSceneResponseForVoice;
+const shouldHoldSceneResponseForReveal =
+  shouldHoldSceneResponseForIdeaPose || shouldHoldSceneResponseForVoice;
+const shouldRunSceneTypewriter = shouldAnimateSceneResponse && !shouldHoldSceneResponseForReveal;
+const activeAssistantVisibleText = shouldRunSceneTypewriter
+  ? sceneVisibleAssistantText
+  : activeAssistantSpeechText;
 const revealedActiveAssistantOptions = shouldAnimateSceneResponse
-  ? shouldHoldSceneResponseForVoice
+  ? shouldHoldSceneResponseForReveal
     ? []
     : visibleActiveAssistantOptions.slice(0, sceneRevealedActionCount)
   : visibleActiveAssistantOptions;
 const revealedActiveSceneSideCards = shouldAnimateSceneResponse
-  ? shouldHoldSceneResponseForVoice
+  ? shouldHoldSceneResponseForReveal
     ? []
     : visibleActiveSceneSideCards.slice(0, sceneRevealedActionCount)
   : visibleActiveSceneSideCards;
-const shouldRevealSceneAddContextButton =
-  showSceneAddContextButton &&
-  (!shouldAnimateSceneResponse ||
-    (!shouldHoldSceneResponseForVoice && sceneRevealedActionCount > visibleActiveAssistantOptions.length));
+const sceneHasReplyOptions =
+  Boolean(activeAssistantMessage) &&
+  activeAssistantMode === 'sparks' &&
+  revealedActiveAssistantOptions.length > 0;
+const sceneChatLayoutMode = sceneHasReplyOptions ? 'options' : 'centered';
+const sceneChatLayout = EMY_CHAT_LAYOUT[sceneChatLayoutMode] || EMY_CHAT_LAYOUT.centered;
+const sceneShouldReduceMotion = prefersReducedMotion();
+const sceneChatLayoutTransition = sceneShouldReduceMotion
+  ? 'transform 80ms ease, opacity 120ms ease'
+  : `transform 420ms ${EMY_CHAT_LAYOUT_EASING}, opacity 220ms ease`;
 const activeMessageIndexes = new Set(
   [activeUserIndex, activeAssistantIndex].filter((index) => index >= 0)
 );
@@ -7500,8 +8051,31 @@ const historyMessages = syncedDisplayMessages.filter((_, index) => !activeMessag
 const hasHistoryMessages = historyMessages.length > 0;
 const fullChatMessages = syncedDisplayMessages;
 const hasFullChatMessages = fullChatMessages.length > 0;
+const sceneExpandedMessages = syncedDisplayMessages;
+const hasSceneExpandedMessages = sceneExpandedMessages.some((msg) => (
+  msg?.sparkActionLog ||
+  String(msg?.content || '').trim() ||
+  (Array.isArray(msg?.options) && msg.options.length > 0)
+));
+const sceneExpandedTitle = normalizeConversationTitle(currentTitle, '') || 'Conversa atual';
+const sceneExpandedTitleStyle =
+  EMY_SCENE_HISTORY_TITLE_STYLES[emyDayState] || EMY_SCENE_HISTORY_TITLE_STYLES.afternoon;
+const sceneSparkTimelineMarks = useMemo(() => {
+  const marks = {};
+
+  sceneExpandedMessages.forEach((message) => {
+    if (!message?.sparkActionLog) return;
+
+    const optionKey = normalizeSparkOptionMarkKey(message.selectedOptionText);
+    if (!optionKey) return;
+
+    marks[optionKey] = getSparksTimelineMark(message);
+  });
+
+  return marks;
+}, [sceneExpandedMessages]);
 const creationSummaryChips = buildCreationSummaryChips(displayMessages);
-const sceneRecentHistory = historyMessages.slice(-4);
+const sceneRecentHistory = historyMessages.slice(-6);
 const baseSceneEmptyActions = emyMode === 'insight'
   ? SCENE_INSIGHT_EMPTY_ACTIONS
   : emyMode === 'mind'
@@ -7512,8 +8086,8 @@ const baseSceneEmptyActions = emyMode === 'insight'
       ];
 const sceneEmptyActions = baseSceneEmptyActions.map((action) => ({
   ...action,
-  title: compactSceneActionTitle(action.title || action.label || action.name || ''),
-  subtitle: compactSceneActionSubtitle(action.subtitle || action.description || action.text || ''),
+  title: compactSceneActionTitle(action.sceneTitle || action.title || action.label || action.name || ''),
+  subtitle: '',
   mode: action.mode || emyMode,
 })).filter((action, index, actions) => {
   const key = String(action.id || action.title || index).toLowerCase();
@@ -7522,6 +8096,10 @@ const sceneEmptyActions = baseSceneEmptyActions.map((action) => ({
   )) === index;
 }).slice(0, MAX_SCENE_SIDE_ACTIONS);
 const sceneEmptyCopy = SCENE_EMPTY_COPY_BY_MODE[emyMode] || SCENE_EMPTY_COPY_BY_MODE.fallback;
+const shouldShowSceneExpandedEmptyState = !hasSceneExpandedMessages;
+const sceneExpandedDisplayTitle = shouldShowSceneExpandedEmptyState
+  ? sceneEmptyCopy.title
+  : sceneExpandedTitle;
 const shouldShowSceneEmptyState = isEmptyChatState && activeConversationTurns.length === 0;
 const isSceneFlowStep = Boolean(pendingSceneActionFlow);
 const createSceneContextOption = (action = {}) => ({
@@ -7572,24 +8150,270 @@ const sceneFlowActions = pendingSceneActionFlow?.step === 'instagram_action'
         ]
       : sceneEmptyActions;
 const visibleSceneFlowActions = sceneFlowActions.slice(0, MAX_SCENE_SIDE_ACTIONS);
+const isSparksInitialEmptyState =
+  shouldShowSceneEmptyState &&
+  emyMode === 'sparks' &&
+  !pendingSceneActionFlow;
+const sceneInitialSparksActionPool = isSparksInitialEmptyState
+  ? [
+      ...sceneEmptyActions,
+      ...LOCAL_DEFAULT_ADAPTIVE_SPARKS.map((action) => ({
+        ...action,
+        title: compactSceneActionTitle(action.sceneTitle || action.title || action.label || action.name || ''),
+        subtitle: '',
+        mode: 'sparks',
+      })),
+    ]
+  : sceneEmptyActions;
+const sceneInitialPrimaryActions = isSparksInitialEmptyState
+  ? Array.from(SCENE_INITIAL_PRIMARY_ACTION_IDS)
+      .map((id) => sceneInitialSparksActionPool.find((action) => String(action.id || '').toLowerCase() === id))
+      .filter(Boolean)
+  : [];
+const sceneInitialToneActions = isSparksInitialEmptyState
+  ? Array.from(SCENE_INITIAL_TONE_ACTION_IDS)
+      .map((id) => sceneInitialSparksActionPool.find((action) => String(action.id || '').toLowerCase() === id))
+      .filter(Boolean)
+  : [];
 const activeConversationHeight = activeConversationTurns.length === 0
   ? `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
-  : `min(58dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 86px))`;
-const sceneInitialActionsTopOffset = 'clamp(118px, 17dvh, 154px)';
-const sceneResponseActionsTopOffset = 'clamp(86px, 13dvh, 118px)';
-const sceneInitialActionCardMinHeight = 'clamp(56px, 8dvh, 64px)';
+  : sceneHasReplyOptions
+    ? `min(66dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
+    : `min(48dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`;
+const sceneInitialActionsTopOffset = isSparksInitialEmptyState
+  ? 'clamp(220px, 34dvh, 330px)'
+  : 'clamp(118px, 17dvh, 154px)';
+const sceneResponseActionsTopOffset = sceneHasReplyOptions
+  ? 'clamp(82px, 12dvh, 122px)'
+  : 'clamp(10px, 2dvh, 22px)';
+const sceneInitialActionCardMinHeight = 'clamp(48px, 6.4dvh, 54px)';
 const sceneResponseActionCardMinHeight = 'clamp(44px, 6.2dvh, 52px)';
-const sceneActiveBlockLift = hasHistoryMessages ? 'translateY(-6dvh)' : 'translateY(-8dvh)';
-const sceneHistoryBottomOffset = `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px + ${activeConversationHeight} + 6dvh + 8px)`;
+const sceneInteractionGridColumns = sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+  ? 'minmax(0, 1fr)'
+  : sceneHasReplyOptions
+    ? 'minmax(0, 42%) minmax(0, 58%)'
+    : 'minmax(0, 1fr)';
+const sceneInteractionGridRows = sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+  ? 'auto'
+  : activeConversationTurns.length === 0
+    ? 'auto minmax(0, 1fr)'
+    : 'minmax(0, auto) minmax(0, 1fr)';
+const sceneSidePanelGridColumn = sceneHasReplyOptions ? 2 : 1;
+const sceneSidePanelGridRow = sceneHasReplyOptions
+  ? '1 / span 2'
+  : activeConversationTurns.length === 0
+    ? 2
+    : 2;
+const sceneSideItemClass = sceneHistoryDesktopButtonVisible
+  ? 'mr-auto w-full'
+  : sceneHasReplyOptions
+    ? 'ml-auto w-[92%]'
+    : 'mx-auto w-full max-w-[340px]';
+const sceneReplyOptionsPanelMaxHeight =
+  `min(58dvh, calc(100dvh - var(--emy-safe-top) - var(--emy-safe-bottom) - ${bottomBarHeight}px - 158px))`;
+const sceneActiveContentLiftPx = activeConversationTurns.length > 0
+  ? getSceneActiveContentLiftPx(activeUserMessage?.content, activeAssistantVisibleText)
+  : 0;
+const sceneActiveBaseLift = hasHistoryMessages
+  ? sceneChatLayout.messageLift.withHistory
+  : sceneChatLayout.messageLift.withoutHistory;
+const sceneActiveBlockLift = `translateY(calc(${sceneActiveBaseLift} - ${sceneActiveContentLiftPx}px))`;
+const sceneHistoryPullTransform = `translateY(${sceneHistoryPullOffset}px)`;
+const sceneHistoryRevealProgress = clampSceneHistoryProgress(
+  sceneHistoryExpanded ? 1 : sceneHistoryProgress
+);
+const sceneCharacterRevealProgress = sceneHistoryExiting ? 0 : sceneHistoryRevealProgress;
+const sceneHistorySurfaceVisible =
+  verticalScreen === 'scene' &&
+  (sceneHistoryExpanded || sceneHistoryExiting || sceneHistoryRevealProgress > 0.025);
+const sceneHistoryPreviewMessages = sceneExpandedMessages;
+const sceneHistorySurfaceOpacity = sceneHistoryExpanded || sceneHistoryExiting
+  ? sceneHistoryExiting
+    ? clampSceneHistoryProgress(sceneHistoryRevealProgress / 0.72)
+    : 1
+  : clampSceneHistoryProgress((sceneHistoryRevealProgress - 0.12) / 0.38);
+const sceneHistorySurfaceTransform = sceneHistoryExpanded
+  ? sceneHistoryPullTransform
+  : `translate3d(0, calc(${(1 - sceneHistoryRevealProgress) * -28}dvh), 0)`;
+const sceneActiveBlockTransform = activeConversationTurns.length === 0
+  ? sceneHistoryPullTransform
+  : `${sceneActiveBlockLift} ${sceneHistoryPullTransform}`;
+const sceneHistoryBottomOffset = `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + ${activeConversationHeight} + 22px + ${sceneActiveContentLiftPx}px + ${sceneChatLayout.recentHistoryLift})`;
+const sceneHistoryStackTransform =
+  `translate3d(0, calc(-50% + ${sceneHistoryRevealProgress * 50}%), 0)`;
+const sceneHistoryPullSecondaryOpacity =
+  sceneHistoryRevealProgress > 0
+    ? Math.max(0, 1 - sceneHistoryRevealProgress / SCENE_HISTORY_ACTION_FADE_PROGRESS)
+    : 1;
+const shouldDampenSceneSecondaryContent =
+  verticalScreen === 'scene' &&
+  !sceneHistoryExpanded &&
+  !sceneHistoryDesktopButtonVisible &&
+  sceneHistoryRevealProgress > 0;
+const sceneActiveConversationOpacity =
+  sceneHistoryDesktopButtonVisible || sceneHistoryExpanded
+    ? 1
+    : Math.max(0, 1 - sceneHistoryRevealProgress / 0.22);
+const sceneActionMorphTransform =
+  shouldDampenSceneSecondaryContent
+    ? `translateX(${-Math.round(sceneHistoryRevealProgress * 118)}px) scale(${Math.max(0.92, 1 - sceneHistoryRevealProgress * 0.08)})`
+    : undefined;
+const sceneCharacterOpacity = isFullChatView
+  ? 0
+  : Math.max(0, 1 - sceneCharacterRevealProgress * 1.18);
+const sceneCharacterTransform =
+  `translate3d(0, calc(${sceneCharacterRevealProgress * 34}dvh), 0) scale(${Math.max(0.97, 1 - sceneCharacterRevealProgress * 0.03)})`;
 const activeConversationKey = activeConversationTurns
   .map((turn) => `${turn.user?.id || turn.userIndex}:${turn.assistant?.id || turn.assistantIndex}`)
   .join('|');
 
+const clearSceneIntroTimers = useCallback(() => {
+  if (typeof window === 'undefined') return;
+
+  sceneIntroTimersRef.current.forEach((timerId) => {
+    window.clearTimeout(timerId);
+  });
+  sceneIntroTimersRef.current = [];
+}, []);
+
+const finishSceneIntro = useCallback(() => {
+  clearSceneIntroTimers();
+  sceneIntroRunningRef.current = false;
+  setSceneIntroText(sceneIntroMessage.text);
+  setSceneIntroSubtitleVisible(true);
+  setSceneIntroPoseActive(false);
+}, [clearSceneIntroTimers, sceneIntroMessage.text]);
+
+useEffect(() => {
+  if (!isSparksInitialEmptyState || verticalScreen !== 'scene') {
+    clearSceneIntroTimers();
+    sceneIntroRunningRef.current = false;
+    setSceneIntroPoseActive(false);
+    return undefined;
+  }
+
+  if (sceneIntroStartedRef.current) {
+    return undefined;
+  }
+
+  sceneIntroStartedRef.current = true;
+
+  if (prefersReducedMotion()) {
+    finishSceneIntro();
+    return undefined;
+  }
+
+  clearSceneIntroTimers();
+  sceneIntroRunningRef.current = true;
+  setSceneIntroText('');
+  setSceneIntroSubtitleVisible(false);
+  setSceneIntroPoseActive(false);
+
+  const startTimer = window.setTimeout(() => {
+    setSceneIntroPoseActive(true);
+
+    sceneIntroMessage.chunks.forEach((chunk, index) => {
+      const chunkTimer = window.setTimeout(() => {
+        setSceneIntroText(chunk);
+      }, index * SCENE_INTRO_CHUNK_DELAY_MS);
+      sceneIntroTimersRef.current.push(chunkTimer);
+    });
+
+    const subtitleTimer = window.setTimeout(() => {
+      setSceneIntroSubtitleVisible(true);
+    }, sceneIntroMessage.chunks.length * SCENE_INTRO_CHUNK_DELAY_MS + SCENE_INTRO_SUBTITLE_DELAY_MS);
+
+    const poseTimer = window.setTimeout(() => {
+      sceneIntroRunningRef.current = false;
+      setSceneIntroPoseActive(false);
+    }, sceneIntroMessage.chunks.length * SCENE_INTRO_CHUNK_DELAY_MS + SCENE_INTRO_SUBTITLE_DELAY_MS + 360);
+
+    sceneIntroTimersRef.current.push(subtitleTimer, poseTimer);
+  }, SCENE_INTRO_START_DELAY_MS);
+
+  sceneIntroTimersRef.current.push(startTimer);
+
+  return () => {
+    clearSceneIntroTimers();
+    sceneIntroRunningRef.current = false;
+    setSceneIntroPoseActive(false);
+  };
+}, [
+  clearSceneIntroTimers,
+  finishSceneIntro,
+  isSparksInitialEmptyState,
+  sceneIntroMessage.chunks,
+  sceneIntroMessage.text,
+  verticalScreen,
+]);
+
 useEffect(() => {
   setSelectedSceneSparkIndex(null);
   setShowActiveResponseTonePanel(false);
+  setSelectedSceneExpandedSparkKey(null);
+  setShowSceneExpandedTonePanel(false);
   setSceneSparkActionMarks({});
+  setSceneHistoryProgress(0);
+  setSceneHistoryDragging(false);
+  setSceneHistoryExpanded(false);
 }, [activeConversationKey]);
+
+useEffect(() => {
+  if (sceneHistoryExpanded) return;
+
+  setSelectedSceneExpandedSparkKey(null);
+  setShowSceneExpandedTonePanel(false);
+}, [sceneHistoryExpanded]);
+
+useEffect(() => {
+  if (sceneHistoryDragging || sceneHistoryExiting) return;
+
+  setSceneHistoryProgress(sceneHistoryExpanded ? 1 : 0);
+}, [sceneHistoryDragging, sceneHistoryExpanded, sceneHistoryExiting]);
+
+useEffect(() => () => {
+  if (sceneHistoryExitTimeoutRef.current) {
+    window.clearTimeout(sceneHistoryExitTimeoutRef.current);
+  }
+}, []);
+
+useEffect(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+  const mediaQuery = window.matchMedia('(hover: hover), (pointer: fine)');
+  const updateDesktopButtonVisibility = () => {
+    setSceneHistoryDesktopButtonVisible(mediaQuery.matches);
+  };
+
+  updateDesktopButtonVisibility();
+  mediaQuery.addEventListener?.('change', updateDesktopButtonVisibility);
+
+  return () => {
+    mediaQuery.removeEventListener?.('change', updateDesktopButtonVisibility);
+  };
+}, []);
+
+useEffect(() => {
+  if (!sceneHistoryExpanded) return;
+
+  requestAnimationFrame(() => {
+    const element = sceneExpandedHistoryRef.current;
+    if (!element) return;
+
+    element.scrollTop = element.scrollHeight;
+  });
+}, [sceneExpandedMessages.length, sceneHistoryExpanded]);
+
+useEffect(() => {
+  if (!sceneHistorySurfaceVisible || sceneHistoryExpanded) return;
+
+  requestAnimationFrame(() => {
+    const element = sceneExpandedHistoryRef.current;
+    if (!element) return;
+
+    element.scrollTop = element.scrollHeight;
+  });
+}, [sceneHistoryPreviewMessages.length, sceneHistorySurfaceVisible, sceneHistoryExpanded, sceneHistoryRevealProgress]);
 
 useEffect(() => {
   if (isTyping && activeUserIndex >= 0 && activeAssistantIndex < 0) {
@@ -7612,8 +8436,58 @@ useEffect(() => {
 }, [activeAssistantSequenceKey, isTyping]);
 
 useEffect(() => {
-  if (!activeAssistantSequenceKey || !sceneResponseSequence.animate || shouldHoldSceneResponseForVoice) {
-    setSceneRevealedActionCount(shouldHoldSceneResponseForVoice ? 0 : MAX_SCENE_SIDE_ACTIONS);
+  if (sceneIdeaPoseTimeoutRef.current) {
+    window.clearTimeout(sceneIdeaPoseTimeoutRef.current);
+    sceneIdeaPoseTimeoutRef.current = 0;
+  }
+  if (sceneIdeaLeadTimeoutRef.current) {
+    window.clearTimeout(sceneIdeaLeadTimeoutRef.current);
+    sceneIdeaLeadTimeoutRef.current = 0;
+  }
+
+  if (!activeAssistantSequenceKey || !sceneResponseSequence.animate) {
+    setEmySceneIdeaPoseKey('');
+    setSceneIdeaLeadReadyKey('');
+    return undefined;
+  }
+
+  setEmySceneIdeaPoseKey(activeAssistantSequenceKey);
+  setSceneIdeaLeadReadyKey('');
+
+  const ideaLeadDelay = prefersReducedMotion() ? 0 : SCENE_IDEA_POSE_LEAD_MS;
+  const ideaPoseDuration = prefersReducedMotion() ? 0 : SCENE_IDEA_POSE_DURATION_MS;
+
+  if (ideaLeadDelay <= 0) {
+    setSceneIdeaLeadReadyKey(activeAssistantSequenceKey);
+  } else {
+    sceneIdeaLeadTimeoutRef.current = window.setTimeout(() => {
+      setSceneIdeaLeadReadyKey(activeAssistantSequenceKey);
+      sceneIdeaLeadTimeoutRef.current = 0;
+    }, ideaLeadDelay);
+  }
+
+  sceneIdeaPoseTimeoutRef.current = window.setTimeout(() => {
+    setEmySceneIdeaPoseKey((currentKey) => (
+      currentKey === activeAssistantSequenceKey ? '' : currentKey
+    ));
+    sceneIdeaPoseTimeoutRef.current = 0;
+  }, ideaPoseDuration);
+
+  return () => {
+    if (sceneIdeaPoseTimeoutRef.current) {
+      window.clearTimeout(sceneIdeaPoseTimeoutRef.current);
+      sceneIdeaPoseTimeoutRef.current = 0;
+    }
+    if (sceneIdeaLeadTimeoutRef.current) {
+      window.clearTimeout(sceneIdeaLeadTimeoutRef.current);
+      sceneIdeaLeadTimeoutRef.current = 0;
+    }
+  };
+}, [activeAssistantSequenceKey, sceneResponseSequence.animate]);
+
+useEffect(() => {
+  if (!activeAssistantSequenceKey || !sceneResponseSequence.animate || shouldHoldSceneResponseForReveal) {
+    setSceneRevealedActionCount(shouldHoldSceneResponseForReveal ? 0 : MAX_SCENE_SIDE_ACTIONS);
     return undefined;
   }
 
@@ -7640,14 +8514,15 @@ useEffect(() => {
   activeAssistantSequenceKey,
   activeSceneActionTotal,
   sceneResponseSequence.animate,
-  shouldHoldSceneResponseForVoice,
+  shouldHoldSceneResponseForReveal,
 ]);
 
 useEffect(() => {
   const shouldSpeakSceneResponse =
     activeAssistantSequenceKey &&
     sceneResponseSequence.key === activeAssistantSequenceKey &&
-    sceneResponseSequence.animate;
+    sceneResponseSequence.animate &&
+    !shouldHoldSceneResponseForIdeaPose;
   const speechText = shouldSpeakSceneResponse ? activeAssistantSpeechText : '';
 
   if (!speechText) {
@@ -7705,10 +8580,123 @@ useEffect(() => {
   activeAssistantSequenceKey,
   sceneResponseSequence.animate,
   sceneResponseSequence.key,
+  shouldHoldSceneResponseForIdeaPose,
 ]);
 
+const emySceneThinking =
+  isTyping && activeUserIndex >= 0 && activeAssistantIndex < 0;
+const emySceneConfused =
+  emySceneThinking && isLikelyConfusingUserText(activeUserMessage?.content);
+const emySceneIdeaPoseActive =
+  Boolean(activeAssistantSequenceKey) &&
+  emySceneIdeaPoseKey === activeAssistantSequenceKey &&
+  shouldAnimateSceneResponse;
+const manualAfternoonPose =
+  emyDayState === 'afternoon'
+    ? AFTERNOON_EMY_POSES[manualAfternoonPoseIndex]?.id || 'default'
+    : 'default';
 const emyScenePoseState =
-  isTyping || emySceneSpeaking ? 'thinking' : 'default';
+  emySceneThinking
+    ? 'thinking'
+    : emySceneIdeaPoseActive
+      ? 'idea'
+      : isSparksInitialEmptyState && sceneIntroPoseActive
+        ? sceneIntroMessage.pose || 'explaining'
+        : manualAfternoonPose;
+const emySceneVisualState =
+  emySceneConfused
+    ? 'confused'
+    : emySceneThinking || shouldHoldSceneResponseForVoice
+      ? 'thinking'
+      : 'idle';
+const currentManualAfternoonPose =
+  AFTERNOON_EMY_POSES[manualAfternoonPoseIndex] || AFTERNOON_EMY_POSES[0];
+const nextManualAfternoonPose =
+  AFTERNOON_EMY_POSES[(manualAfternoonPoseIndex + 1) % AFTERNOON_EMY_POSES.length] ||
+  AFTERNOON_EMY_POSES[0];
+const canShowAfternoonPoseButton =
+  SHOW_EMY_SCENE_CHARACTER &&
+  verticalScreen === 'scene' &&
+  emyDayState === 'afternoon' &&
+  !sceneHistoryExpanded &&
+  !sceneHistoryExiting &&
+  !keyboardOpen;
+const handleCycleAfternoonPose = () => {
+  setManualAfternoonPoseIndex((currentIndex) => (currentIndex + 1) % AFTERNOON_EMY_POSES.length);
+};
+
+const handleSceneFlowActionClick = (action) => {
+  if (sceneIntroRunningRef.current) {
+    finishSceneIntro();
+  }
+
+  const actionId = String(action.id || '').toLowerCase();
+
+  if (action.contextChoice === 'with_context') {
+    const sourceAction = action.sourceAction || action;
+    setPendingSceneActionFlow(null);
+    handleAdaptiveSparksContextRequest(
+      {
+        ...sourceAction,
+        title: action.sourceActionTitle || sourceAction.title,
+        subtitle: action.sourceActionSubtitle || sourceAction.subtitle,
+        mode: action.mode || sourceAction.mode || 'sparks',
+      },
+      {
+        id: `${sourceAction.id || 'scene_action'}_context`,
+        label: 'Contexto',
+        contextOnly: true,
+        internalPrompt: action.prompt || sourceAction.prompt,
+        actionPrompt: action.prompt || sourceAction.prompt,
+        contextPlaceholder: 'Conte mais detalhes...',
+      }
+    );
+    return;
+  }
+
+  if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'reply_message') {
+    setSceneFlowDirection(1);
+    setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_REPLY_STYLES });
+    return;
+  }
+
+  if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'instagram') {
+    setSceneFlowDirection(1);
+    setPendingSceneActionFlow({ step: 'instagram_action', action });
+    return;
+  }
+
+  if (pendingSceneActionFlow?.step === 'instagram_action') {
+    setSceneFlowDirection(1);
+    setPendingSceneActionFlow({
+      step: 'instagram_tone',
+      action: pendingSceneActionFlow.action,
+      subAction: action,
+    });
+    return;
+  }
+
+  if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'default_start') {
+    setSceneFlowDirection(1);
+    setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_START_STYLES });
+    return;
+  }
+
+  if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'default_flirt') {
+    setSceneFlowDirection(1);
+    setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_INVITE_STYLES });
+    return;
+  }
+
+  if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'default_continue') {
+    setSceneFlowDirection(1);
+    setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_REPLY_STYLES });
+    return;
+  }
+
+  setPendingSceneActionFlow(null);
+  handleSceneActionGenerate(action);
+};
 
 const appendConfirmedSceneSparkDecision = useCallback(() => {}, []);
 
@@ -7732,6 +8720,175 @@ const selectedSceneSparkHasContext = Boolean(
     activeAssistantMessage?.manualContext ||
     activeAssistantMessage?.contextText
 );
+const activeSceneSparkRefineStyles = getSceneSparkRefineStyles({
+  message: activeAssistantMessage,
+  relationshipType,
+  lastAction: lastSceneGeneratedAction,
+});
+const selectedActiveSceneSparkIndex =
+  selectedSceneSparkIndex !== null &&
+  selectedSceneSparkIndex !== undefined &&
+  revealedActiveAssistantOptions[selectedSceneSparkIndex]
+    ? selectedSceneSparkIndex
+    : -1;
+const selectedActiveSceneSparkOption =
+  selectedActiveSceneSparkIndex >= 0
+    ? revealedActiveAssistantOptions[selectedActiveSceneSparkIndex]
+    : null;
+const ensureActiveSceneSparkSelection = () => {
+  if (!revealedActiveAssistantOptions.length) {
+    showConversationTitleToast('Escolha uma resposta', 'A Emy precisa de uma opção para refinar');
+    return null;
+  }
+
+  const index = selectedActiveSceneSparkIndex >= 0 ? selectedActiveSceneSparkIndex : 0;
+  const option = revealedActiveAssistantOptions[index];
+
+  if (!option?.text) {
+    showConversationTitleToast('Escolha uma resposta', 'A Emy precisa de uma opção para refinar');
+    return null;
+  }
+
+  if (selectedActiveSceneSparkIndex < 0) {
+    setSelectedSceneSparkIndex(index);
+    setSceneSparkActionMarks((current) => ({
+      ...current,
+      [index]: current[index] || { type: 'selected', label: 'Selecionada' },
+    }));
+  }
+
+  return { index, option };
+};
+const handleToggleActiveSceneRefinePanel = () => {
+  if (!ensureActiveSceneSparkSelection()) return;
+  setShowSceneSparksContextPanel(false);
+  setShowActiveResponseTonePanel((value) => !value);
+};
+const handleRefineActiveSceneSparkOption = (tone) => {
+  const selection = ensureActiveSceneSparkSelection();
+  if (!selection) return;
+
+  const toneLabel = tone.shortLabel || tone.label || 'Natural';
+
+  setShowActiveResponseTonePanel(false);
+  setSceneSparkActionMarks((current) => ({
+    ...current,
+    [selection.index]: { type: 'tone', label: `Resposta + ${toneLabel}`, toneLabel },
+  }));
+  handleBubbleAction?.({
+    type: 'refine',
+    baseMessage: selection.option.text,
+    selectedOptionText: selection.option.text,
+    selectedOptionLabel: selection.option.tag || `Opcao ${selection.index + 1}`,
+    refinementLabel: tone.label,
+    refinementTone: tone.id,
+    text: selection.option.text,
+    option: selection.option,
+    message: activeAssistantMessage,
+    parentMessageId: activeAssistantMessage?.id,
+    rootActionType: activeAssistantMessage?.rootActionType,
+    rootActionLabel: activeAssistantMessage?.rootActionLabel,
+    rootStyleLabel: activeAssistantMessage?.rootStyleLabel,
+    rootUserIntent: activeAssistantMessage?.rootUserIntent,
+    rootSourceMessage: activeAssistantMessage?.rootSourceMessage,
+    sourceUserMessage: activeAssistantMessage?.sourceUserMessage,
+    style: tone,
+  });
+};
+const handleShareActiveSceneSparkOption = () => {
+  const selection = ensureActiveSceneSparkSelection();
+  if (!selection) return;
+
+  void handleShareSceneSparkOption({
+    option: selection.option,
+    index: selection.index,
+    message: activeAssistantMessage,
+  });
+};
+const handleOpenSceneSparksContextPanel = () => {
+  setShowActiveResponseTonePanel(false);
+  setShowSceneSparksContextPanel((value) => !value);
+};
+const handleApplySceneSparksContext = () => {
+  const contextText = sceneSparksContextText.trim();
+
+  if (!contextText) {
+    showConversationTitleToast('Contexto vazio', 'Conta um detalhe para a Emy usar');
+    return;
+  }
+
+  const fallbackActionLabel = String(
+    activeAssistantMessage?.rootActionLabel ||
+      activeAssistantMessage?.actionLabel ||
+      activeAssistantMessage?.originalActionLabel ||
+      'Melhorar respostas'
+  ).trim();
+  const fallbackActionPrompt = String(
+    activeAssistantMessage?.rootUserIntent ||
+      activeAssistantMessage?.sourceUserMessage ||
+      activeAssistantMessage?.rootSourceMessage ||
+      activeAssistantMessage?.content ||
+      'Gere novas respostas usando o contexto adicional.'
+  ).trim();
+  const sceneContextAction =
+    lastSceneGeneratedAction?.suggestion && lastSceneGeneratedAction?.choice
+      ? lastSceneGeneratedAction
+      : activeAssistantMessage
+        ? {
+            suggestion: {
+              id: activeAssistantMessage?.rootActionType || activeAssistantMessage?.actionType || 'scene_sparks_context',
+              title: fallbackActionLabel,
+              subtitle: activeAssistantMessage?.rootStyleLabel || activeAssistantMessage?.styleLabel || '',
+              mode: 'sparks',
+              prompt: fallbackActionPrompt,
+              topicId: activeAssistantMessage?.topicId || activeAssistantMessage?.rootActionType || 'sparks',
+              topicLabel: fallbackActionLabel,
+            },
+            choice: {
+              id: `${activeAssistantMessage?.id || 'scene_sparks'}_context`,
+              label: 'Contexto',
+              actionPrompt: fallbackActionPrompt,
+              internalPrompt: fallbackActionPrompt,
+              forceGenerateOptions: true,
+              contextOnly: true,
+            },
+          }
+        : null;
+
+  if (!sceneContextAction?.suggestion || !sceneContextAction?.choice) {
+    showConversationTitleToast('Contexto indisponível', 'Gere respostas primeiro');
+    return;
+  }
+
+  handleAdaptiveSparksSuggestionClick(
+    sceneContextAction.suggestion,
+    {
+      ...sceneContextAction.choice,
+      contextOnly: true,
+      label: 'Contexto',
+      contextMode: 'with_context',
+      withoutContext: false,
+      noCustomContext: false,
+      noUserContext: false,
+      customContext: contextText,
+      manualContext: contextText,
+      temporaryContext: contextText,
+      contextText,
+      contextPlaceholder: 'Ex: é meu chefe e eu já pedi isso ontem...',
+    },
+    contextText
+  );
+  setShowSceneSparksContextPanel(false);
+  setSceneSparksContextText('');
+  setSelectedSceneSparkIndex(null);
+};
+
+useEffect(() => {
+  setSelectedSceneSparkIndex(null);
+  setShowActiveResponseTonePanel(false);
+  setShowSceneSparksContextPanel(false);
+  setSceneSparksContextText('');
+}, [activeAssistantSequenceKey]);
 
 const chatContentStyle = isEmptyChatState
   ? {
@@ -7762,55 +8919,106 @@ return (
       }}
     >
       <div
-        className="absolute inset-0 pointer-events-none md:hidden"
+        className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{
           zIndex: 0,
-          backgroundImage: `url(${emySceneBackground})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center bottom',
           opacity: isFullChatView ? 0 : 1,
-          filter: 'none',
-          transform: 'none',
           transition: 'opacity 160ms ease',
         }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none hidden md:block"
-        style={{
-          zIndex: 0,
-          backgroundImage: `url(${emyDesktopSceneBackground})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center bottom',
-          opacity: isFullChatView ? 0 : 1,
-          filter: 'none',
-          transform: 'none',
-          transition: 'opacity 160ms ease',
-        }}
-      />
-
-      {verticalScreen === 'scene' && (
+      >
         <div
-          className="absolute inset-0 pointer-events-none"
+          className="absolute inset-0 md:hidden"
           style={{
-            zIndex: 0,
-            opacity: isFullChatView ? 0 : 1,
-            transition: 'opacity 160ms ease',
+            backgroundImage: `url(${emySceneSkyBackground})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center center',
+            filter: 'none',
+          }}
+        />
+        <div
+          className="absolute inset-0 hidden md:block"
+          style={{
+            backgroundImage: `url(${emyDesktopSceneSkyBackground})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center center',
+            filter: 'none',
+          }}
+        />
+
+        <div
+          className="absolute left-0 top-0 w-full"
+          style={{
+            height: '200dvh',
+            transform: sceneHistoryStackTransform,
+            transition: sceneHistoryDragging
+              ? 'none'
+              : sceneHistoryPullOffset === 0
+              ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'none',
+            willChange: 'transform',
           }}
         >
+          <div
+            className="absolute left-0 top-[100dvh] h-[100dvh] w-full md:hidden"
+            style={{
+              backgroundImage: `url(${emySceneBackground})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center bottom',
+              filter: 'none',
+            }}
+          />
+
+          <div
+            className="absolute left-0 top-[100dvh] hidden h-[100dvh] w-full md:block"
+            style={{
+              backgroundImage: `url(${emyDesktopSceneBackground})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center bottom',
+              filter: 'none',
+            }}
+          />
+        </div>
+      </div>
+
+      {SHOW_EMY_SCENE_CHARACTER && verticalScreen === 'scene' && (
+        <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          zIndex: 0,
+          opacity: sceneCharacterOpacity,
+          transform: sceneCharacterTransform,
+          transition: sceneHistoryDragging || sceneHistoryExiting
+            ? 'none'
+            : 'opacity 220ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+          willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
+        }}
+      >
           <div className="relative mx-auto h-full w-full max-w-[760px]">
-            <EmyLive2DCharacter
-              speaking={emySceneSpeaking}
-              emyMode={emyMode}
-              poseState={emyScenePoseState}
-              audioElement={emyVoiceAudio}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              data-emy-chat-layout={sceneChatLayout.mode}
               style={{
-                left: '24%',
-                bottom: 'calc(var(--emy-safe-bottom) + 72px)',
-                width: 'min(78vw, 380px)',
-                height: 'clamp(420px, 68dvh, 700px)',
-                transform: 'translateX(-50%)',
+                transform: sceneChatLayout.transform,
+                transformOrigin: 'center bottom',
+                transition: sceneHistoryDragging || sceneHistoryExiting ? 'none' : sceneChatLayoutTransition,
+                willChange: sceneHasReplyOptions ? 'transform' : undefined,
               }}
-            />
+            >
+              <EmyLive2DCharacter
+                speaking={emySceneSpeaking}
+                emyMode={emyMode}
+                poseState={emyScenePoseState}
+                visualState={emySceneVisualState}
+                audioElement={emyVoiceAudio}
+                style={{
+                  left: '50%',
+                  bottom: sceneChatLayout.bottom,
+                  width: sceneChatLayout.width,
+                  height: sceneChatLayout.height,
+                  transform: 'translateX(-50%)',
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -7821,9 +9029,9 @@ return (
           background:
             isFullChatView
               ? 'linear-gradient(180deg, rgba(11,13,18,0.96) 0%, rgba(8,10,15,0.98) 54%, rgba(6,8,12,1) 100%), radial-gradient(ellipse at 50% 0%, rgba(122,62,255,0.055) 0%, transparent 46%)'
-              : 'linear-gradient(180deg, rgba(5,6,10,0.86) 0%, rgba(8,9,13,0.70) 24%, rgba(12,11,13,0.42) 48%, rgba(12,10,9,0.18) 72%, rgba(8,7,6,0.06) 100%), radial-gradient(ellipse at 72% 20%, rgba(242,217,133,0.07) 0%, transparent 38%), radial-gradient(ellipse at 24% 78%, rgba(122,62,255,0.045) 0%, transparent 42%)',
+              : 'transparent',
           zIndex: 0,
-          opacity: isFullChatView ? 1 : 0.46,
+          opacity: isFullChatView ? 1 : 0,
           transition: 'background 220ms ease, opacity 160ms ease',
         }}
       />
@@ -8145,7 +9353,7 @@ return (
         style={{
           // Mantém o blur só na faixa do topo.
           // O ChatHeader pode passar da área, mas o degradê não desce junto.
-          height: 'calc(var(--emy-safe-top) + 42px)',
+          height: 'calc(var(--emy-safe-top) + 20px)',
           paddingTop: 'calc(var(--emy-safe-top) + 8px)',
           background:
             isFullChatView
@@ -8242,20 +9450,482 @@ return (
 
       <ChatBottomOverlay showCreditWarning={showCreditWarning} creditWarning={getCreditWarning(user?.credits)} emyMode={emyMode} sparksInputActive={sparksInputActive} sparksSessionActive={sparksSessionActive} />
 
-      {verticalScreen === 'scene' && sceneRecentHistory.length > 0 && (
+      <AnimatePresence>
+        {sceneHistorySurfaceVisible && (
+          <div
+            key="scene-expanded-history"
+            className="absolute left-0 right-0 z-[19] mx-auto w-full max-w-[760px]"
+            onPointerDown={handleSceneHistorySurfacePress}
+            onTouchStart={handleSceneHistoryTouchStart}
+            onTouchMove={handleSceneHistoryTouchMove}
+            onTouchEnd={handleSceneHistoryTouchEnd}
+            style={{
+              top: 0,
+              bottom: 0,
+              background: 'linear-gradient(180deg, rgba(5,7,15,0.06), rgba(5,7,15,0.18))',
+              opacity: sceneHistorySurfaceOpacity,
+              pointerEvents: sceneHistoryExpanded ? 'auto' : 'none',
+              transform: sceneHistorySurfaceTransform,
+              transition: sceneHistoryDragging
+                ? 'none'
+                : 'opacity 220ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+              willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
+            }}
+          >
+            <div
+              ref={sceneExpandedHistoryRef}
+              className="relative z-[1] flex h-full flex-col overflow-y-auto hide-scrollbar px-5"
+              style={{
+                WebkitOverflowScrolling: 'touch',
+                overscrollBehavior: 'contain',
+                paddingTop: 'calc(var(--emy-safe-top) + 112px)',
+                paddingBottom: `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 58px)`,
+                WebkitMaskImage: sceneHistoryExpanded || sceneHistoryExiting
+                  ? `linear-gradient(180deg, transparent 0, transparent calc(var(--emy-safe-top) + 42px), rgba(0,0,0,0.18) calc(var(--emy-safe-top) + 62px), rgba(0,0,0,0.58) calc(var(--emy-safe-top) + 84px), #000 calc(var(--emy-safe-top) + 112px), #000 calc(100% - ${bottomBarHeight + 84}px), rgba(0,0,0,0.72) calc(100% - ${bottomBarHeight + 44}px), rgba(0,0,0,0.24) 100%)`
+                  : 'none',
+                maskImage: sceneHistoryExpanded || sceneHistoryExiting
+                  ? `linear-gradient(180deg, transparent 0, transparent calc(var(--emy-safe-top) + 42px), rgba(0,0,0,0.18) calc(var(--emy-safe-top) + 62px), rgba(0,0,0,0.58) calc(var(--emy-safe-top) + 84px), #000 calc(var(--emy-safe-top) + 112px), #000 calc(100% - ${bottomBarHeight + 84}px), rgba(0,0,0,0.72) calc(100% - ${bottomBarHeight + 44}px), rgba(0,0,0,0.24) 100%)`
+                  : 'none',
+              }}
+            >
+              <div
+                className={
+                  shouldShowSceneExpandedEmptyState
+                    ? 'pointer-events-none mx-auto mt-[clamp(48px,8dvh,86px)] w-full max-w-[min(84vw,520px)] px-3 text-center text-[32px] font-black leading-[1.02] sm:text-[38px]'
+                    : 'pointer-events-none mx-auto mb-7 w-full max-w-[min(86vw,560px)] px-3 text-center text-[30px] font-black leading-[1.02] sm:text-[36px]'
+                }
+                style={{
+                  color: shouldShowSceneExpandedEmptyState
+                    ? 'rgba(250,251,255,0.96)'
+                    : sceneExpandedTitleStyle.color,
+                  textShadow: shouldShowSceneExpandedEmptyState
+                    ? '0 2px 1px rgba(8,10,16,0.34), 0 8px 24px rgba(0,0,0,0.46), 0 0 18px rgba(255,255,255,0.18)'
+                    : sceneExpandedTitleStyle.textShadow,
+                  WebkitTextStroke: shouldShowSceneExpandedEmptyState
+                    ? '0.5px rgba(8,10,16,0.26)'
+                    : undefined,
+                  overflowWrap: 'break-word',
+                  fontWeight: 900,
+                }}
+              >
+                {sceneExpandedDisplayTitle}
+              </div>
+
+              <div
+                className={
+                  shouldShowSceneExpandedEmptyState
+                    ? 'mx-auto mt-3 flex w-full max-w-[min(78vw,460px)] flex-col items-center gap-3 text-center'
+                    : 'mt-auto flex flex-col justify-end gap-3 pt-8 md:mt-0 md:justify-start md:pt-2'
+                }
+                data-emy-scene-history-gesture="true"
+              >
+                {shouldShowSceneExpandedEmptyState ? (
+                  <div
+                    className="px-1 py-1 text-[15px] font-semibold leading-snug"
+                    style={{
+                      color: 'rgba(250,251,255,0.86)',
+                      textShadow: '0 2px 14px rgba(0,0,0,0.52), 0 0 14px rgba(255,255,255,0.12)',
+                      overflowWrap: 'break-word',
+                    }}
+                  >
+                    {sceneEmptyCopy.subtitle}
+                  </div>
+                ) : sceneHistoryPreviewMessages.map((msg, index) => {
+                  const isUserMessage = msg?.role === 'user';
+                  const text = String(msg?.content || '').trim();
+
+                  if (msg?.sparkActionLog) {
+                    return (
+                      <CreationTimelineEvent
+                        key={msg?.id || `scene-expanded-history-event-${index}`}
+                        message={msg}
+                        compact
+                      />
+                    );
+                  }
+
+                  const sparkOptions = !isUserMessage && Array.isArray(msg?.options)
+                    ? msg.options
+                        .map((option) => ({
+                          text: getSparksOptionText(option),
+                          tag: getSparksOptionTag(option),
+                        }))
+                        .filter((option) => option.text)
+                    : [];
+                  const isSparksMessage = !isUserMessage && (
+                    msg?.mode === 'sparks' || sparkOptions.length > 0
+                  );
+
+                  if (!text && sparkOptions.length === 0) return null;
+
+                  if (isSparksMessage && sparkOptions.length > 0) {
+                    return (
+                      <div
+                        key={msg?.id || `scene-expanded-history-sparks-${index}`}
+                        className="mr-auto w-full max-w-[92%] shrink-0 py-1"
+                      >
+                        {text && (
+                          <div
+                            className="mb-2.5 max-w-[80%] px-1 text-[13.5px] font-semibold leading-snug"
+                            style={{
+                              color: 'rgba(250,251,255,0.95)',
+                              textShadow: '0 1px 10px rgba(0,0,0,0.58), 0 0 16px rgba(255,255,255,0.10)',
+                              overflowWrap: 'break-word',
+                            }}
+                          >
+                            {text}
+                          </div>
+                        )}
+
+                        <div className="flex flex-col gap-2">
+                          {sparkOptions.map((option, optionIndex) => {
+                            const optionKey = normalizeSparkOptionMarkKey(option.text);
+                            const expandedOptionKey = `${msg?.id || index}-${optionKey || optionIndex}`;
+                            const optionMark =
+                              msg?.sparkOptionMarks?.[optionKey] ||
+                              sceneSparkTimelineMarks[optionKey] ||
+                              null;
+                            const optionSelected = selectedSceneExpandedSparkKey === expandedOptionKey;
+                            const markIsRefined = optionMark?.type === 'refined';
+                            const markIsUsed = optionMark?.type === 'used';
+
+                            return (
+                              <div
+                                key={`${optionKey || optionIndex}-${optionIndex}`}
+                                className="relative"
+                              >
+                                <div
+                                  className="relative rounded-[17px] border-l-2 pr-10 text-[12px] font-medium leading-snug"
+                                  style={{
+                                    color: 'rgba(248,248,252,0.96)',
+                                    background: optionSelected
+                                      ? 'rgba(35,28,58,0.62)'
+                                      : markIsRefined
+                                        ? 'rgba(49,36,72,0.52)'
+                                        : markIsUsed
+                                          ? 'rgba(50,40,16,0.50)'
+                                          : 'rgba(10,12,18,0.46)',
+                                    borderTop: optionSelected || markIsRefined
+                                      ? '1px solid rgba(196,181,253,0.30)'
+                                      : markIsUsed
+                                        ? '1px solid rgba(212,175,55,0.30)'
+                                        : '1px solid rgba(255,255,255,0.065)',
+                                    borderRight: optionSelected || markIsRefined
+                                      ? '1px solid rgba(196,181,253,0.30)'
+                                      : markIsUsed
+                                        ? '1px solid rgba(212,175,55,0.30)'
+                                        : '1px solid rgba(255,255,255,0.065)',
+                                    borderBottom: optionSelected || markIsRefined
+                                      ? '1px solid rgba(196,181,253,0.30)'
+                                      : markIsUsed
+                                        ? '1px solid rgba(212,175,55,0.30)'
+                                        : '1px solid rgba(255,255,255,0.065)',
+                                    borderLeftColor: optionSelected || markIsRefined
+                                      ? 'rgba(196,181,253,0.68)'
+                                      : markIsUsed
+                                        ? 'rgba(212,175,55,0.64)'
+                                        : 'rgba(196,181,253,0.38)',
+                                    backdropFilter: 'blur(9px)',
+                                    WebkitBackdropFilter: 'blur(9px)',
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedSceneExpandedSparkKey((current) => {
+                                        const next = current === expandedOptionKey ? null : expandedOptionKey;
+                                        if (next !== current) setShowSceneExpandedTonePanel(false);
+                                        return next;
+                                      });
+                                    }}
+                                    className="block w-full px-3.5 py-2.5 text-left"
+                                  >
+                                    {option.tag && (
+                                      <div
+                                        className="mb-1 text-[9px] font-black uppercase tracking-[0.12em]"
+                                        style={{ color: 'rgba(212,175,55,0.76)' }}
+                                      >
+                                        {option.tag}
+                                      </div>
+                                    )}
+                                    <div>{option.text}</div>
+                                    {optionMark && (
+                                      <div
+                                        className="mt-2 inline-flex rounded-full px-2 py-1 text-[9.5px] font-black uppercase tracking-[0.08em]"
+                                        style={{
+                                          color: markIsRefined ? '#DDD6FE' : '#F6D365',
+                                          background: markIsRefined
+                                            ? 'rgba(167,139,250,0.13)'
+                                            : 'rgba(212,175,55,0.12)',
+                                          border: markIsRefined
+                                            ? '1px solid rgba(196,181,253,0.20)'
+                                            : '1px solid rgba(212,175,55,0.20)',
+                                        }}
+                                      >
+                                        {optionMark.label}
+                                      </div>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Copiar resposta"
+                                    title="Copiar resposta"
+                                    onClick={async (event) => {
+                                      event.stopPropagation();
+                                      try {
+                                        await navigator.clipboard?.writeText(option.text);
+                                      } catch {}
+
+                                      handleBubbleAction?.({
+                                        type: 'sparks_option_copied',
+                                        text: option.text,
+                                        option,
+                                        message: msg,
+                                        parentMessageId: msg?.id,
+                                      });
+                                    }}
+                                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center"
+                                    style={{
+                                      color: optionSelected ? '#FFFFFF' : 'rgba(244,246,252,0.88)',
+                                      filter: 'drop-shadow(0 1px 5px rgba(0,0,0,0.42))',
+                                    }}
+                                  >
+                                    <Copy size={15} strokeWidth={2.25} />
+                                  </button>
+                                </div>
+
+                                <AnimatePresence initial={false}>
+                                  {optionSelected && (
+                                    <motion.div
+                                      initial={{ opacity: 0, y: -4, height: 0 }}
+                                      animate={{ opacity: 1, y: 0, height: 'auto' }}
+                                      exit={{ opacity: 0, y: -4, height: 0 }}
+                                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                      className="ml-auto mt-1 w-[96%] overflow-hidden"
+                                    >
+                                      <div
+                                        className="rounded-[18px] p-1.5"
+                                        style={{
+                                          background: 'rgba(7,9,15,0.58)',
+                                          border: '1px solid rgba(255,255,255,0.075)',
+                                          backdropFilter: 'blur(10px)',
+                                          WebkitBackdropFilter: 'blur(10px)',
+                                        }}
+                                      >
+                                      <div className="flex gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => setShowSceneExpandedTonePanel((value) => !value)}
+                                          className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[14px] px-3 text-[11px] font-black"
+                                          style={{
+                                            color: showSceneExpandedTonePanel ? '#F5F3FF' : '#C4B5FD',
+                                            background: showSceneExpandedTonePanel
+                                              ? 'rgba(124,58,237,0.28)'
+                                              : 'rgba(124,58,237,0.12)',
+                                            border: '1px solid rgba(196,181,253,0.20)',
+                                          }}
+                                        >
+                                          <Sparkles size={13} strokeWidth={2.2} />
+                                          Tom
+                                        </button>
+                                        <button
+                                          type="button"
+                                          aria-label="Copiar resposta"
+                                          title="Copiar resposta"
+                                          onClick={async () => {
+                                            try {
+                                              await navigator.clipboard?.writeText(option.text);
+                                            } catch {}
+
+                                            handleBubbleAction?.({
+                                              type: 'sparks_option_copied',
+                                              text: option.text,
+                                              option,
+                                              message: msg,
+                                              parentMessageId: msg?.id,
+                                            });
+                                          }}
+                                          className="flex h-9 w-11 items-center justify-center rounded-[15px] px-2 text-[11px] font-bold"
+                                          style={{
+                                            color: 'rgba(248,248,252,0.92)',
+                                            background: 'rgba(10,12,18,0.52)',
+                                            border: '1px solid rgba(255,255,255,0.08)',
+                                          }}
+                                        >
+                                          <Copy size={13} strokeWidth={2.25} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          aria-label="Compartilhar resposta"
+                                          title="Compartilhar resposta"
+                                          onClick={() => {
+                                            void handleShareSceneSparkOption({
+                                              option,
+                                              index: optionIndex,
+                                              message: msg,
+                                            });
+                                          }}
+                                          className="flex h-9 w-11 items-center justify-center rounded-[15px] px-2 text-[11px] font-bold"
+                                          style={{
+                                            color: '#1B1605',
+                                            background: 'linear-gradient(180deg, rgba(242,201,76,0.92), rgba(199,153,22,0.88))',
+                                            border: '1px solid rgba(255,236,142,0.22)',
+                                          }}
+                                        >
+                                          <Share2 size={13} strokeWidth={2.25} />
+                                        </button>
+                                      </div>
+                                      </div>
+                                      <AnimatePresence initial={false}>
+                                        {showSceneExpandedTonePanel && (
+                                          <motion.div
+                                            initial={{ opacity: 0, y: -4, height: 0 }}
+                                            animate={{ opacity: 1, y: 0, height: 'auto' }}
+                                            exit={{ opacity: 0, y: -4, height: 0 }}
+                                            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                                            className="mt-1.5 overflow-hidden rounded-[18px] p-1.5"
+                                            style={{
+                                              background: 'rgba(7,9,15,0.56)',
+                                              border: '1px solid rgba(196,181,253,0.12)',
+                                              backdropFilter: 'blur(10px)',
+                                              WebkitBackdropFilter: 'blur(10px)',
+                                            }}
+                                          >
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                              {SCENE_SPARK_REFINE_STYLES.map((tone) => (
+                                                <button
+                                                  key={tone.id}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setShowSceneExpandedTonePanel(false);
+                                                    handleBubbleAction?.({
+                                                      type: 'refine',
+                                                      baseMessage: option.text,
+                                                      selectedOptionText: option.text,
+                                                      selectedOptionLabel: option.tag || `Opcao ${optionIndex + 1}`,
+                                                      refinementLabel: tone.label,
+                                                      refinementTone: tone.id,
+                                                      text: option.text,
+                                                      option,
+                                                      message: msg,
+                                                      parentMessageId: msg?.id,
+                                                      style: tone,
+                                                    });
+                                                  }}
+                                                  className="flex min-h-[38px] items-center gap-2 rounded-[13px] px-2.5 py-2 text-left text-[10.5px] font-black"
+                                                  style={{
+                                                    color: 'rgba(248,248,252,0.94)',
+                                                    background: `linear-gradient(180deg, ${tone.color}24, rgba(10,12,18,0.54))`,
+                                                    border: `1px solid ${tone.color}42`,
+                                                  }}
+                                                >
+                                                  <span
+                                                    className="h-2 w-2 shrink-0 rounded-full"
+                                                    style={{
+                                                      background: tone.color,
+                                                      boxShadow: `0 0 10px ${tone.color}66`,
+                                                    }}
+                                                  />
+                                                  {tone.shortLabel || tone.label}
+                                                </button>
+                                              ))}
+                                            </div>
+                                          </motion.div>
+                                        )}
+                                      </AnimatePresence>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={msg?.id || `scene-expanded-history-${index}`}
+                      className={isUserMessage ? 'ml-auto max-w-[76%] shrink-0' : 'mr-auto max-w-[78%] shrink-0'}
+                    >
+                      <div
+                        className={isUserMessage
+                          ? 'rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug'
+                          : 'px-1 py-1 text-[14px] font-semibold leading-snug'}
+                        style={{
+                          color: isUserMessage ? '#1B1605' : 'rgba(250,251,255,0.96)',
+                          background: isUserMessage
+                            ? 'linear-gradient(180deg, rgba(238,203,61,0.92), rgba(202,157,24,0.86))'
+                            : 'transparent',
+                          border: isUserMessage ? '1px solid rgba(255,236,142,0.24)' : '0',
+                          textShadow: isUserMessage ? undefined : '0 1px 10px rgba(0,0,0,0.58), 0 0 16px rgba(255,255,255,0.10)',
+                          boxShadow: 'none',
+                          overflowWrap: 'break-word',
+                        }}
+                      >
+                        {text}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              className="pointer-events-none absolute left-0 right-0 top-0 z-[2]"
+              style={{
+                height: 'calc(var(--emy-safe-top) + 118px)',
+                opacity: sceneHistoryExpanded || sceneHistoryExiting ? 1 : 0,
+                background:
+                  'linear-gradient(180deg, rgba(5,7,15,0.14) 0%, rgba(5,7,15,0.08) 46%, rgba(5,7,15,0) 100%)',
+                backdropFilter: 'blur(8px)',
+                WebkitBackdropFilter: 'blur(8px)',
+                transition: 'opacity 160ms ease',
+                WebkitMaskImage:
+                  'linear-gradient(180deg, #000 0%, rgba(0,0,0,0.72) 32%, rgba(0,0,0,0.24) 70%, transparent 100%)',
+                maskImage:
+                  'linear-gradient(180deg, #000 0%, rgba(0,0,0,0.72) 32%, rgba(0,0,0,0.24) 70%, transparent 100%)',
+              }}
+            />
+            <div
+              className="pointer-events-none absolute bottom-0 left-0 right-0 z-[2]"
+              style={{
+                height: `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 76px)`,
+                opacity: sceneHistoryExpanded || sceneHistoryExiting ? 1 : 0,
+                background:
+                  'linear-gradient(180deg, rgba(5,7,15,0) 0%, rgba(5,7,15,0.10) 48%, rgba(5,7,15,0.30) 100%)',
+                backdropFilter: 'blur(6px)',
+                WebkitBackdropFilter: 'blur(6px)',
+                transition: 'opacity 160ms ease',
+                WebkitMaskImage:
+                  'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.24) 34%, rgba(0,0,0,0.78) 100%)',
+                maskImage:
+                  'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.24) 34%, rgba(0,0,0,0.78) 100%)',
+              }}
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      {verticalScreen === 'scene' && !sceneHistoryExpanded && !sceneHistoryDesktopButtonVisible && sceneRecentHistory.length > 0 && (
         <div
           className="pointer-events-auto absolute left-0 right-0 z-[17] mx-auto w-full max-w-[760px] px-5"
           onTouchStart={handleSceneHistoryTouchStart}
+          onTouchMove={handleSceneHistoryTouchMove}
           onTouchEnd={handleSceneHistoryTouchEnd}
+          data-emy-scene-history-gesture="true"
           style={{
             bottom: activeConversationTurns.length > 0 ? sceneHistoryBottomOffset : undefined,
             top: activeConversationTurns.length > 0 ? undefined : 'calc(var(--emy-safe-top) + 56px)',
             touchAction: 'pan-y',
+            opacity: shouldDampenSceneSecondaryContent ? sceneHistoryPullSecondaryOpacity : 1,
+            transition: 'opacity 120ms ease',
           }}
         >
           <div
-            className="mx-auto flex h-[18dvh] w-[92%] flex-col justify-end gap-1 overflow-hidden"
+            className="mx-auto flex h-[20dvh] w-[92%] flex-col justify-end overflow-hidden"
             style={{
+              gap: 'clamp(5px, 0.85dvh, 8px)',
               WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, transparent 18%, rgba(0,0,0,0.12) 34%, rgba(0,0,0,0.48) 54%, #000 76%, #000 100%)',
               maskImage: 'linear-gradient(180deg, transparent 0%, transparent 18%, rgba(0,0,0,0.12) 34%, rgba(0,0,0,0.48) 54%, #000 76%, #000 100%)',
             }}
@@ -8304,38 +9974,70 @@ return (
         </div>
       )}
 
-      {verticalScreen === 'scene' && (
+      {verticalScreen === 'scene' && !sceneHistoryExpanded && (
         <div
           className="pointer-events-none absolute left-0 right-0 z-[18] mx-auto w-full max-w-[760px] px-4"
+          onTouchStart={handleSceneHistoryTouchStart}
+          onTouchMove={handleSceneHistoryTouchMove}
+          onTouchEnd={handleSceneHistoryTouchEnd}
           style={{
-            bottom: `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px)`,
-            height: activeConversationHeight,
-            overflow: 'visible',
+            top: sceneHistoryDesktopButtonVisible
+              ? 'calc(var(--emy-safe-top) + 88px)'
+              : undefined,
+            bottom: sceneHistoryDesktopButtonVisible
+              ? `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 58px)`
+              : `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px)`,
+            height: sceneHistoryDesktopButtonVisible ? undefined : activeConversationHeight,
+            overflow: sceneHistoryDesktopButtonVisible ? 'auto' : 'visible',
           }}
         >
           <div
             key={activeConversationKey}
             className="relative ml-auto grid gap-4"
             style={{
-              height: '100%',
-              paddingTop: activeConversationTurns.length === 0 ? '5dvh' : 0,
-              gridTemplateColumns: activeConversationTurns.length === 0
-                ? 'minmax(0, 47%) minmax(0, 53%)'
-                : 'minmax(0, 42%) minmax(0, 58%)',
-              gridTemplateRows: activeConversationTurns.length === 0
-                ? 'auto minmax(0, 1fr)'
-                : 'minmax(0, auto) minmax(0, 1fr)',
+              display: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0 ? 'block' : undefined,
+              height: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0 ? 'auto' : '100%',
+              paddingTop: sceneHistoryDesktopButtonVisible
+                ? 0
+                : activeConversationTurns.length === 0
+                  ? isSparksInitialEmptyState
+                    ? '1dvh'
+                    : '5dvh'
+                  : 0,
+              gridTemplateColumns: sceneInteractionGridColumns,
+              gridTemplateRows: sceneInteractionGridRows,
             }}
           >
-            <div className="pointer-events-none min-h-[30dvh]" style={{ gridColumn: 1, gridRow: '1 / span 2' }} />
+            <div
+              className="pointer-events-none min-h-[30dvh]"
+              style={{
+                display: (sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0) || !sceneHasReplyOptions
+                  ? 'none'
+                  : undefined,
+                gridColumn: 1,
+                gridRow: '1 / span 2',
+              }}
+            />
 
             <div
-              className="pointer-events-auto flex min-w-0 flex-col gap-4"
+              className="pointer-events-auto flex min-w-0 flex-col"
+              data-emy-scene-history-gesture="true"
               style={{
                 gridColumn: activeConversationTurns.length === 0 ? '1 / span 2' : '1 / span 2',
                 gridRow: 1,
                 alignSelf: 'start',
-                transform: activeConversationTurns.length === 0 ? undefined : sceneActiveBlockLift,
+                transform: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+                  ? 'none'
+                  : sceneActiveBlockTransform,
+                opacity: sceneActiveConversationOpacity,
+                pointerEvents: sceneHistoryRevealProgress > 0.42 ? 'none' : 'auto',
+                gap: sceneHasReplyOptions ? 'clamp(8px, 1.35dvh, 12px)' : 'clamp(10px, 1.6dvh, 14px)',
+                transition: sceneHistoryDragging
+                  ? 'none'
+                  : sceneHistoryPullOffset === 0
+                  ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease'
+                  : 'none',
+                willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
               }}
             >
               {shouldShowSceneEmptyState ? (
@@ -8343,102 +10045,165 @@ return (
                   initial={{ opacity: 0, y: 12, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                  className="mx-auto w-[calc(100%-32px)] max-w-[520px] rounded-[24px] px-5 py-4 text-left"
+                  className={isSparksInitialEmptyState
+                    ? 'mx-auto w-[min(86vw,430px)] rounded-[22px] px-3.5 py-2.5 text-center'
+                    : 'mx-auto w-[calc(100%-32px)] max-w-[520px] rounded-[24px] px-5 py-4 text-left'}
                   style={{
                     color: '#F7F8FC',
-                    background: 'linear-gradient(180deg, rgba(28,30,36,0.54), rgba(12,14,18,0.34))',
-                    border: '1px solid rgba(255,255,255,0.085)',
-                    boxShadow: '0 18px 44px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.055)',
-                    backdropFilter: 'blur(18px)',
-                    WebkitBackdropFilter: 'blur(18px)',
+                    background: isSparksInitialEmptyState
+                      ? 'linear-gradient(180deg, rgba(28,30,36,0.42), rgba(12,14,18,0.24))'
+                      : 'linear-gradient(180deg, rgba(28,30,36,0.54), rgba(12,14,18,0.34))',
+                    border: isSparksInitialEmptyState
+                      ? '1px solid rgba(255,255,255,0.070)'
+                      : '1px solid rgba(255,255,255,0.085)',
+                    boxShadow: isSparksInitialEmptyState
+                      ? '0 14px 34px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.045)'
+                      : '0 18px 44px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.055)',
+                    backdropFilter: isSparksInitialEmptyState ? 'blur(16px)' : 'blur(18px)',
+                    WebkitBackdropFilter: isSparksInitialEmptyState ? 'blur(16px)' : 'blur(18px)',
                   }}
                 >
-                  <div className="text-[17px] font-black leading-tight tracking-normal text-white">
-                    {sceneEmptyCopy.title}
-                  </div>
-                  <div className="mt-2 text-[12px] font-medium leading-snug" style={{ color: 'rgba(232,235,244,0.70)' }}>
-                    {sceneEmptyCopy.subtitle}
-                  </div>
-                </motion.div>
-              ) : activeConversationTurns.map((turn) => {
-                return (
-                  <div
-                    key={`${turn.user?.id || turn.userIndex}-${turn.assistant?.id || turn.assistantIndex}`}
-                    className="flex min-h-0 min-w-0 flex-col justify-start gap-2"
+                  <div className={isSparksInitialEmptyState
+                    ? 'text-[16px] font-black leading-tight tracking-normal text-white'
+                    : 'text-[17px] font-black leading-tight tracking-normal text-white'}
                   >
-                    {turn.user?.content && (
-                      <div
-                        className="ml-auto max-w-[88%] rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug"
-                        style={{
-                          color: '#1B1605',
-                          background: 'linear-gradient(180deg, rgba(238,203,61,0.94), rgba(202,157,24,0.92))',
-                          border: '1px solid rgba(255,236,142,0.28)',
-                          boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
-                        }}
-                      >
-                        {turn.user.content}
-                      </div>
-                    )}
+                    {isSparksInitialEmptyState ? sceneIntroText || '\u00a0' : sceneEmptyCopy.title}
+                  </div>
+                  {(!isSparksInitialEmptyState || sceneIntroSubtitleVisible) && (
+                    <motion.div
+                      initial={isSparksInitialEmptyState ? { opacity: 0, y: 3 } : false}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                      className={isSparksInitialEmptyState
+                        ? 'mt-1.5 text-[11.5px] font-medium leading-snug'
+                        : 'mt-2 text-[12px] font-medium leading-snug'}
+                      style={{ color: 'rgba(232,235,244,0.70)' }}
+                    >
+                      {isSparksInitialEmptyState ? sceneIntroMessage.subtitle : sceneEmptyCopy.subtitle}
+                    </motion.div>
+                  )}
+                </motion.div>
+              ) : (
+                <>
+                  {sceneHistoryDesktopButtonVisible && (
+                    <div
+                      className="pointer-events-none mx-auto mb-5 w-full max-w-[min(86vw,560px)] px-3 text-center text-[30px] font-black leading-[1.02] sm:text-[36px]"
+                      style={{
+                        color: sceneExpandedTitleStyle.color,
+                        textShadow: sceneExpandedTitleStyle.textShadow,
+                        overflowWrap: 'break-word',
+                        fontWeight: 900,
+                      }}
+                    >
+                      {sceneExpandedTitle}
+                    </div>
+                  )}
 
-                    {turn.assistant?.content && (
-                      shouldHoldSceneResponseForVoice ? (
-                        <SceneTypingIndicator />
-                      ) : (
-                        <div
-                          className="relative w-[88%] max-w-[600px] rounded-[18px] px-3.5 py-2.5 text-left"
-                          style={{
-                            overflow: 'visible',
-                            color: 'rgba(247,248,252,0.96)',
-                            background: 'rgba(10,12,18,0.40)',
-                            border: '1px solid rgba(255,255,255,0.055)',
-                            boxShadow: '0 14px 30px rgba(0,0,0,0.18)',
-                            backdropFilter: 'blur(8px)',
-                            WebkitBackdropFilter: 'blur(8px)',
-                          }}
-                        >
+                  {activeConversationTurns.map((turn) => {
+                    return (
+                      <div
+                        key={`${turn.user?.id || turn.userIndex}-${turn.assistant?.id || turn.assistantIndex}`}
+                        className="flex min-h-0 min-w-0 flex-col justify-start"
+                        style={{ gap: sceneHasReplyOptions ? 'clamp(9px, 1.4dvh, 13px)' : 'clamp(11px, 1.7dvh, 15px)' }}
+                      >
+                        {turn.user?.content && (
                           <div
-                            className="relative text-[12px] font-medium leading-[1.34]"
+                            className="ml-auto max-w-[88%] rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug"
                             style={{
-                              textShadow: '0 2px 18px rgba(0,0,0,0.78)',
-                              overflowWrap: 'break-word',
+                              color: '#1B1605',
+                              background: 'linear-gradient(180deg, rgba(238,203,61,0.94), rgba(202,157,24,0.92))',
+                              border: '1px solid rgba(255,236,142,0.28)',
+                              boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
                             }}
                           >
-                            <TypewriterMessageText
-                              key={activeAssistantSequenceKey}
-                              text={getSceneSpeechText(turn.assistant)}
-                              sequenceKey={activeAssistantSequenceKey}
-                              animate={shouldRunSceneTypewriter}
-                              onTypingChange={setEmySceneTextSpeaking}
-                            />
+                            {turn.user.content}
                           </div>
-                        </div>
-                      )
-                    )}
-                    {!turn.assistant && isTyping && (
-                      <SceneTypingIndicator />
-                    )}
-                  </div>
-                );
-              })}
+                        )}
+
+                        {turn.assistant?.content && (
+                          !shouldHoldSceneResponseForReveal && (
+                            <div
+                              className={sceneHistoryDesktopButtonVisible
+                                ? 'relative w-[78%] max-w-[600px] px-1 py-1 text-left'
+                                : 'relative w-[88%] max-w-[600px] rounded-[18px] px-3.5 py-2.5 text-left'}
+                              style={{
+                                overflow: 'visible',
+                                color: sceneHistoryDesktopButtonVisible
+                                  ? 'rgba(250,251,255,0.96)'
+                                  : 'rgba(247,248,252,0.96)',
+                                background: sceneHistoryDesktopButtonVisible ? 'transparent' : 'rgba(10,12,18,0.40)',
+                                border: sceneHistoryDesktopButtonVisible ? '0' : '1px solid rgba(255,255,255,0.055)',
+                                boxShadow: sceneHistoryDesktopButtonVisible ? 'none' : '0 14px 30px rgba(0,0,0,0.18)',
+                                backdropFilter: sceneHistoryDesktopButtonVisible ? undefined : 'blur(8px)',
+                                WebkitBackdropFilter: sceneHistoryDesktopButtonVisible ? undefined : 'blur(8px)',
+                              }}
+                            >
+                              <div
+                                className={sceneHistoryDesktopButtonVisible
+                                  ? 'relative text-[14px] font-semibold leading-snug'
+                                  : 'relative text-[12px] font-medium leading-[1.34]'}
+                                style={{
+                                  textShadow: sceneHistoryDesktopButtonVisible
+                                    ? '0 1px 10px rgba(0,0,0,0.58), 0 0 16px rgba(255,255,255,0.10)'
+                                    : '0 2px 18px rgba(0,0,0,0.78)',
+                                  overflowWrap: 'break-word',
+                                }}
+                              >
+                                <TypewriterMessageText
+                                  key={activeAssistantSequenceKey}
+                                  text={getSceneSpeechText(turn.assistant)}
+                                  sequenceKey={activeAssistantSequenceKey}
+                                  animate={shouldRunSceneTypewriter}
+                                  onTypingChange={setEmySceneTextSpeaking}
+                                  onVisibleTextChange={setSceneVisibleAssistantText}
+                                />
+                              </div>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              )}
             </div>
 
             <div
               className="pointer-events-auto flex min-w-0 flex-col gap-2 self-start overscroll-contain"
               style={{
-                gridColumn: 2,
-                gridRow: '1 / span 2',
-                paddingTop: activeConversationTurns.length === 0
-                  ? sceneInitialActionsTopOffset
-                  : sceneResponseActionsTopOffset,
+                gridColumn: sceneSidePanelGridColumn,
+                gridRow: sceneSidePanelGridRow,
+                paddingTop: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+                  ? 10
+                  : activeConversationTurns.length === 0
+                    ? sceneInitialActionsTopOffset
+                    : sceneResponseActionsTopOffset,
                 paddingBottom: 18,
                 overflowY: 'visible',
                 scrollbarWidth: 'none',
                 touchAction: 'pan-y',
+                width: '100%',
+                maxWidth: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+                  ? 600
+                  : isSparksInitialEmptyState
+                    ? 330
+                    : sceneHasReplyOptions
+                      ? undefined
+                      : 360,
+                marginLeft: sceneHasReplyOptions ? undefined : 'auto',
+                marginRight: sceneHasReplyOptions ? undefined : 'auto',
+                opacity: shouldDampenSceneSecondaryContent ? sceneHistoryPullSecondaryOpacity : 1,
+                transform: sceneActionMorphTransform,
+                transformOrigin: 'left top',
+                transition: sceneHistoryDragging
+                  ? 'none'
+                  : `opacity 180ms ease, transform ${sceneShouldReduceMotion ? '80ms ease' : `260ms ${EMY_CHAT_LAYOUT_EASING}`}`,
+                willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
               }}
             >
               {shouldShowSceneEmptyState && (
                 <div
-                  className="relative ml-auto flex w-full max-w-[300px] flex-col"
+                  className={`relative flex w-full ${isSparksInitialEmptyState ? 'max-w-[330px]' : 'max-w-[300px]'} flex-col ${sceneHasReplyOptions ? 'ml-auto' : 'mx-auto'}`}
                   style={{ gap: 'clamp(7px, 1.2dvh, 10px)' }}
                 >
                   {isSceneFlowStep && (
@@ -8472,7 +10237,86 @@ return (
                       <ChevronLeft size={18} strokeWidth={2.3} />
                     </button>
                   )}
-                  {visibleSceneFlowActions.map((action, index) => {
+                  {isSparksInitialEmptyState && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                      className="w-full"
+                    >
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {sceneInitialPrimaryActions.map((action, index) => {
+                          const ActionIcon = getSceneActionIcon(action);
+                          const label = getSceneInitialActionTitle(action);
+
+                          return (
+                            <motion.button
+                              key={`scene-initial-primary-${action.id || index}`}
+                              type="button"
+                              aria-label={label}
+                              whileTap={{ scale: 0.96 }}
+                              whileHover={{ scale: 1.015 }}
+                              onClick={() => handleSceneFlowActionClick(action)}
+                              className="flex h-[44px] min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-[17px] px-1.5 text-center"
+                              style={{
+                                color: '#F4F5FA',
+                                background: 'linear-gradient(180deg, rgba(27,30,38,0.82), rgba(12,14,20,0.78))',
+                                border: '1px solid rgba(255,255,255,0.082)',
+                                boxShadow: '0 10px 24px rgba(0,0,0,0.21), inset 0 1px 0 rgba(255,255,255,0.035)',
+                                backdropFilter: 'blur(12px)',
+                                WebkitBackdropFilter: 'blur(12px)',
+                              }}
+                            >
+                              <ActionIcon size={15} strokeWidth={2.2} />
+                              <span className="max-w-full truncate text-[10.5px] font-black leading-none">
+                                {label}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+
+                      {sceneInitialToneActions.length > 0 && (
+                        <div
+                          className="mt-1.5 flex items-center justify-center gap-1 rounded-[16px] px-1.5 py-1"
+                          style={{
+                            background: 'rgba(9,11,17,0.22)',
+                            border: '1px solid rgba(255,255,255,0.045)',
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                          }}
+                        >
+                          <span className="shrink-0 px-1 text-[10.5px] font-bold" style={{ color: 'rgba(232,235,244,0.62)' }}>
+                            Tom
+                          </span>
+                          {sceneInitialToneActions.map((action, index) => {
+                            const label = getSceneInitialActionTitle(action);
+
+                            return (
+                              <motion.button
+                                key={`scene-initial-tone-${action.id || index}`}
+                                type="button"
+                                aria-label={`Tom ${label}`}
+                                whileTap={{ scale: 0.96 }}
+                                onClick={() => handleSceneFlowActionClick(action)}
+                                className="h-7 min-w-[62px] rounded-[13px] px-2.5 text-[10.5px] font-black"
+                                style={{
+                                  color: '#F5F7FB',
+                                  background: 'rgba(255,255,255,0.045)',
+                                  border: '1px solid rgba(255,255,255,0.060)',
+                                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035)',
+                                }}
+                              >
+                                {label}
+                              </motion.button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {!isSparksInitialEmptyState && visibleSceneFlowActions.map((action, index) => {
                     const ActionIcon = action.contextChoice === 'with_context'
                       ? Plus
                       : getSceneActionIcon(action);
@@ -8486,78 +10330,11 @@ return (
                       transition={{ duration: 0.22, delay: 0.04 + index * 0.035, ease: [0.22, 1, 0.36, 1] }}
                       whileTap={{ scale: 0.97 }}
                       whileHover={{ scale: 1.015 }}
-                      onClick={() => {
-                        const actionId = String(action.id || '').toLowerCase();
-
-                        if (action.contextChoice === 'with_context') {
-                          const sourceAction = action.sourceAction || action;
-                          setPendingSceneActionFlow(null);
-                          handleAdaptiveSparksContextRequest(
-                            {
-                              ...sourceAction,
-                              title: action.sourceActionTitle || sourceAction.title,
-                              subtitle: action.sourceActionSubtitle || sourceAction.subtitle,
-                              mode: action.mode || sourceAction.mode || 'sparks',
-                            },
-                            {
-                              id: `${sourceAction.id || 'scene_action'}_context`,
-                              label: 'Contexto',
-                              contextOnly: true,
-                              internalPrompt: action.prompt || sourceAction.prompt,
-                              actionPrompt: action.prompt || sourceAction.prompt,
-                              contextPlaceholder: 'Conte mais detalhes...',
-                            }
-                          );
-                          return;
-                        }
-
-                        if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'reply_message') {
-                          setSceneFlowDirection(1);
-                          setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_REPLY_STYLES });
-                          return;
-                        }
-
-                        if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'instagram') {
-                          setSceneFlowDirection(1);
-                          setPendingSceneActionFlow({ step: 'instagram_action', action });
-                          return;
-                        }
-
-                        if (pendingSceneActionFlow?.step === 'instagram_action') {
-                          setSceneFlowDirection(1);
-                          setPendingSceneActionFlow({
-                            step: 'instagram_tone',
-                            action: pendingSceneActionFlow.action,
-                            subAction: action,
-                          });
-                          return;
-                        }
-
-                        if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'default_start') {
-                          setSceneFlowDirection(1);
-                          setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_START_STYLES });
-                          return;
-                        }
-
-                        if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'default_flirt') {
-                          setSceneFlowDirection(1);
-                          setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_INVITE_STYLES });
-                          return;
-                        }
-
-                        if (!pendingSceneActionFlow && emyMode === 'sparks' && actionId === 'default_continue') {
-                          setSceneFlowDirection(1);
-                          setPendingSceneActionFlow({ step: 'style', action, styles: SPARKS_REPLY_STYLES });
-                          return;
-                        }
-
-                        setPendingSceneActionFlow(null);
-                        handleSceneActionGenerate(action);
-                      }}
+                      onClick={() => handleSceneFlowActionClick(action)}
                         className="relative flex w-full overflow-hidden rounded-[19px] px-3.5 py-2.5 text-left text-[13px] leading-snug"
                         style={{
                         color: '#F4F5FA',
-                        minHeight: sceneInitialActionCardMinHeight,
+                        minHeight: pendingSceneActionFlow ? sceneResponseActionCardMinHeight : sceneInitialActionCardMinHeight,
                         background: 'linear-gradient(180deg, rgba(27,30,38,0.82), rgba(12,14,20,0.80))',
                         border: '1px solid rgba(255,255,255,0.082)',
                         boxShadow: '0 12px 28px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.035)',
@@ -8688,7 +10465,7 @@ return (
                             },
                           });
                         }}
-                        className="ml-auto flex w-[88%] items-center gap-3 rounded-[20px] px-3 py-2 text-left"
+                        className={`${sceneSideItemClass} flex items-center gap-3 rounded-[20px] px-3 py-2 text-left`}
                         style={{
                           color: '#F4F5FA',
                           minHeight: sceneResponseActionCardMinHeight,
@@ -8733,31 +10510,41 @@ return (
               )}
 
               {activeConversationTurns.length > 0 && activeAssistantMessage && (activeAssistantOptions.length > 0 || lastSceneGeneratedAction) && (
-                <div className="flex flex-col gap-1.5">
+                <motion.div
+                  initial={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: sceneHasReplyOptions ? 12 : 0 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{
+                    duration: sceneShouldReduceMotion ? 0.08 : 0.26,
+                    delay: sceneHasReplyOptions && !sceneShouldReduceMotion ? 0.12 : 0,
+                    ease: [0.22, 0.8, 0.25, 1],
+                  }}
+                  className="flex flex-col gap-2 overscroll-contain"
+                  style={{
+                    maxHeight: sceneHasReplyOptions ? sceneReplyOptionsPanelMaxHeight : undefined,
+                    overflowY: sceneHasReplyOptions ? 'auto' : 'visible',
+                    paddingRight: sceneHasReplyOptions ? 2 : 0,
+                    scrollbarWidth: 'none',
+                  }}
+                >
                   {revealedActiveAssistantOptions.map((option, index) => {
-                    const openSparkMenuAbove =
-                      selectedSceneSparkIndex === index &&
-                      index === revealedActiveAssistantOptions.length - 1;
+                    const optionSelected = selectedSceneSparkIndex === index;
 
                     return (
-                    <div
-                      key={`${index}-${option.text}`}
-                      className={`ml-auto flex w-[88%] ${openSparkMenuAbove ? 'flex-col-reverse' : 'flex-col'}`}
-                    >
-                        <div
-                        className="relative w-full rounded-[22px] py-2 pl-3.5 pr-9 text-[12px] leading-snug"
+                      <div
+                        key={`${index}-${option.text}`}
+                        className={`${sceneSideItemClass} relative rounded-[22px] py-2 pl-3.5 pr-9 text-[12px] leading-snug`}
                         style={{
-                          color: '#F4F5FA',
+                          color: '#F5F7FB',
                           minHeight: sceneResponseActionCardMinHeight,
-                          background: selectedSceneSparkIndex === index
-                            ? 'linear-gradient(180deg, rgba(40,30,72,0.62), rgba(18,16,32,0.82))'
-                            : 'linear-gradient(180deg, rgba(27,30,38,0.88), rgba(12,14,20,0.86))',
-                          border: selectedSceneSparkIndex === index
-                            ? '1.5px solid rgba(139,92,246,0.58)'
+                          background: optionSelected
+                            ? 'linear-gradient(180deg, rgba(28,24,44,0.88), rgba(13,15,22,0.90))'
+                            : 'linear-gradient(180deg, rgba(21,24,33,0.90), rgba(11,13,18,0.88))',
+                          border: optionSelected
+                            ? '1.5px solid rgba(122,62,255,0.54)'
                             : '1px solid rgba(255,255,255,0.075)',
-                          boxShadow: selectedSceneSparkIndex === index
-                            ? '0 14px 34px rgba(0,0,0,0.32), 0 0 24px rgba(122,62,255,0.26), inset 0 1px 0 rgba(255,255,255,0.045)'
-                            : '0 12px 30px rgba(0,0,0,0.28)',
+                          boxShadow: optionSelected
+                            ? '0 13px 30px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.16), inset 0 1px 0 rgba(255,255,255,0.045)'
+                            : '0 12px 30px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.032)',
                           backdropFilter: 'blur(12px)',
                           WebkitBackdropFilter: 'blur(12px)',
                           transition: 'background 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
@@ -8771,12 +10558,14 @@ return (
                               if (next !== current) setShowActiveResponseTonePanel(false);
                               return next;
                             });
+                            setShowSceneSparksContextPanel(false);
                             setSceneSparkActionMarks((current) => ({
                               ...current,
                               [index]: current[index] || { type: 'selected', label: 'Selecionada' },
                             }));
                           }}
                           className="block w-full text-left"
+                          style={{ overflowWrap: 'break-word' }}
                         >
                           {option.text}
                         </button>
@@ -8810,150 +10599,288 @@ return (
                           }}
                           className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center"
                           style={{
-                            color: 'rgba(232,235,244,0.72)',
+                            color: optionSelected ? '#FFFFFF' : 'rgba(232,235,244,0.72)',
+                            filter: optionSelected ? 'drop-shadow(0 0 7px rgba(122,62,255,0.32))' : undefined,
                           }}
                         >
                           <Copy size={14} strokeWidth={2} />
                         </button>
                       </div>
-                      <AnimatePresence initial={false}>
-                        {selectedSceneSparkIndex === index && (
-                          <motion.div
-                            initial={{ opacity: 0, y: openSparkMenuAbove ? 4 : -4, height: 0 }}
-                            animate={{ opacity: 1, y: 0, height: 'auto' }}
-                            exit={{ opacity: 0, y: openSparkMenuAbove ? 4 : -4, height: 0 }}
-                            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                            className={`ml-auto w-[96%] overflow-hidden ${openSparkMenuAbove ? 'mb-1' : 'mt-1'}`}
-                            style={{
-                              filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.18))',
-                            }}
-                          >
-                            <div className="flex gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setShowActiveResponseTonePanel((value) => !value)}
-                                className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[15px] px-3 text-[11px] font-bold"
-                                style={{
-                                  color: '#C4B5FD',
-                                  background: 'rgba(10,12,18,0.52)',
-                                  border: '1px solid rgba(167,139,250,0.15)',
-                                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)',
-                                }}
-                              >
-                                <Sparkles size={13} strokeWidth={2.2} />
-                                Tom
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Compartilhar resposta"
-                                title="Compartilhar resposta"
-                                onClick={() => {
-                                  void handleShareSceneSparkOption({
-                                    option,
-                                    index,
-                                    message: activeAssistantMessage,
-                                  });
-                                }}
-                                className="flex h-9 w-11 items-center justify-center rounded-[15px] px-2 text-[11px] font-bold"
-                                style={{
-                                  color: '#1B1605',
-                                  background: 'linear-gradient(180deg, rgba(242,201,76,0.92), rgba(199,153,22,0.88))',
-                                  border: '1px solid rgba(255,236,142,0.22)',
-                                  boxShadow: '0 7px 16px rgba(0,0,0,0.18), 0 0 12px rgba(212,175,55,0.10)',
-                                }}
-                              >
-                                <Share2 size={13} strokeWidth={2.25} />
-                              </button>
-                            </div>
-                            <AnimatePresence initial={false}>
-                              {showActiveResponseTonePanel && (
-                                <motion.div
-                                  initial={{ opacity: 0, y: -4, height: 0 }}
-                                  animate={{ opacity: 1, y: 0, height: 'auto' }}
-                                  exit={{ opacity: 0, y: -4, height: 0 }}
-                                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                                  className="mt-1 overflow-hidden"
-                                  style={{
-                                    filter: 'drop-shadow(0 7px 14px rgba(0,0,0,0.16))',
-                                  }}
-                                >
-                                  <div className="grid grid-cols-2 gap-1.5">
-                                    {SCENE_SPARK_REFINE_STYLES.map((tone) => (
-                                      <button
-                                        key={tone.id}
-                                        type="button"
-                                        onClick={() => {
-                                          const toneLabel = tone.shortLabel || tone.label || 'Natural';
-                                          setShowActiveResponseTonePanel(false);
-                                          setSceneSparkActionMarks((current) => ({
-                                            ...current,
-                                            [index]: { type: 'tone', label: `Resposta + ${toneLabel}`, toneLabel },
-                                          }));
-                                          handleBubbleAction?.({
-                                            type: 'refine',
-                                            baseMessage: option.text,
-                                            selectedOptionText: option.text,
-                                            selectedOptionLabel: option.tag || `Opcao ${index + 1}`,
-                                            refinementLabel: tone.label,
-                                            refinementTone: tone.id,
-                                            text: option.text,
-                                            option,
-                                            message: activeAssistantMessage,
-                                            parentMessageId: activeAssistantMessage?.id,
-                                            style: tone,
-                                          });
-                                        }}
-                                        className="flex min-h-[34px] items-center gap-1.5 rounded-[12px] px-2.5 py-2 text-left text-[10px] font-extrabold"
-                                        style={{
-                                          color: tone.color,
-                                          background: 'rgba(10,12,18,0.50)',
-                                          border: `1px solid ${tone.color}52`,
-                                          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.025), 0 0 8px ${tone.color}12`,
-                                        }}
-                                      >
-                                        <span
-                                          className="h-2 w-2 shrink-0 rounded-full"
-                                          style={{
-                                            background: tone.color,
-                                            boxShadow: `0 0 10px ${tone.color}66`,
-                                          }}
-                                        />
-                                        {tone.shortLabel || tone.label}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
                     );
                   })}
-                  {shouldRevealSceneAddContextButton && (
+
+                  <AnimatePresence initial={false}>
+                    {showActiveResponseTonePanel && revealedActiveAssistantOptions.length > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6, height: 0 }}
+                        animate={{ opacity: 1, y: 0, height: 'auto' }}
+                        exit={{ opacity: 0, y: 6, height: 0 }}
+                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        className={`${sceneSideItemClass} overflow-hidden`}
+                      >
+                        <div
+                          className="rounded-[20px] p-2"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'linear-gradient(180deg, rgba(17,19,26,0.92), rgba(11,13,18,0.90))',
+                            border: '1px solid rgba(196,181,253,0.14)',
+                            boxShadow: '0 14px 34px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.035)',
+                            backdropFilter: 'blur(14px)',
+                            WebkitBackdropFilter: 'blur(14px)',
+                          }}
+                        >
+                          <div className="px-1.5 pb-2">
+                            <div className="text-[12px] font-black">Refinar resposta</div>
+                            <div className="mt-0.5 text-[10.5px] font-medium" style={{ color: '#8E95A8' }}>
+                              {selectedActiveSceneSparkOption ? 'Ajustando a opção selecionada.' : 'Vou usar a primeira opção como base.'}
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {activeSceneSparkRefineStyles.map((tone) => (
+                              <button
+                                key={tone.id}
+                                type="button"
+                                onClick={() => handleRefineActiveSceneSparkOption(tone)}
+                                className="min-h-[36px] rounded-[14px] px-2.5 py-2 text-left text-[10.5px] font-black"
+                                style={{
+                                  color: '#F5F7FB',
+                                  background: 'rgba(255,255,255,0.038)',
+                                  border: '1px solid rgba(255,255,255,0.070)',
+                                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.032)',
+                                }}
+                              >
+                                {tone.shortLabel || tone.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <AnimatePresence initial={false}>
+                    {showSceneSparksContextPanel && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6, height: 0 }}
+                        animate={{ opacity: 1, y: 0, height: 'auto' }}
+                        exit={{ opacity: 0, y: 6, height: 0 }}
+                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        className={`${sceneSideItemClass} overflow-hidden`}
+                      >
+                        <div
+                          className="rounded-[20px] p-2.5"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'linear-gradient(180deg, rgba(17,19,26,0.94), rgba(11,13,18,0.90))',
+                            border: '1px solid rgba(212,175,55,0.16)',
+                            boxShadow: '0 14px 34px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.035)',
+                            backdropFilter: 'blur(14px)',
+                            WebkitBackdropFilter: 'blur(14px)',
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[12px] font-black">Adicionar contexto</div>
+                              <div className="mt-0.5 text-[10.5px] font-medium leading-snug" style={{ color: '#8E95A8' }}>
+                                Conte algo que a Emy precisa saber para melhorar essas respostas.
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Fechar contexto"
+                              onClick={() => setShowSceneSparksContextPanel(false)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+                              style={{
+                                color: '#8E95A8',
+                                background: 'rgba(255,255,255,0.04)',
+                                border: '1px solid rgba(255,255,255,0.06)',
+                              }}
+                            >
+                              <X size={13} strokeWidth={2.2} />
+                            </button>
+                          </div>
+                          <textarea
+                            value={sceneSparksContextText}
+                            onChange={(event) => setSceneSparksContextText(event.target.value)}
+                            placeholder="Ex: é meu chefe e eu já pedi isso ontem..."
+                            rows={3}
+                            className="mt-2 w-full resize-none rounded-[16px] px-3 py-2 text-[12px] outline-none"
+                            style={{
+                              color: '#F5F7FB',
+                              background: 'rgba(255,255,255,0.035)',
+                              border: '1px solid rgba(255,255,255,0.070)',
+                            }}
+                            data-emy-no-feed-swipe="true"
+                            data-emy-character-look-disabled="true"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleApplySceneSparksContext}
+                            className="mt-2 flex h-9 w-full items-center justify-center rounded-[15px] text-[11px] font-black"
+                            style={{
+                              color: '#1B1605',
+                              background: 'linear-gradient(180deg, rgba(242,201,76,0.94), rgba(199,153,22,0.90))',
+                              border: '1px solid rgba(255,236,142,0.22)',
+                            }}
+                          >
+                            Usar contexto
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <div
+                    className={`${sceneSideItemClass} mt-0.5 flex items-center gap-1 rounded-[20px] p-1`}
+                    style={{
+                      background: 'rgba(11,13,18,0.66)',
+                      border: '1px solid rgba(255,255,255,0.075)',
+                      boxShadow: '0 12px 28px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.035)',
+                      backdropFilter: 'blur(14px)',
+                      WebkitBackdropFilter: 'blur(14px)',
+                    }}
+                  >
                     <button
                       type="button"
-                      onClick={handleAddOptionalSceneContext}
-                      className="ml-auto mt-0.5 flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold"
+                      disabled={revealedActiveAssistantOptions.length === 0}
+                      onClick={handleToggleActiveSceneRefinePanel}
+                      className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[15px] px-2 text-[11px] font-black disabled:opacity-45"
                       style={{
-                        color: 'rgba(244,246,252,0.82)',
-                        background: 'rgba(10,12,18,0.48)',
-                        border: '1px solid rgba(255,255,255,0.10)',
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035), 0 8px 18px rgba(0,0,0,0.18)',
-                        backdropFilter: 'blur(10px)',
-                        WebkitBackdropFilter: 'blur(10px)',
+                        color: showActiveResponseTonePanel ? '#FFFFFF' : '#C4B5FD',
+                        background: showActiveResponseTonePanel
+                          ? 'rgba(122,62,255,0.24)'
+                          : 'rgba(122,62,255,0.10)',
+                        border: '1px solid rgba(196,181,253,0.14)',
                       }}
                     >
-                      <Plus size={12} strokeWidth={2.2} />
-                      Contexto
+                      <Sparkles size={13} strokeWidth={2.2} />
+                      <span className="truncate">
+                        {selectedActiveSceneSparkOption ? 'Refinar esta' : 'Refinar'}
+                      </span>
                     </button>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenSceneSparksContextPanel}
+                      className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[15px] px-2 text-[11px] font-black"
+                      style={{
+                        color: showSceneSparksContextPanel ? '#1B1605' : '#F5F7FB',
+                        background: showSceneSparksContextPanel
+                          ? 'linear-gradient(180deg, rgba(242,201,76,0.92), rgba(199,153,22,0.88))'
+                          : 'rgba(255,255,255,0.045)',
+                        border: showSceneSparksContextPanel
+                          ? '1px solid rgba(255,236,142,0.22)'
+                          : '1px solid rgba(255,255,255,0.065)',
+                      }}
+                    >
+                      <Plus size={13} strokeWidth={2.2} />
+                      <span className="truncate">Contexto</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={revealedActiveAssistantOptions.length === 0}
+                      aria-label="Compartilhar resposta selecionada"
+                      title="Compartilhar resposta"
+                      onClick={handleShareActiveSceneSparkOption}
+                      className="flex h-9 w-11 shrink-0 items-center justify-center rounded-[15px] disabled:opacity-45"
+                      style={{
+                        color: '#F5F7FB',
+                        background: 'rgba(255,255,255,0.045)',
+                        border: '1px solid rgba(255,255,255,0.065)',
+                      }}
+                    >
+                      <Share2 size={14} strokeWidth={2.25} />
+                    </button>
+                  </div>
+                </motion.div>
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {verticalScreen === 'scene' && !sceneHistoryExpanded && !sceneHistoryExiting && sceneHistoryDesktopButtonVisible && (
+        <motion.button
+          type="button"
+          aria-label="Abrir histórico do chat"
+          title="Abrir histórico"
+          className="absolute z-[24] flex h-10 w-10 items-center justify-center rounded-full active:scale-95"
+          style={{
+            left: sceneHistoryDesktopButtonVisible
+              ? 'calc(50% + min(198px, calc(50vw - 96px)))'
+              : 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
+            bottom: 'calc(var(--emy-safe-bottom) + 18px)',
+            color: '#FFFFFF',
+            background: 'rgba(8,10,15,0.34)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+          }}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={openSceneHistory}
+          data-emy-no-feed-swipe="true"
+          data-emy-character-look-disabled="true"
+        >
+          <ChevronUp size={22} strokeWidth={2.5} />
+        </motion.button>
+      )}
+
+      {verticalScreen === 'scene' && (sceneHistoryExpanded || sceneHistoryExiting) && (
+        <motion.button
+          type="button"
+          aria-label="Voltar para chat com Emy"
+          className="absolute z-[24] flex h-10 w-10 items-center justify-center rounded-full active:scale-95"
+          style={{
+            left: sceneHistoryDesktopButtonVisible
+              ? 'calc(50% + min(198px, calc(50vw - 96px)))'
+              : 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
+            bottom: 'calc(var(--emy-safe-bottom) + 18px)',
+            color: '#FFFFFF',
+            background: 'rgba(8,10,15,0.34)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            touchAction: 'pan-y',
+          }}
+          onClick={closeSceneHistory}
+          onTouchStart={handleSceneHistoryReturnTouchStart}
+          onTouchEnd={handleSceneHistoryReturnTouchEnd}
+          data-emy-no-feed-swipe="true"
+          data-emy-character-look-disabled="true"
+        >
+          <ChevronDown size={22} strokeWidth={2.5} />
+        </motion.button>
+      )}
+
+      {canShowAfternoonPoseButton && (
+        <motion.button
+          type="button"
+          aria-label={`Trocar pose da Emy. Pose atual: ${currentManualAfternoonPose.label}`}
+          title={`Pose: ${currentManualAfternoonPose.label}. Próxima: ${nextManualAfternoonPose.label}`}
+          className="absolute z-[24] flex h-10 items-center justify-center gap-2 rounded-full px-3 text-[11px] font-black active:scale-95"
+          style={{
+            left: sceneHistoryDesktopButtonVisible
+              ? 'calc(50% - min(256px, calc(50vw - 96px)))'
+              : 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
+            bottom: sceneHistoryDesktopButtonVisible
+              ? 'calc(var(--emy-safe-bottom) + 18px)'
+              : `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 18px)`,
+            color: '#F9E27D',
+            background: 'rgba(9,11,17,0.46)',
+            border: '1px solid rgba(249,226,125,0.18)',
+            boxShadow: '0 12px 28px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.045)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+          }}
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={handleCycleAfternoonPose}
+          data-emy-no-feed-swipe="true"
+          data-emy-character-look-disabled="true"
+        >
+          <RefreshCw size={15} strokeWidth={2.4} />
+          <span className="hidden sm:inline">{currentManualAfternoonPose.label}</span>
+        </motion.button>
       )}
 
       <div
@@ -8963,6 +10890,9 @@ return (
           background: 'transparent',
           bottom: keyboardOpen ? 0 : undefined,
           paddingBottom: keyboardOpen ? 0 : 'var(--emy-safe-bottom)',
+          transform: topMenuExpanded && !keyboardOpen ? 'translate3d(0, -66px, 0)' : 'translate3d(0, -16px, 0)',
+          transition: keyboardOpen ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          willChange: 'transform',
         }}
       >
         <div className={`mx-auto w-full ${isFullChatView ? 'max-w-[760px]' : 'max-w-[620px]'} lg:max-w-[760px]`}>
@@ -9028,6 +10958,15 @@ return (
 />
         </div>
       </div>
+      <p
+        className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 px-4 text-center text-[10px] leading-4"
+        style={{
+          bottom: keyboardOpen ? 2 : 'var(--emy-safe-bottom)',
+          color: '#505768',
+        }}
+      >
+        A Emy pode cometer erros. Considere verificar conselhos importantes.
+      </p>
     </div>
     </div>
   );

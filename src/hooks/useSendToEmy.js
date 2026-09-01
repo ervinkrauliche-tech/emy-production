@@ -2633,9 +2633,17 @@ let responseMode =
       }
 
       let normalizedOptions = normalizeResponseOptions(data, responseMode);
+      let sparkResponseType = String(data?.sparkResponseType || data?.spark_response_type || '').toLowerCase();
+      let sparkResponseAllowsOptions = sparkResponseType === 'generate' || sparkResponseType === 'refine';
+
+      if (!sparkResponseType && responseMode === 'sparks') {
+        sparkResponseAllowsOptions = shouldGenerateSparksOptions || assistantPromisesOptions;
+        sparkResponseType = sparkResponseAllowsOptions ? 'generate' : 'chat';
+      }
+
       const shouldKeepSparksOptions =
         responseMode === 'sparks' &&
-        (shouldGenerateSparksOptions || assistantPromisesOptions);
+        sparkResponseAllowsOptions;
 
       if (!shouldKeepSparksOptions) {
         normalizedOptions = [];
@@ -2676,11 +2684,18 @@ let responseMode =
 
         if (retryData && isRequestStillActive()) {
           const retryMode = retryData?.resolvedMode || responseMode;
+          const retrySparkResponseType = String(retryData?.sparkResponseType || retryData?.spark_response_type || '').toLowerCase();
+          const retryAllowsOptions =
+            retrySparkResponseType === 'generate' ||
+            retrySparkResponseType === 'refine' ||
+            (!retrySparkResponseType && shouldKeepSparksOptions);
           const retryOptions = normalizeResponseOptions(retryData, retryMode);
 
-          if (!areOptionSetsIdentical(retryOptions, lastGeneratedOptions)) {
+          if (retryAllowsOptions && !areOptionSetsIdentical(retryOptions, lastGeneratedOptions)) {
             data = retryData;
             responseMode = retryMode;
+            sparkResponseType = retrySparkResponseType || sparkResponseType;
+            sparkResponseAllowsOptions = retryAllowsOptions;
             normalizedOptions = retryOptions;
           }
         }
@@ -2967,5 +2982,4 @@ let responseMode =
     }
   };
 }
-
 
