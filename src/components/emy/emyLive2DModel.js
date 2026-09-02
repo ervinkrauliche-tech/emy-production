@@ -361,15 +361,15 @@ export const emyLive2DModel = {
     headBlinkZones: EMY_V2_HEAD_BLINK_ZONES,
     bodyReactionHitArea: {
       mobile: {
-        left: 0.28,
-        right: 0.72,
-        top: 0.44,
+        left: 0.14,
+        right: 0.86,
+        top: 0.30,
         bottom: 0.98,
       },
       desktop: {
-        left: 0.28,
-        right: 0.72,
-        top: 0.44,
+        left: 0.18,
+        right: 0.82,
+        top: 0.34,
         bottom: 0.98,
       },
     },

@@ -561,6 +561,8 @@ export default function EmyLive2DCharacter({
   emyMode = 'sparks',
   poseState = 'default',
   visualState = 'idle',
+  bodyInteractEnabled = false,
+  onBodyInteract = null,
   className = '',
   style = {},
 }) {
@@ -590,6 +592,8 @@ export default function EmyLive2DCharacter({
   const playDragActiveRef = useRef(false);
   const playDragCleanupRef = useRef(null);
   const playDragStartRef = useRef({ x: 0, y: 0 });
+  const bodyInteractEnabledRef = useRef(bodyInteractEnabled);
+  const onBodyInteractRef = useRef(onBodyInteract);
   const [layoutMode, setLayoutMode] = useState(getViewportLayoutMode);
   const [dayState, setDayState] = useState(getActiveEmyDayState);
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
@@ -662,8 +666,26 @@ export default function EmyLive2DCharacter({
       ...(poseConfig.overlayLayers || []).map((layer) => ({ layer, visible: true })),
     ].filter(({ layer }) => Boolean(layer))
     : [];
-  const triggerBodyTouchReaction = () => {
+
+  useEffect(() => {
+    bodyInteractEnabledRef.current = bodyInteractEnabled;
+    onBodyInteractRef.current = onBodyInteract;
+  }, [bodyInteractEnabled, onBodyInteract]);
+
+  const notifyBodyInteract = () => {
+    if (!bodyInteractEnabledRef.current) return false;
+    if (typeof onBodyInteractRef.current !== 'function') return false;
+
+    onBodyInteractRef.current();
+    return true;
+  };
+
+  const triggerBodyTouchReaction = ({ notify = true } = {}) => {
     if (!pngRemix?.enabled || typeof window === 'undefined') return;
+
+    if (notify) {
+      notifyBodyInteract();
+    }
 
     if (bodyTouchReactionTimeoutRef.current) {
       window.clearTimeout(bodyTouchReactionTimeoutRef.current);
@@ -1053,17 +1075,25 @@ export default function EmyLive2DCharacter({
       if (!point || !rect) return;
 
       const blinkTarget = getManualBlinkTarget(point, rect, layoutMode);
-
-      startPlayDrag(event);
+      const bodyTarget = isPointInsideBodyReactionHitArea(point, rect, layoutMode);
 
       if (blinkTarget) {
+        startPlayDrag(event);
         startManualBlinkPress(event);
+      } else if (
+        layoutMode === 'mobile' &&
+        bodyTarget &&
+        bodyInteractEnabledRef.current
+      ) {
+        triggerBodyTouchReaction();
       } else if (
         layoutMode === 'desktop' &&
         event.type === 'pointerdown' &&
-        isPointInsideBodyReactionHitArea(point, rect, layoutMode)
+        bodyTarget
       ) {
         triggerBodyTouchReaction();
+      } else {
+        startPlayDrag(event);
       }
     };
 

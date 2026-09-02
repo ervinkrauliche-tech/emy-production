@@ -3868,6 +3868,7 @@ export default function Home() {
 
     return window.matchMedia(SCENE_MOBILE_LAYOUT_QUERY).matches;
   });
+  const [sceneEmyFocusMode, setSceneEmyFocusMode] = useState(false);
   const loadedConvIdRef = useRef(null);
   const swipeStartXRef = useRef(null);
   const swipeStartYRef = useRef(null);
@@ -8061,10 +8062,19 @@ const sceneHasReplyOptions =
   activeAssistantMode === 'sparks' &&
   revealedActiveAssistantOptions.length > 0;
 const sceneChatLayoutMode = sceneHasReplyOptions ? 'options' : 'centered';
+const canUseSceneEmyFocus =
+  sceneIsMobileLayout &&
+  verticalScreen === 'scene' &&
+  sceneHasReplyOptions &&
+  activeConversationTurns.length > 0 &&
+  !sceneHistoryExpanded &&
+  !sceneHistoryExiting;
+const sceneEmyFocusActive = sceneEmyFocusMode && canUseSceneEmyFocus;
+const sceneCharacterLayoutMode = sceneEmyFocusActive ? 'centered' : sceneChatLayoutMode;
 const sceneChatLayout = EMY_CHAT_LAYOUT[sceneChatLayoutMode] || EMY_CHAT_LAYOUT.centered;
 const sceneCharacterLayout =
   sceneIsMobileLayout
-    ? sceneChatLayout
+    ? EMY_CHAT_LAYOUT[sceneCharacterLayoutMode] || EMY_CHAT_LAYOUT.centered
     : EMY_DESKTOP_CHARACTER_LAYOUT[sceneChatLayoutMode] || EMY_DESKTOP_CHARACTER_LAYOUT.centered;
 const sceneShouldReduceMotion = prefersReducedMotion();
 const sceneChatLayoutTransition = sceneShouldReduceMotion
@@ -8291,8 +8301,12 @@ const sceneActionMorphTransform =
   shouldDampenSceneSecondaryContent
     ? `translateX(${-Math.round(sceneHistoryRevealProgress * 118)}px) scale(${Math.max(0.92, 1 - sceneHistoryRevealProgress * 0.08)})`
     : undefined;
+const sceneFocusActionsTransform = sceneEmyFocusActive
+  ? 'translateY(8px) scale(0.98)'
+  : undefined;
 const sceneActionContainerTransform = [
   sceneActionMorphTransform,
+  sceneFocusActionsTransform,
 ].filter(Boolean).join(' ') || undefined;
 const sceneCharacterOpacity = isFullChatView
   ? 0
@@ -8428,6 +8442,16 @@ useEffect(() => {
     mediaQuery.removeEventListener?.('change', updateSceneMobileLayout);
   };
 }, []);
+
+useEffect(() => {
+  if (!sceneEmyFocusMode || canUseSceneEmyFocus) return;
+
+  setSceneEmyFocusMode(false);
+}, [canUseSceneEmyFocus, sceneEmyFocusMode]);
+
+useEffect(() => {
+  setSceneEmyFocusMode(false);
+}, [activeConversationKey]);
 
 useEffect(() => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -8672,12 +8696,19 @@ const canShowAfternoonPoseButton =
   SHOW_EMY_SCENE_CHARACTER &&
   verticalScreen === 'scene' &&
   emyDayState === 'afternoon' &&
+  !sceneEmyFocusActive &&
   !sceneHistoryExpanded &&
   !sceneHistoryExiting &&
   !keyboardOpen;
 const handleCycleAfternoonPose = () => {
   setManualAfternoonPoseIndex((currentIndex) => (currentIndex + 1) % AFTERNOON_EMY_POSES.length);
 };
+
+const handleSceneEmyBodyInteract = useCallback(() => {
+  if (!canUseSceneEmyFocus) return;
+
+  setSceneEmyFocusMode((currentFocusMode) => !currentFocusMode);
+}, [canUseSceneEmyFocus]);
 
 const handleSceneFlowActionClick = (action) => {
   if (sceneIntroRunningRef.current) {
@@ -9064,6 +9095,8 @@ return (
                 poseState={emyScenePoseState}
                 visualState={emySceneVisualState}
                 audioElement={emyVoiceAudio}
+                bodyInteractEnabled={canUseSceneEmyFocus}
+                onBodyInteract={handleSceneEmyBodyInteract}
                 style={{
                   left: '50%',
                   bottom: sceneCharacterLayout.bottom,
@@ -10247,13 +10280,18 @@ return (
                       : 360,
                 marginLeft: sceneHasReplyOptions ? undefined : 'auto',
                 marginRight: sceneHasReplyOptions ? undefined : 'auto',
-                opacity: shouldDampenSceneSecondaryContent ? sceneHistoryPullSecondaryOpacity : 1,
+                opacity: sceneEmyFocusActive
+                  ? 0
+                  : shouldDampenSceneSecondaryContent
+                    ? sceneHistoryPullSecondaryOpacity
+                    : 1,
+                pointerEvents: sceneEmyFocusActive ? 'none' : 'auto',
                 transform: sceneActionContainerTransform,
                 transformOrigin: 'left top',
                 transition: sceneHistoryDragging
                   ? 'none'
                   : `opacity 180ms ease, transform ${sceneShouldReduceMotion ? '80ms ease' : `260ms ${EMY_CHAT_LAYOUT_EASING}`}`,
-                willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
+                willChange: sceneHistoryDragging || sceneEmyFocusActive ? 'transform, opacity' : undefined,
               }}
             >
               {shouldShowSceneEmptyState && (
