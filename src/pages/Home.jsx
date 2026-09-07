@@ -111,10 +111,10 @@ const EMY_CHAT_LAYOUT = {
     height: 'clamp(410px, 72dvh, 760px)',
     bottom: 'calc(var(--emy-safe-bottom) + 36px)',
     messageLift: {
-      withHistory: '-26dvh',
-      withoutHistory: '-28dvh',
+      withHistory: '-21dvh',
+      withoutHistory: '-23dvh',
     },
-    recentHistoryLift: '7dvh',
+    recentHistoryLift: '2dvh',
   },
   options: {
     mode: 'options',
@@ -123,10 +123,10 @@ const EMY_CHAT_LAYOUT = {
     height: 'clamp(410px, 72dvh, 760px)',
     bottom: 'calc(var(--emy-safe-bottom) + 58px)',
     messageLift: {
-      withHistory: '-4dvh',
-      withoutHistory: '-6dvh',
+      withHistory: '1dvh',
+      withoutHistory: '-1dvh',
     },
-    recentHistoryLift: '5dvh',
+    recentHistoryLift: '0dvh',
   },
 };
 const EMY_DESKTOP_CHARACTER_LAYOUT = {
@@ -8275,8 +8275,8 @@ const sceneInitialActionsTopOffset = isSparksInitialEmptyState
     : 'clamp(220px, 34dvh, 330px)'
   : 'clamp(118px, 17dvh, 154px)';
 const sceneResponseActionsTopOffset = sceneHasReplyOptions
-  ? 'clamp(82px, 12dvh, 122px)'
-  : 'clamp(10px, 2dvh, 22px)';
+  ? 'clamp(108px, 15dvh, 148px)'
+  : 'clamp(26px, 4dvh, 38px)';
 const sceneInitialActionCardMinHeight = 'clamp(48px, 6.4dvh, 54px)';
 const sceneResponseActionCardMinHeight = 'clamp(44px, 6.2dvh, 52px)';
 const sceneInteractionGridColumns = sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
