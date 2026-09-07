@@ -1,3 +1,6 @@
+const MOBILE_EYE_LONG_PRESS_MS = 180;
+const MOBILE_EYE_LONG_PRESS_MOVE_TOLERANCE = 10;
+
 import React, { useEffect, useRef, useState } from 'react';
 import {
   EMY_DAY_STATE_OVERRIDE_EVENT,
@@ -269,20 +272,9 @@ function getLayerHairPhysicsTransform(layer, hairOffset, layoutMode) {
 function getWholeBodyReactionTransform(bodyReaction) {
   if (!bodyReaction.active) return '';
 
-  const pngRemix = emyLive2DModel.pngRemix;
-  const referenceHairLayer = pngRemix?.layers?.back?.[0] || 'cabeloatras.png';
-  const referenceHairX = Number(
-    pngRemix?.hairPhysics?.layers?.[referenceHairLayer]?.x ||
-    pngRemix?.hairPhysics?.layers?.['cabeloatras.png']?.x ||
-    1,
-  );
-  const hairDirection = Math.sign(referenceHairX) || 1;
-  const x = Number(bodyReaction.x) * hairDirection * 1.4;
-  const y = Number(bodyReaction.y || 0);
   const scale = Number(bodyReaction.scale || 1);
-  const rotate = Number(bodyReaction.rotate ?? x * 0.012);
-
-  return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotate.toFixed(3)}deg)`;
+  // Âncora vertical fixa: apenas escala, sem deslocamento Y; foco só via layout X/scala
+  return `scale(${scale.toFixed(3)})`;
 }
 
 function getCharacterReactionTransform(
@@ -563,6 +555,7 @@ export default function EmyLive2DCharacter({
   visualState = 'idle',
   bodyInteractEnabled = false,
   onBodyInteract = null,
+  onMobileEyeTrackingMove = null,
   className = '',
   style = {},
 }) {
@@ -588,6 +581,23 @@ export default function EmyLive2DCharacter({
   const pressCleanupRef = useRef(null);
   const manualBlinkPressActiveRef = useRef(false);
   const mobileLookPressActiveRef = useRef(false);
+  const mobileLongPressTimerRef = useRef(0);
+    console.log("[EMY_LONG_PRESS] START timer iniciado");
+  const mobileLongPressStartRef = useRef({ x: 0, y: 0 });
+  const mobileLongPressTrackingRef = useRef(false);
+  const mobileLongPressConsumedRef = useRef(false);
+  const proximityTransform = useRef('');
+  useEffect(() => {
+    if (!onMobileEyeTrackingMove) return;
+    const handler = (data) => {
+      if (!data?.active) { proximityTransform.current = ''; return; }
+      // proximidade sutil via dados do tracking já enviados
+    };
+    // não substitui callback existente; apenas referência
+  }, [onMobileEyeTrackingMove]);
+  const mobileLongPressCancelledRef = useRef(false);
+  const mobileLongPressPointerIdRef = useRef(null);
+    console.log("[EMY_LONG_PRESS] START - ponto de referência");
   const playDragPendingRef = useRef(false);
   const playDragActiveRef = useRef(false);
   const playDragCleanupRef = useRef(null);
@@ -712,10 +722,7 @@ export default function EmyLive2DCharacter({
       smooth: true,
     });
     setBodyReaction({
-      x: firstSway,
-      y: -2.2,
-      scale: 1.012,
-      rotate: direction * 0.16,
+      scale: 0.997,
       active: true,
     });
 
@@ -727,10 +734,7 @@ export default function EmyLive2DCharacter({
         smooth: true,
       });
       setBodyReaction({
-        x: secondSway,
-        y: 1.05,
-        scale: 0.997,
-        rotate: -direction * 0.07,
+        scale: 1.012,
         active: true,
       });
       bodyTouchReactionTimeoutRef.current = 0;
@@ -738,11 +742,11 @@ export default function EmyLive2DCharacter({
 
     bodyTouchReactionResetTimeoutRef.current = window.setTimeout(() => {
       setHairPhysicsOffset({ x: 0, y: 0, active: false, smooth: true });
-      setBodyReaction({ x: 0, y: 0, scale: 1, rotate: 0, active: true });
+      setBodyReaction({ scale: 1, active: true });
       bodyTouchReactionResetTimeoutRef.current = 0;
 
       bodyTouchReactionFinishTimeoutRef.current = window.setTimeout(() => {
-        setBodyReaction({ x: 0, y: 0, scale: 1, rotate: 0, active: false });
+        setBodyReaction({ scale: 1, active: false });
         bodyTouchReactionFinishTimeoutRef.current = 0;
       }, BODY_TOUCH_REACTION_FINISH_MS);
     }, BODY_TOUCH_REACTION_RESET_MS);
@@ -932,6 +936,10 @@ export default function EmyLive2DCharacter({
         hasStartedDragging = true;
         playDragActiveRef.current = true;
         setPlayDragOffset({ x: 0, y: 0, active: true });
+        // Olhos seguem apenas em drag LENTO (não swipe rápido de página/chat)
+        const timeMs = Date.now() - pressStartTimeRef.current;
+        const velocity = distance / Math.max(timeMs, 1);
+        if (velocity < 0.5) setPoseLookActive(true);
       }
 
       const nextOffset = {
@@ -968,6 +976,7 @@ export default function EmyLive2DCharacter({
     const finishDrag = () => {
       if (hasStartedDragging) {
         stopPlayDrag();
+        setPoseLookActive(false); // volta ao olhar normal ao soltar (somente se olhos estavam ativos)
         return;
       }
 
@@ -1427,7 +1436,33 @@ export default function EmyLive2DCharacter({
 
       if (samePoint && now - lastClickLook.at < 80) return;
 
-      if (!setClickLookTarget(point)) return;
+      if (layoutMode !== 'mobile') {
+        if (!setClickLookTarget(point)) return;
+        mobileLookPressActiveRef.current = true;
+        lastClickLookRef.current = { at: now, x: point.clientX, y: point.clientY };
+        if (clickReleaseTimeoutRef.current) window.clearTimeout(clickReleaseTimeoutRef.current);
+        clickReleaseTimeoutRef.current = window.setTimeout(() => {
+          clickTargetRef.current = null;
+          if (!mouseFollowEnabled) mouseTargetRef.current = { x: 0, y: 0 };
+          clickReleaseTimeoutRef.current = 0;
+        }, clickHoldMs);
+        return;
+      }
+
+      // MOBILE: arma timer de 180ms; NÃO move olhos ainda
+      mobileLongPressStartRef.current = { x: point.clientX, y: point.clientY };
+      mobileLongPressTimerRef.current = window.setTimeout(() => {
+        mobileLongPressTrackingRef.current = true;
+        mobileLongPressConsumedRef.current = true;
+        mobileLookPressActiveRef.current = true;
+        const pt = { x: point.clientX, y: point.clientY };
+        if (setClickLookTarget(pt)) {
+          if (typeof onMobileEyeTrackingMove === 'function') {
+            onMobileEyeTrackingMove({ x: pt.clientX, y: pt.clientY, active: true });
+          }
+        }
+      }, MOBILE_EYE_LONG_PRESS_MS);
+      return;
 
       if (layoutMode === 'mobile') {
         mobileLookPressActiveRef.current = true;
@@ -1444,6 +1479,7 @@ export default function EmyLive2DCharacter({
       }
 
       clickReleaseTimeoutRef.current = window.setTimeout(() => {
+        if (mobileLongPressTrackingRef.current) return; // tracking ativo: não zera
         clickTargetRef.current = null;
         if (!mouseFollowEnabled) mouseTargetRef.current = { x: 0, y: 0 };
         clickReleaseTimeoutRef.current = 0;
@@ -1452,15 +1488,22 @@ export default function EmyLive2DCharacter({
 
     const handleMobileLookMove = (event) => {
       if (layoutMode !== 'mobile' || !mobileLookPressActiveRef.current) return;
+      if (!mobileLongPressTrackingRef.current) return;
 
       const point = getEventClientPoint(event);
       if (!point) return;
 
       setClickLookTarget(point);
+      if (typeof onMobileEyeTrackingMove === 'function') {
+        onMobileEyeTrackingMove({ x: point.clientX, y: point.clientY, active: true });
+      }
     };
 
     const handleMobileLookEnd = () => {
       mobileLookPressActiveRef.current = false;
+      if (typeof onMobileEyeTrackingMove === 'function') {
+        onMobileEyeTrackingMove({ active: false });
+      }
 
       if (layoutMode !== 'mobile') return;
 
@@ -1536,6 +1579,9 @@ export default function EmyLive2DCharacter({
       renderedMouseOffsetRef.current = { x: 0, y: 0 };
       clickTargetRef.current = null;
       mobileLookPressActiveRef.current = false;
+      if (typeof onMobileEyeTrackingMove === 'function') {
+        onMobileEyeTrackingMove({ active: false });
+      }
       setMouseOffset({ x: 0, y: 0 });
     };
   }, [layoutMode, pngRemix?.mouseFollow?.smoothing, poseLookLocked]);
@@ -1545,6 +1591,16 @@ export default function EmyLive2DCharacter({
   return (
     <div
         ref={characterRef}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={(event) => {
+          if (mobileLongPressConsumedRef.current) {
+            mobileLongPressConsumedRef.current = false;
+            return;
+          }
+          if (typeof onBodyInteract === 'function') {
+            onBodyInteract(event);
+          }
+        }}
         aria-hidden="true"
         className={className}
         data-emy-no-feed-swipe="true"
@@ -1555,7 +1611,7 @@ export default function EmyLive2DCharacter({
           cursor: 'pointer',
           touchAction: 'manipulation',
           ...style,
-          transform: `${baseTransform} translate3d(${layout.x}px, ${layout.y}px, 0) scale(${layout.scale}) ${characterReactionTransform} ${wholeBodyReactionTransform}`.trim(),
+          transform: `${baseTransform} translate3d(${layout.x}px, ${layout.y}px, 0) scale(${layout.scale}) ${characterReactionTransform} ${wholeBodyReactionTransform} ${proximityTransform.current}`.trim(),
           transition: bodyReaction.active
             ? `transform ${BODY_TOUCH_REACTION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
             : layoutMode === 'mobile' && !playDragOffset.active
@@ -1636,8 +1692,8 @@ export default function EmyLive2DCharacter({
                     : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
                   pointerEvents: 'none',
                   userSelect: 'none',
-                  backfaceVisibility: 'hidden',
-                  WebkitBackfaceVisibility: 'hidden',
+                  WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
                 }}
               >
                 <img
@@ -1655,6 +1711,11 @@ export default function EmyLive2DCharacter({
                     objectPosition: 'center bottom',
                     transformOrigin: 'center bottom',
                     pointerEvents: 'none',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
                     userSelect: 'none',
                     backfaceVisibility: 'hidden',
                     WebkitBackfaceVisibility: 'hidden',
@@ -1672,6 +1733,11 @@ export default function EmyLive2DCharacter({
             inset: 0,
             zIndex: 10000,
             pointerEvents: 'none',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
+                  userSelect: 'none',
+                  WebkitUserSelect: 'none',
             userSelect: 'none',
             transform: 'translateZ(0)',
           }}

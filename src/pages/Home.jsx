@@ -349,6 +349,8 @@ const SCENE_INITIAL_ACTION_LABELS = {
 };
 const SCENE_IDEA_POSE_LEAD_MS = 460;
 const SCENE_IDEA_POSE_DURATION_MS = 2600;
+const IDLE_TO_BORED_MS = 25000; // 25s sem açao -> pose entediada + foco
+const SCENE_BODY_FOCUS_DEBOUNCE_MS = 450;
 
 const INSIGHT_HOME_ACTIONS = [
   { id: 'insight_analyze', title: 'Analisar', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intenção provável, riscos e melhor próximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
@@ -3656,6 +3658,29 @@ export default function Home() {
   const [topMenuExpanded, setTopMenuExpanded] = useState(false);
   const [verticalScreen, setVerticalScreen] = useState('scene');
   const [emyDayState, setEmyDayState] = useState(getActiveEmyDayState);
+  const [isMobileEyeTrackingActive, setIsMobileEyeTrackingActive] = useState(false);
+  const buttonRefs = useRef(new Map());
+  const handleMobileEyeTrackingMove = (data) => {
+    if (!data?.active) {
+      buttonRefs.current.forEach((el) => { if (el) { el.style.transform = ''; el.style.boxShadow = ''; } });
+      return;
+    }
+    console.log("[EMY_FINGER]", data?.x, data?.y, data?.active);
+    window.cancelAnimationFrame(proximityRafRef.current);
+    proximityRafRef.current = window.requestAnimationFrame(() => {
+      const fingerX = data.x, fingerY = data.y;
+      buttonRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+        const dist = Math.hypot(fingerX - cx, fingerY - cy);
+        console.log("[EMY_BUTTON_PROXIMITY]", idx, dist);
+        if (dist <= 65) { el.style.transform = "translate3d(1px,-0.5px,0) scale(1.012)"; }
+        else if (dist <= 115) { el.style.transform = "translate3d(0.5px,0.5px,0) scale(1.008)"; }
+        else { el.style.transform = ""; }
+      });
+    });
+  };
   const homeView = verticalScreen === 'history' ? 'chat' : 'scene';
   const emyDayStateConfig = getEmyDayStateConfig(emyLive2DModel.pngRemix, emyDayState);
   const emySceneBackground =
@@ -3857,6 +3882,7 @@ export default function Home() {
   const scrollContainerRef = useRef(null);
   const scrollContentRef = useRef(null);
   const bottomBarRef = useRef(null);
+  const sceneAreaUpperRef = useRef(null);
   const autoScrollUntilRef = useRef(0);
   const suppressContentAutoScrollUntilRef = useRef(0);
   const stickToBottomRef = useRef(true);
@@ -3869,6 +3895,7 @@ export default function Home() {
     return window.matchMedia(SCENE_MOBILE_LAYOUT_QUERY).matches;
   });
   const [sceneEmyFocusMode, setSceneEmyFocusMode] = useState(false);
+  const [sceneEmyBored, setSceneEmyBored] = useState(false);
   const loadedConvIdRef = useRef(null);
   const swipeStartXRef = useRef(null);
   const swipeStartYRef = useRef(null);
@@ -3877,6 +3904,7 @@ export default function Home() {
   const sceneHistoryPullRef = useRef(null);
   const sceneHistoryReturnPullRef = useRef(null);
   const sceneHistoryExitTimeoutRef = useRef(0);
+  const sceneBoredTimeoutRef = useRef(0);
   const sceneExpandedHistoryRef = useRef(null);
   const limitHintTimeoutRef = useRef(null);
   const creditWarningTimeoutRef = useRef(null);
@@ -3888,6 +3916,7 @@ export default function Home() {
   const activeHomeUserIdRef = useRef(null);
   const activeEmyRequestRef = useRef(0);
   const emyGenerationInFlightRef = useRef(false);
+  const lastSceneBodyFocusClickRef = useRef(0);
 
   const invalidateEmyResponse = useCallback((reason = 'navigation') => {
     activeEmyRequestRef.current += 1;
@@ -5386,6 +5415,7 @@ const saveEditedTitle = useCallback(async () => {
 
   const handleChatTouchStart = useCallback(
   (event) => {
+    if (isMobileEyeTrackingActive) return;
     if (!event.currentTarget?.contains?.(event.target)) return;
 
     const touch = event.touches?.[0];
@@ -5413,16 +5443,18 @@ const saveEditedTitle = useCallback(async () => {
   [homeView, menuOpen]
 );
 
-const handleChatTouchMove = useCallback(() => {
+const handleChatTouchMove = useCallback((event) => {
+  if (isMobileEyeTrackingActive) return;
   userScrollIntentUntilRef.current = Date.now() + 900;
 }, []);
 
 const handleChatTouchEnd = useCallback((event) => {
+  const trackingActive = isMobileEyeTrackingActive;
   const startX = swipeStartXRef.current;
   const startY = swipeStartYRef.current;
   const touchEnded = event.changedTouches?.[0];
 
-  if (startX !== null && startY !== null && touchEnded) {
+  if (!trackingActive && startX !== null && startY !== null && touchEnded) {
     const deltaX = touchEnded.clientX - startX;
     const deltaY = touchEnded.clientY - startY;
     const mostlyVertical = Math.abs(deltaY) > Math.abs(deltaX) * 1.2;
@@ -5434,16 +5466,18 @@ const handleChatTouchEnd = useCallback((event) => {
     }
   }
 
-  if (startX !== null && startY !== null && swipeCanOpenMenuRef.current) {
-    if (touchEnded) {
-      const deltaX = touchEnded.clientX - startX;
-      const deltaY = touchEnded.clientY - startY;
+  if (!trackingActive) {
+    if (startX !== null && startY !== null && swipeCanOpenMenuRef.current) {
+      if (touchEnded) {
+        const deltaX = touchEnded.clientX - startX;
+        const deltaY = touchEnded.clientY - startY;
 
-      const movedRight = deltaX > 72;
-      const mostlyHorizontal = Math.abs(deltaX) > Math.abs(deltaY) * 1.35;
+        const movedRight = deltaX > 72;
+        const mostlyHorizontal = Math.abs(deltaX) > Math.abs(deltaY) * 1.35;
 
-      if (movedRight && mostlyHorizontal) {
-        setMenuOpen(true);
+        if (movedRight && mostlyHorizontal) {
+          setMenuOpen(true);
+        }
       }
     }
   }
@@ -5455,6 +5489,7 @@ const handleChatTouchEnd = useCallback((event) => {
 }, [verticalScreen]);
 
 const handleSceneHistoryTouchStart = useCallback((event) => {
+  if (isMobileEyeTrackingActive) return;
   const gestureSurface = event.target?.closest?.('[data-emy-scene-history-gesture="true"]');
 
   if (!gestureSurface) {
@@ -5492,6 +5527,7 @@ const handleSceneHistorySurfacePress = useCallback((event) => {
 }, []);
 
 const handleSceneHistoryTouchMove = useCallback((event) => {
+  if (isMobileEyeTrackingActive) return;
   const start = sceneHistoryPullRef.current;
   const touch = event.touches?.[0];
 
@@ -5572,6 +5608,10 @@ const closeSceneHistory = useCallback(() => {
 }, []);
 
 const handleSceneHistoryTouchEnd = useCallback((event) => {
+  if (isMobileEyeTrackingActive) {
+    sceneHistoryPullRef.current = null;
+    return;
+  }
   const start = sceneHistoryPullRef.current;
   const touch = event.changedTouches?.[0];
 
@@ -8065,11 +8105,11 @@ const sceneChatLayoutMode = sceneHasReplyOptions ? 'options' : 'centered';
 const canUseSceneEmyFocus =
   sceneIsMobileLayout &&
   verticalScreen === 'scene' &&
-  sceneHasReplyOptions &&
   activeConversationTurns.length > 0 &&
   !sceneHistoryExpanded &&
   !sceneHistoryExiting;
 const sceneEmyFocusActive = sceneEmyFocusMode && canUseSceneEmyFocus;
+// Âncora vertical fixada: foco só altera escala + x, nunca y
 const sceneCharacterLayoutMode = sceneEmyFocusActive ? 'centered' : sceneChatLayoutMode;
 const sceneChatLayout = EMY_CHAT_LAYOUT[sceneChatLayoutMode] || EMY_CHAT_LAYOUT.centered;
 const sceneCharacterLayout =
@@ -8186,6 +8226,17 @@ const sceneFlowActions = pendingSceneActionFlow?.step === 'instagram_action'
         ]
       : sceneEmptyActions;
 const visibleSceneFlowActions = sceneFlowActions.slice(0, MAX_SCENE_SIDE_ACTIONS);
+const isSceneCompactToneChoiceLayout =
+  sceneIsMobileLayout &&
+  verticalScreen === 'scene' &&
+  emyMode === 'sparks' &&
+  (pendingSceneActionFlow?.step === 'style' || pendingSceneActionFlow?.step === 'instagram_tone');
+const sceneCompactToneActions = isSceneCompactToneChoiceLayout
+  ? visibleSceneFlowActions.filter((action) => action.contextChoice !== 'with_context').slice(0, 4)
+  : [];
+const sceneCompactContextAction = isSceneCompactToneChoiceLayout
+  ? visibleSceneFlowActions.find((action) => action.contextChoice === 'with_context') || null
+  : null;
 const isSparksInitialEmptyState =
   shouldShowSceneEmptyState &&
   emyMode === 'sparks' &&
@@ -8212,7 +8263,7 @@ const sceneInitialToneActions = isSparksInitialEmptyState
       .filter(Boolean)
   : [];
 const sceneInitialActionsDocked =
-  isSparksInitialEmptyState && sceneIsMobileLayout;
+  (isSparksInitialEmptyState || isSceneCompactToneChoiceLayout) && sceneIsMobileLayout;
 const activeConversationHeight = activeConversationTurns.length === 0
   ? `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
   : sceneHasReplyOptions
@@ -8301,9 +8352,11 @@ const sceneActionMorphTransform =
   shouldDampenSceneSecondaryContent
     ? `translateX(${-Math.round(sceneHistoryRevealProgress * 118)}px) scale(${Math.max(0.92, 1 - sceneHistoryRevealProgress * 0.08)})`
     : undefined;
-const sceneFocusActionsTransform = sceneEmyFocusActive
-  ? 'translateY(8px) scale(0.98)'
-  : undefined;
+const sceneFocusActionsTransform = isSceneCompactToneChoiceLayout
+  ? 'translateY(clamp(24px, 4dvh, 36px))'
+  : sceneEmyFocusActive
+    ? 'translateY(8px) scale(0.98)'
+    : undefined;
 const sceneActionContainerTransform = [
   sceneActionMorphTransform,
   sceneFocusActionsTransform,
@@ -8451,7 +8504,43 @@ useEffect(() => {
 
 useEffect(() => {
   setSceneEmyFocusMode(false);
+  setSceneEmyBored(false);
 }, [activeConversationKey]);
+
+const canUseSceneBoredPose =
+  sceneEmyFocusActive &&
+  emyDayState === 'night' &&
+  !keyboardOpen &&
+  !isTyping &&
+  !emySceneSpeaking &&
+  !sceneHistoryExpanded &&
+  !sceneHistoryExiting;
+
+useEffect(() => {
+  if (typeof window === 'undefined') return undefined;
+
+  if (sceneBoredTimeoutRef.current) {
+    window.clearTimeout(sceneBoredTimeoutRef.current);
+    sceneBoredTimeoutRef.current = 0;
+  }
+
+  if (!canUseSceneBoredPose) {
+    setSceneEmyBored(false);
+    return undefined;
+  }
+
+  sceneBoredTimeoutRef.current = window.setTimeout(() => {
+    setSceneEmyBored(true);
+    sceneBoredTimeoutRef.current = 0;
+  }, IDLE_TO_BORED_MS);
+
+  return () => {
+    if (sceneBoredTimeoutRef.current) {
+      window.clearTimeout(sceneBoredTimeoutRef.current);
+      sceneBoredTimeoutRef.current = 0;
+    }
+  };
+}, [activeConversationKey, canUseSceneBoredPose]);
 
 useEffect(() => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -8672,7 +8761,9 @@ const manualAfternoonPose =
     ? AFTERNOON_EMY_POSES[manualAfternoonPoseIndex]?.id || 'default'
     : 'default';
 const emyScenePoseState =
-  emySceneThinking
+  sceneEmyBored
+    ? 'bored'
+    : emySceneThinking
     ? 'thinking'
     : emySceneIdeaPoseActive
       ? 'idea'
@@ -8705,10 +8796,20 @@ const handleCycleAfternoonPose = () => {
 };
 
 const handleSceneEmyBodyInteract = useCallback(() => {
+  if (onBodyInteractConsumedRef?.current) { onBodyInteractConsumedRef.current = false; return; }
   if (!canUseSceneEmyFocus) return;
 
+  const now = Date.now();
+  if (now - lastSceneBodyFocusClickRef.current < SCENE_BODY_FOCUS_DEBOUNCE_MS) return;
+
+  lastSceneBodyFocusClickRef.current = now;
+  if (sceneEmyBored) {
+    setSceneEmyBored(false);
+    return;
+  }
+
   setSceneEmyFocusMode((currentFocusMode) => !currentFocusMode);
-}, [canUseSceneEmyFocus]);
+}, [canUseSceneEmyFocus, sceneEmyBored]);
 
 const handleSceneFlowActionClick = (action) => {
   if (sceneIntroRunningRef.current) {
@@ -8781,6 +8882,20 @@ const handleSceneFlowActionClick = (action) => {
 
   setPendingSceneActionFlow(null);
   handleSceneActionGenerate(action);
+};
+
+const handleSceneFlowBack = () => {
+  setSceneFlowDirection(-1);
+
+  if (pendingSceneActionFlow?.step === 'instagram_tone') {
+    setPendingSceneActionFlow({
+      step: 'instagram_action',
+      action: pendingSceneActionFlow.action,
+    });
+    return;
+  }
+
+  setPendingSceneActionFlow(null);
 };
 
 const appendConfirmedSceneSparkDecision = useCallback(() => {}, []);
@@ -9065,7 +9180,7 @@ return (
         </div>
       </div>
 
-      {SHOW_EMY_SCENE_CHARACTER && verticalScreen === 'scene' && (
+      {SHOW_EMY_SCENE_CHARACTER && (
         <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -9082,7 +9197,13 @@ return (
             <div
               className="absolute inset-0 pointer-events-none"
               data-emy-chat-layout={sceneCharacterLayout.mode}
+              data-scene-area-bound="upper"
+              ref={sceneAreaUpperRef}
+              onContextMenu={sceneIsMobileLayout && verticalScreen === 'scene' ? (e) => e.preventDefault() : undefined}
               style={{
+                userSelect: sceneIsMobileLayout && verticalScreen === 'scene' ? 'none' : undefined,
+                WebkitUserSelect: sceneIsMobileLayout && verticalScreen === 'scene' ? 'none' : undefined,
+                WebkitTouchCallout: sceneIsMobileLayout && verticalScreen === 'scene' ? 'none' : undefined,
                 transform: sceneCharacterLayout.transform,
                 transformOrigin: 'center bottom',
                 transition: sceneHistoryDragging || sceneHistoryExiting ? 'none' : sceneChatLayoutTransition,
@@ -9095,8 +9216,11 @@ return (
                 poseState={emyScenePoseState}
                 visualState={emySceneVisualState}
                 audioElement={emyVoiceAudio}
-                bodyInteractEnabled={canUseSceneEmyFocus}
+                bodyInteractEnabled={sceneIsMobileLayout && verticalScreen === 'scene' && activeConversationTurns.length > 0 && !sceneHistoryExpanded && !sceneHistoryExiting}
                 onBodyInteract={handleSceneEmyBodyInteract}
+                onMobileEyeTrackingChange={setIsMobileEyeTrackingActive}
+                onMobileEyeTrackingMove={handleMobileEyeTrackingMove}
+                bodyInteractConsumedRef={{ current: false }}
                 style={{
                   left: '50%',
                   bottom: sceneCharacterLayout.bottom,
@@ -10273,8 +10397,8 @@ return (
                 width: '100%',
                 maxWidth: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
                   ? 600
-                  : isSparksInitialEmptyState
-                    ? 'min(86vw, 318px)'
+                  : isSparksInitialEmptyState || isSceneCompactToneChoiceLayout
+                    ? 'min(88vw, 390px)'
                     : sceneHasReplyOptions
                       ? undefined
                       : 360,
@@ -10296,27 +10420,15 @@ return (
             >
               {shouldShowSceneEmptyState && (
                 <div
-                  className={`relative flex w-full ${isSparksInitialEmptyState ? 'max-w-[318px]' : 'max-w-[300px]'} flex-col ${sceneHasReplyOptions ? 'ml-auto' : 'mx-auto'}`}
-                  style={{ gap: isSparksInitialEmptyState ? 'clamp(5px, 0.8dvh, 7px)' : 'clamp(7px, 1.2dvh, 10px)' }}
+                  className={`relative flex w-full ${isSparksInitialEmptyState || isSceneCompactToneChoiceLayout ? 'max-w-[390px]' : 'max-w-[300px]'} flex-col ${sceneHasReplyOptions ? 'ml-auto' : 'mx-auto'}`}
+                  style={{ gap: isSparksInitialEmptyState || isSceneCompactToneChoiceLayout ? 'clamp(7px, 1dvh, 10px)' : 'clamp(7px, 1.2dvh, 10px)' }}
                 >
-                  {isSceneFlowStep && (
+                  {isSceneFlowStep && !isSceneCompactToneChoiceLayout && (
                     <button
                       type="button"
                       aria-label="Voltar"
                       title="Voltar"
-                      onClick={() => {
-                        setSceneFlowDirection(-1);
-
-                        if (pendingSceneActionFlow?.step === 'instagram_tone') {
-                          setPendingSceneActionFlow({
-                            step: 'instagram_action',
-                            action: pendingSceneActionFlow.action,
-                          });
-                          return;
-                        }
-
-                        setPendingSceneActionFlow(null);
-                      }}
+                      onClick={handleSceneFlowBack}
                       className="absolute -left-10 top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full"
                       style={{
                         color: 'rgba(244,246,252,0.88)',
@@ -10409,7 +10521,109 @@ return (
                     </motion.div>
                   )}
 
-                  {!isSparksInitialEmptyState && visibleSceneFlowActions.map((action, index) => {
+                  {isSceneCompactToneChoiceLayout && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      className="mx-auto flex w-full max-w-[222px] flex-col items-center"
+                      style={{ gap: 'clamp(6px, 0.9dvh, 8px)' }}
+                    >
+                      <div className="grid w-full grid-cols-2 gap-2">
+                        {sceneCompactToneActions.map((action, index) => {
+                          const ActionIcon = getSceneActionIcon(action);
+                          const actionContentKey = action.id || `${action.title}-${index}`;
+
+                          return (
+                            <motion.button
+                              key={`scene-compact-tone-${action.id || index}`}
+                              type="button"
+                              initial={{ opacity: 0, scale: 0.98 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              transition={{ duration: 0.2, delay: index * 0.025, ease: [0.22, 1, 0.36, 1] }}
+                              whileTap={{ scale: 0.97 }}
+                              whileHover={{ scale: 1.015 }}
+                              onClick={() => handleSceneFlowActionClick(action)}
+                              className="relative flex h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-[15px] px-2 text-center text-[11px] leading-none"
+                              style={{
+                                color: '#F4F5FA',
+                                background: 'linear-gradient(180deg, rgba(27,30,38,0.70), rgba(12,14,20,0.62))',
+                                border: '1px solid rgba(255,255,255,0.072)',
+                                boxShadow: '0 10px 22px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.032)',
+                                backdropFilter: 'blur(14px)',
+                                WebkitBackdropFilter: 'blur(14px)',
+                              }}
+                            >
+                              <AnimatePresence initial={false} mode="popLayout" custom={sceneFlowDirection}>
+                                <motion.span
+                                  key={actionContentKey}
+                                  custom={sceneFlowDirection}
+                                  initial={(direction) => ({ opacity: 0, x: direction > 0 ? 18 : -18 })}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  exit={(direction) => ({ opacity: 0, x: direction > 0 ? -18 : 18 })}
+                                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                                  className="flex min-w-0 items-center justify-center gap-2"
+                                >
+                                  <ActionIcon size={15} strokeWidth={2.15} />
+                                  <span className="truncate font-black">{action.title}</span>
+                                </motion.span>
+                              </AnimatePresence>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+
+                      {sceneCompactContextAction && (
+                        <div className="relative flex w-full items-center justify-center">
+                          <motion.button
+                            type="button"
+                            aria-label="Voltar"
+                            title="Voltar"
+                            initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ duration: 0.2, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                            whileTap={{ scale: 0.96 }}
+                            whileHover={{ scale: 1.015 }}
+                            onClick={handleSceneFlowBack}
+                            className="absolute left-0 flex h-[38px] w-[42px] items-center justify-center rounded-[15px] text-[13px] font-black leading-none"
+                            style={{
+                              color: '#F5F7FB',
+                              background: 'rgba(255,255,255,0.045)',
+                              border: '1px solid rgba(255,255,255,0.070)',
+                              boxShadow: '0 8px 18px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.030)',
+                              backdropFilter: 'blur(14px)',
+                              WebkitBackdropFilter: 'blur(14px)',
+                            }}
+                          >
+                            <ChevronLeft size={17} strokeWidth={2.35} />
+                          </motion.button>
+                          <motion.button
+                            type="button"
+                            initial={{ opacity: 0, y: 4, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ duration: 0.2, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+                            whileTap={{ scale: 0.97 }}
+                            whileHover={{ scale: 1.015 }}
+                            onClick={() => handleSceneFlowActionClick(sceneCompactContextAction)}
+                            className="flex h-[38px] min-w-[132px] items-center justify-center gap-1.5 rounded-[15px] px-3.5 text-[11px] font-black leading-none"
+                            style={{
+                              color: '#F5F7FB',
+                              background: 'rgba(255,255,255,0.050)',
+                              border: '1px solid rgba(255,255,255,0.075)',
+                              boxShadow: '0 8px 18px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.032)',
+                              backdropFilter: 'blur(14px)',
+                              WebkitBackdropFilter: 'blur(14px)',
+                            }}
+                          >
+                            <Plus size={14} strokeWidth={2.2} />
+                            <span className="truncate">{sceneCompactContextAction.title}</span>
+                          </motion.button>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {!isSparksInitialEmptyState && !isSceneCompactToneChoiceLayout && visibleSceneFlowActions.map((action, index) => {
                     const ActionIcon = action.contextChoice === 'with_context'
                       ? Plus
                       : getSceneActionIcon(action);
@@ -10659,6 +10873,10 @@ return (
                           }}
                           className="block w-full text-left"
                           style={{ overflowWrap: 'break-word' }}
+                          ref={(el) => {
+                            if (el) buttonRefs.current.set(index, el);
+                            else buttonRefs.current.delete(index);
+                          }}
                         >
                           {option.text}
                         </button>
@@ -11279,9 +11497,3 @@ function ProjectPickerSheet({
     </AnimatePresence>
   );
 }
-
-
-
-
-
-

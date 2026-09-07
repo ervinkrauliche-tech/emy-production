@@ -36,6 +36,9 @@ const EMY_V2_POSE_LAYERS = [
   'noite-braco-explicando-dir.png',
   'noite-pose-tchau.png',
   'noite-braco-tchau.png',
+  'noite-pose-entediada.png',
+  'noite-entediada-braco-apoiado-frente.png',
+  'noite-entediada-braco-apoiado-esq.png',
 ];
 
 const EMY_V2_ACCESSORY_LAYERS = [
@@ -253,6 +256,10 @@ export const emyLive2DModel = {
           },
           waving: {
             body: 'tarde-pose-tchau.png',
+            alignment: {
+              x: 0,
+              y: -30,
+            },
             frontLayers: ['tarde-braco-tchau.png'],
           },
         },
@@ -306,6 +313,21 @@ export const emyLive2DModel = {
             body: 'noite-pose-tchau.png',
             frontLayers: ['noite-braco-tchau.png'],
           },
+          bored: {
+            body: 'noite-pose-entediada.png',
+            frontLayers: [
+              'noite-entediada-braco-apoiado-esq.png',
+              'noite-entediada-braco-apoiado-frente.png',
+            ],
+            look: {
+              x: -0.12,
+              y: 0.2,
+            },
+            alignment: {
+              x: -10,
+              y: 12,
+            },
+          },
         },
         scene: '/emy/scenes/noite.png',
         sceneDesktop: '/emy/scenes/noitepc.png',
@@ -321,6 +343,11 @@ export const emyLive2DModel = {
         sparks: 'colar-sparks.png',
         insight: 'colar-insight.png',
         mind: 'colar-mind.png',
+      },
+      bored: {
+        sparks: 'noite-entediada-colar-sparks.png',
+        insight: 'noite-entediada-colar-insight.png',
+        mind: 'noite-entediada-colar-mind.png',
       },
     },
     layerAlignment: {
@@ -361,15 +388,15 @@ export const emyLive2DModel = {
     headBlinkZones: EMY_V2_HEAD_BLINK_ZONES,
     bodyReactionHitArea: {
       mobile: {
-        left: 0.14,
-        right: 0.86,
-        top: 0.30,
+        left: 0.08,
+        right: 0.92,
+        top: 0.1,
         bottom: 0.98,
       },
       desktop: {
         left: 0.18,
         right: 0.82,
-        top: 0.34,
+        top: 0.18,
         bottom: 0.98,
       },
     },
@@ -388,7 +415,7 @@ export const emyLive2DModel = {
       },
     },
     hairPhysics: {
-      enabled: true,
+      enabled: false,
       modes: ['mobile', 'desktop'],
       maxProgress: 0.7,
       layers: {

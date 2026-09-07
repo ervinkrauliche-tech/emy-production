@@ -61,16 +61,21 @@ const root = variant();
 const imagesById = new Map();
 Object.values(root.image_manager_data || {}).forEach((image, index) => {
   const data = image.image_data;
-  const png = data ? buffer.subarray(data.start, data.start + data.length) : null;
+  const raw = data ? buffer.subarray(data.start, data.start + data.length) : null;
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const pngStart = raw ? raw.indexOf(signature) : -1;
+  const png = pngStart >= 0 ? raw.subarray(pngStart) : raw;
+  const isPng = png?.length > 24 && png[0] === 0x89 && png[1] === 0x50 && png[2] === 0x4e && png[3] === 0x47;
   imagesById.set(image.id, {
     index,
     name: image.image_name,
     id: image.id,
-    width: png?.readUInt32BE(16),
-    height: png?.readUInt32BE(20),
+    width: isPng ? png.readUInt32BE(16) : undefined,
+    height: isPng ? png.readUInt32BE(20) : undefined,
     trimmed: image.trimmed,
     imageOffset: image.offset,
     bytes: data?.length,
+    startBytes: png ? Array.from(png.subarray(0, 8)).map((v) => v.toString(16).padStart(2, '0')).join(' ') : undefined,
   });
 });
 
@@ -81,6 +86,7 @@ for (const [index, sprite] of root.sprites_array.entries()) {
   console.log(JSON.stringify({
     index,
     name: sprite.sprite_name,
+    spriteId: sprite.sprite_id,
     parent: sprite.parent_id,
     imageId: sprite.image_id,
     imageIndex: image?.index,
