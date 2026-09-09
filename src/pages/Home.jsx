@@ -43,7 +43,7 @@ import {
 } from '@/components/emy/emyDayState';
 import { emyLive2DModel } from '@/components/emy/emyLive2DModel';
 import { speakEmy, stopEmySpeech } from '@/components/emy/emyVoice';
-import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText } from 'lucide-react';
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText } from 'lucide-react';
 
 const EMY_SCENE_SKY_BACKGROUNDS = {
   morning: '/emy/scenes/sky-morning.jpg',
@@ -785,9 +785,27 @@ function estimateSceneTextLines(text = '', charsPerLine = 42) {
 function getSceneActiveContentLiftPx(userText = '', assistantText = '') {
   const userLines = estimateSceneTextLines(userText, 48);
   const assistantLines = estimateSceneTextLines(assistantText, 44);
-  const extraLift = Math.max(0, userLines - 1) * 14 + Math.max(0, assistantLines - 2) * 18;
+  const extraLift = Math.max(0, userLines - 1) * 16 + Math.max(0, assistantLines - 1) * 22;
 
-  return Math.min(104, extraLift);
+  return Math.min(148, extraLift);
+}
+
+function invertCssLength(value = '0px') {
+  const safeValue = String(value || '').trim();
+
+  if (!safeValue || /^0(?:px|dvh|vh|%)?$/.test(safeValue)) return '0px';
+
+  return safeValue.startsWith('-') ? safeValue.slice(1) : `-${safeValue}`;
+}
+
+function scaleCssLength(value = '0px', factor = 1) {
+  const safeValue = String(value || '').trim();
+  const numericFactor = Number(factor);
+  const match = safeValue.match(/^(-?\d+(?:\.\d+)?)([a-z%]+)$/i);
+
+  if (!match || !Number.isFinite(numericFactor)) return safeValue || '0px';
+
+  return `${Number(match[1]) * numericFactor}${match[2]}`;
 }
 
 function TypewriterMessageText({
@@ -3902,7 +3920,6 @@ export default function Home() {
   const swipeCanOpenMenuRef = useRef(false);
   const verticalViewSwipeRef = useRef(null);
   const sceneHistoryPullRef = useRef(null);
-  const sceneHistoryReturnPullRef = useRef(null);
   const sceneHistoryExitTimeoutRef = useRef(0);
   const sceneBoredTimeoutRef = useRef(0);
   const sceneExpandedHistoryRef = useRef(null);
@@ -5663,36 +5680,6 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
   setSceneHistoryDragging(false);
   setSceneHistoryProgress(sceneHistoryExpanded ? 1 : 0);
 }, [closeSceneHistory, openSceneHistory, sceneHistoryExpanded, sceneHistoryProgress, verticalScreen]);
-
-const handleSceneHistoryReturnTouchStart = useCallback((event) => {
-  const touch = event.touches?.[0];
-
-  if (!touch) return;
-
-  sceneHistoryReturnPullRef.current = {
-    x: touch.clientX,
-    y: touch.clientY,
-  };
-}, []);
-
-const handleSceneHistoryReturnTouchEnd = useCallback((event) => {
-  const start = sceneHistoryReturnPullRef.current;
-  const touch = event.changedTouches?.[0];
-
-  sceneHistoryReturnPullRef.current = null;
-
-  if (!start || !touch) return;
-
-  const deltaX = touch.clientX - start.x;
-  const deltaY = touch.clientY - start.y;
-  const mostlyVertical = Math.abs(deltaY) > Math.abs(deltaX) * 1.15;
-  const pulledUp = deltaY < -24;
-
-  if (mostlyVertical && pulledUp) {
-    event.stopPropagation();
-    closeSceneHistory();
-  }
-}, [closeSceneHistory]);
 
   const isNearBottom = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -8105,7 +8092,6 @@ const sceneChatLayoutMode = sceneHasReplyOptions ? 'options' : 'centered';
 const canUseSceneEmyFocus =
   sceneIsMobileLayout &&
   verticalScreen === 'scene' &&
-  activeConversationTurns.length > 0 &&
   !sceneHistoryExpanded &&
   !sceneHistoryExiting;
 const sceneEmyFocusActive = sceneEmyFocusMode && canUseSceneEmyFocus;
@@ -8264,11 +8250,27 @@ const sceneInitialToneActions = isSparksInitialEmptyState
   : [];
 const sceneInitialActionsDocked =
   (isSparksInitialEmptyState || isSceneCompactToneChoiceLayout) && sceneIsMobileLayout;
+const sceneActiveUsesHeadBoundary =
+  sceneIsMobileLayout &&
+  verticalScreen === 'scene' &&
+  sceneEmyFocusActive &&
+  sceneHasReplyOptions &&
+  !sceneHistoryDesktopButtonVisible &&
+  activeConversationTurns.length > 0;
 const activeConversationHeight = activeConversationTurns.length === 0
   ? `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
+  : sceneActiveUsesHeadBoundary
+    ? sceneHasReplyOptions
+      ? 'min(34dvh, 282px)'
+      : 'min(30dvh, 248px)'
   : sceneHasReplyOptions
     ? `min(66dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
     : `min(48dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`;
+const sceneActiveConversationBottomOffset = sceneActiveUsesHeadBoundary
+  ? `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + clamp(248px, 35dvh, 336px))`
+  : sceneHistoryDesktopButtonVisible
+    ? `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 58px)`
+    : `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px)`;
 const sceneInitialActionsTopOffset = isSparksInitialEmptyState
   ? sceneInitialActionsDocked
     ? 0
@@ -8305,13 +8307,22 @@ const sceneReplyOptionsPanelMaxHeight =
 const sceneActiveContentLiftPx = activeConversationTurns.length > 0
   ? getSceneActiveContentLiftPx(activeUserMessage?.content, activeAssistantVisibleText)
   : 0;
+const sceneActiveHeadGuardPx =
+  sceneActiveUsesHeadBoundary
+    ? 56
+    : 0;
+const sceneActiveTotalLiftPx =
+  (sceneActiveUsesHeadBoundary ? Math.min(sceneActiveContentLiftPx, 96) : sceneActiveContentLiftPx) +
+  sceneActiveHeadGuardPx;
 const sceneActiveBaseLift = hasHistoryMessages
   ? sceneChatLayout.messageLift.withHistory
   : sceneChatLayout.messageLift.withoutHistory;
-const sceneActiveBlockLift = `translateY(calc(${sceneActiveBaseLift} - ${sceneActiveContentLiftPx}px))`;
-const sceneHistoryMessageGap = sceneHasReplyOptions
-  ? 'clamp(28px, 4dvh, 44px)'
-  : 'clamp(20px, 3dvh, 32px)';
+const sceneActiveMessageGap = sceneHasReplyOptions
+  ? 'clamp(9px, 1.4dvh, 13px)'
+  : 'clamp(11px, 1.7dvh, 15px)';
+const sceneActiveVisualLiftCompensation = `calc(${sceneActiveTotalLiftPx}px + ${scaleCssLength(invertCssLength(sceneActiveBaseLift), sceneActiveUsesHeadBoundary ? 1 : 0.86)})`;
+const sceneActiveBlockLift = `translateY(calc(${sceneActiveBaseLift} - ${sceneActiveTotalLiftPx}px))`;
+const sceneHistoryMessageGap = sceneActiveMessageGap;
 const sceneHistoryPullTransform = `translateY(${sceneHistoryPullOffset}px)`;
 const sceneHistoryRevealProgress = clampSceneHistoryProgress(
   sceneHistoryExpanded ? 1 : sceneHistoryProgress
@@ -8332,7 +8343,7 @@ const sceneHistorySurfaceTransform = sceneHistoryExpanded
 const sceneActiveBlockTransform = activeConversationTurns.length === 0
   ? sceneHistoryPullTransform
   : `${sceneActiveBlockLift} ${sceneHistoryPullTransform}`;
-const sceneHistoryBottomOffset = `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + ${activeConversationHeight} + ${sceneHistoryMessageGap} + ${sceneActiveContentLiftPx}px + ${sceneChatLayout.recentHistoryLift})`;
+const sceneHistoryBottomOffset = `calc(${sceneActiveConversationBottomOffset} + ${activeConversationHeight} + ${sceneHistoryMessageGap} + ${sceneActiveVisualLiftCompensation} + ${sceneChatLayout.recentHistoryLift})`;
 const sceneHistoryStackTransform =
   `translate3d(0, calc(-50% + ${sceneHistoryRevealProgress * 50}%), 0)`;
 const sceneHistoryPullSecondaryOpacity =
@@ -8355,7 +8366,9 @@ const sceneActionMorphTransform =
 const sceneFocusActionsTransform = isSceneCompactToneChoiceLayout
   ? 'translateY(clamp(24px, 4dvh, 36px))'
   : sceneEmyFocusActive
-    ? 'translateY(8px) scale(0.98)'
+    ? sceneHasReplyOptions
+      ? 'translateY(clamp(-226px, -29dvh, -174px)) scale(0.98)'
+      : undefined
     : undefined;
 const sceneActionContainerTransform = [
   sceneActionMorphTransform,
@@ -8363,7 +8376,9 @@ const sceneActionContainerTransform = [
 ].filter(Boolean).join(' ') || undefined;
 const sceneCharacterOpacity = isFullChatView
   ? 0
-  : Math.max(0, 1 - sceneCharacterRevealProgress * 1.18);
+  : sceneHistoryDragging
+    ? 1
+    : Math.max(0, 1 - sceneCharacterRevealProgress * 1.18);
 const sceneCharacterTransform =
   `translate3d(0, calc(${sceneCharacterRevealProgress * 34}dvh), 0) scale(${Math.max(0.97, 1 - sceneCharacterRevealProgress * 0.03)})`;
 const activeConversationKey = activeConversationTurns
@@ -8796,7 +8811,6 @@ const handleCycleAfternoonPose = () => {
 };
 
 const handleSceneEmyBodyInteract = useCallback(() => {
-  if (onBodyInteractConsumedRef?.current) { onBodyInteractConsumedRef.current = false; return; }
   if (!canUseSceneEmyFocus) return;
 
   const now = Date.now();
@@ -8805,7 +8819,6 @@ const handleSceneEmyBodyInteract = useCallback(() => {
   lastSceneBodyFocusClickRef.current = now;
   if (sceneEmyBored) {
     setSceneEmyBored(false);
-    return;
   }
 
   setSceneEmyFocusMode((currentFocusMode) => !currentFocusMode);
@@ -9216,7 +9229,7 @@ return (
                 poseState={emyScenePoseState}
                 visualState={emySceneVisualState}
                 audioElement={emyVoiceAudio}
-                bodyInteractEnabled={sceneIsMobileLayout && verticalScreen === 'scene' && activeConversationTurns.length > 0 && !sceneHistoryExpanded && !sceneHistoryExiting}
+                bodyInteractEnabled={canUseSceneEmyFocus}
                 onBodyInteract={handleSceneEmyBodyInteract}
                 onMobileEyeTrackingChange={setIsMobileEyeTrackingActive}
                 onMobileEyeTrackingMove={handleMobileEyeTrackingMove}
@@ -9423,6 +9436,7 @@ return (
                     isLatest={isLatestMessage}
                     sceneMode={false}
                     hideSparksOptions={false}
+                    fullChatMode={true}
                   />
                 );
               })}
@@ -9773,11 +9787,11 @@ return (
                     return (
                       <div
                         key={msg?.id || `scene-expanded-history-sparks-${index}`}
-                        className="mr-auto w-full max-w-[92%] shrink-0 py-1"
+                        className="mr-auto w-full shrink-0 py-1"
                       >
                         {text && (
                           <div
-                            className="mb-2.5 max-w-[80%] px-1 text-[13.5px] font-semibold leading-snug"
+                            className="mb-2.5 w-full px-1 text-[13.5px] font-semibold leading-snug"
                             style={{
                               color: 'rgba(250,251,255,0.95)',
                               textShadow: '0 1px 10px rgba(0,0,0,0.58), 0 0 16px rgba(255,255,255,0.10)',
@@ -9806,7 +9820,7 @@ return (
                                 className="relative"
                               >
                                 <div
-                                  className="relative rounded-[17px] border-l-2 pr-10 text-[12px] font-medium leading-snug"
+                                  className="relative rounded-[17px] border-l-2 pr-11 text-[12px] font-medium leading-snug"
                                   style={{
                                     color: 'rgba(248,248,252,0.96)',
                                     background: optionSelected
@@ -9849,7 +9863,7 @@ return (
                                         return next;
                                       });
                                     }}
-                                    className="block w-full px-3.5 py-2.5 text-left"
+                                    className="block w-full py-2.5 pl-3.5 pr-0 text-left"
                                   >
                                     {option.tag && (
                                       <div
@@ -9895,7 +9909,7 @@ return (
                                         parentMessageId: msg?.id,
                                       });
                                     }}
-                                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center"
+                                    className="absolute right-3 top-2 flex h-7 w-7 items-center justify-center"
                                     style={{
                                       color: optionSelected ? '#FFFFFF' : 'rgba(244,246,252,0.88)',
                                       filter: 'drop-shadow(0 1px 5px rgba(0,0,0,0.42))',
@@ -10130,7 +10144,13 @@ return (
             top: activeConversationTurns.length > 0 ? undefined : 'calc(var(--emy-safe-top) + 56px)',
             touchAction: 'pan-y',
             opacity: shouldDampenSceneSecondaryContent ? sceneHistoryPullSecondaryOpacity : 1,
-            transition: 'opacity 120ms ease',
+            transform: sceneHistoryPullTransform,
+            transition: sceneHistoryDragging
+              ? 'none'
+              : sceneHistoryPullOffset === 0
+              ? 'opacity 120ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'none',
+            willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
           }}
         >
           <div
@@ -10195,9 +10215,7 @@ return (
             top: sceneHistoryDesktopButtonVisible
               ? 'calc(var(--emy-safe-top) + 88px)'
               : undefined,
-            bottom: sceneHistoryDesktopButtonVisible
-              ? `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 58px)`
-              : `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px)`,
+            bottom: sceneActiveConversationBottomOffset,
             height: sceneHistoryDesktopButtonVisible ? undefined : activeConversationHeight,
             overflow: sceneHistoryDesktopButtonVisible ? 'auto' : 'visible',
           }}
@@ -10237,6 +10255,7 @@ return (
                 gridColumn: activeConversationTurns.length === 0 ? '1 / span 2' : '1 / span 2',
                 gridRow: 1,
                 alignSelf: 'start',
+                maxHeight: sceneActiveUsesHeadBoundary ? '100%' : undefined,
                 transform: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
                   ? 'none'
                   : sceneActiveBlockTransform,
@@ -10314,8 +10333,14 @@ return (
                     return (
                       <div
                         key={`${turn.user?.id || turn.userIndex}-${turn.assistant?.id || turn.assistantIndex}`}
-                        className="flex min-h-0 min-w-0 flex-col justify-start"
-                        style={{ gap: sceneHasReplyOptions ? 'clamp(9px, 1.4dvh, 13px)' : 'clamp(11px, 1.7dvh, 15px)' }}
+                        className={`flex min-h-0 min-w-0 flex-col justify-start ${sceneActiveUsesHeadBoundary ? 'hide-scrollbar overscroll-contain' : ''}`}
+                        style={{
+                          gap: sceneActiveMessageGap,
+                          maxHeight: sceneActiveUsesHeadBoundary ? '100%' : undefined,
+                          overflowY: sceneActiveUsesHeadBoundary ? 'auto' : undefined,
+                          WebkitOverflowScrolling: sceneActiveUsesHeadBoundary ? 'touch' : undefined,
+                          paddingBottom: sceneActiveUsesHeadBoundary ? 2 : undefined,
+                        }}
                       >
                         {turn.user?.content && (
                           <div
@@ -10839,7 +10864,7 @@ return (
                     return (
                       <div
                         key={`${index}-${option.text}`}
-                        className={`${sceneSideItemClass} relative rounded-[22px] py-2 pl-3.5 pr-9 text-[12px] leading-snug`}
+                        className={`${sceneSideItemClass} relative rounded-[22px] py-2 pl-3.5 pr-11 text-[12px] leading-snug`}
                         style={{
                           color: '#F5F7FB',
                           minHeight: sceneResponseActionCardMinHeight,
@@ -10871,7 +10896,7 @@ return (
                               [index]: current[index] || { type: 'selected', label: 'Selecionada' },
                             }));
                           }}
-                          className="block w-full text-left"
+                          className="block w-full pr-0 text-left"
                           style={{ overflowWrap: 'break-word' }}
                           ref={(el) => {
                             if (el) buttonRefs.current.set(index, el);
@@ -10908,7 +10933,7 @@ return (
                               parentMessageId: activeAssistantMessage?.id,
                             });
                           }}
-                          className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center"
+                          className="absolute right-3 top-2 flex h-7 w-7 items-center justify-center"
                           style={{
                             color: optionSelected ? '#FFFFFF' : 'rgba(232,235,244,0.72)',
                             filter: optionSelected ? 'drop-shadow(0 0 7px rgba(122,62,255,0.32))' : undefined,
@@ -11117,7 +11142,7 @@ return (
           className="absolute z-[24] flex h-10 w-10 items-center justify-center rounded-full active:scale-95"
           style={{
             left: sceneHistoryDesktopButtonVisible
-              ? 'calc(50% + min(198px, calc(50vw - 96px)))'
+              ? 'calc(50% - min(198px, calc(50vw - 96px)) - 46px)'
               : 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
             bottom: 'calc(var(--emy-safe-bottom) + 18px)',
             color: '#FFFFFF',
@@ -11133,33 +11158,6 @@ return (
           data-emy-character-look-disabled="true"
         >
           <ChevronUp size={22} strokeWidth={2.5} />
-        </motion.button>
-      )}
-
-      {verticalScreen === 'scene' && (sceneHistoryExpanded || sceneHistoryExiting) && (
-        <motion.button
-          type="button"
-          aria-label="Voltar para chat com Emy"
-          className="absolute z-[24] flex h-10 w-10 items-center justify-center rounded-full active:scale-95"
-          style={{
-            left: sceneHistoryDesktopButtonVisible
-              ? 'calc(50% + min(198px, calc(50vw - 96px)))'
-              : 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
-            bottom: 'calc(var(--emy-safe-bottom) + 18px)',
-            color: '#FFFFFF',
-            background: 'rgba(8,10,15,0.34)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
-            touchAction: 'pan-y',
-          }}
-          onClick={closeSceneHistory}
-          onTouchStart={handleSceneHistoryReturnTouchStart}
-          onTouchEnd={handleSceneHistoryReturnTouchEnd}
-          data-emy-no-feed-swipe="true"
-          data-emy-character-look-disabled="true"
-        >
-          <ChevronDown size={22} strokeWidth={2.5} />
         </motion.button>
       )}
 

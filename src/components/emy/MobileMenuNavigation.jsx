@@ -526,7 +526,7 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
           type="button"
           className="md:hidden fixed z-[52] flex h-10 w-10 items-center justify-center active:scale-95"
           style={{
-            right: 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
+            left: 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
             bottom: effectiveMenuExpanded
               ? 'calc(var(--emy-safe-bottom) + 68px)'
               : 'calc(var(--emy-safe-bottom) + 18px)',

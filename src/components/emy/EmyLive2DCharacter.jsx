@@ -555,6 +555,7 @@ export default function EmyLive2DCharacter({
   visualState = 'idle',
   bodyInteractEnabled = false,
   onBodyInteract = null,
+  externalLookTarget = null,
   onMobileEyeTrackingMove = null,
   className = '',
   style = {},
@@ -564,6 +565,7 @@ export default function EmyLive2DCharacter({
   const mouseCurrentRef = useRef({ x: 0, y: 0 });
   const renderedMouseOffsetRef = useRef({ x: 0, y: 0 });
   const clickTargetRef = useRef(null);
+  const externalLookTargetRef = useRef(null);
   const clickReleaseTimeoutRef = useRef(0);
   const lastClickLookRef = useRef({ at: 0, x: null, y: null });
   const blinkTimeoutRef = useRef(0);
@@ -681,6 +683,22 @@ export default function EmyLive2DCharacter({
     bodyInteractEnabledRef.current = bodyInteractEnabled;
     onBodyInteractRef.current = onBodyInteract;
   }, [bodyInteractEnabled, onBodyInteract]);
+
+  useEffect(() => {
+    if (
+      externalLookTarget?.active &&
+      Number.isFinite(externalLookTarget.x) &&
+      Number.isFinite(externalLookTarget.y)
+    ) {
+      externalLookTargetRef.current = {
+        x: externalLookTarget.x,
+        y: externalLookTarget.y,
+      };
+      return;
+    }
+
+    externalLookTargetRef.current = null;
+  }, [externalLookTarget?.active, externalLookTarget?.x, externalLookTarget?.y]);
 
   const notifyBodyInteract = () => {
     if (!bodyInteractEnabledRef.current) return false;
@@ -1352,8 +1370,9 @@ export default function EmyLive2DCharacter({
   useEffect(() => {
     const mouseFollowEnabled = isMouseFollowEnabled(layoutMode) && !poseLookLocked;
     const clickLookEnabled = isClickLookEnabled(layoutMode) && !poseLookLocked;
+    const externalLookEnabled = layoutMode === 'mobile' && !poseLookLocked;
 
-    if (typeof window === 'undefined' || (!mouseFollowEnabled && !clickLookEnabled)) {
+    if (typeof window === 'undefined' || (!mouseFollowEnabled && !clickLookEnabled && !externalLookEnabled)) {
       mouseTargetRef.current = { x: 0, y: 0 };
       mouseCurrentRef.current = { x: 0, y: 0 };
       renderedMouseOffsetRef.current = { x: 0, y: 0 };
@@ -1525,7 +1544,14 @@ export default function EmyLive2DCharacter({
       if (!running) return;
 
       const current = mouseCurrentRef.current;
-      const target = clickTargetRef.current || mouseTargetRef.current;
+      const externalPoint = externalLookTargetRef.current;
+      const externalTarget = externalPoint
+        ? getPointerTarget(null, {
+            clientX: externalPoint.x,
+            clientY: externalPoint.y,
+          })
+        : null;
+      const target = externalTarget || clickTargetRef.current || mouseTargetRef.current;
       const next = {
         x: current.x + (target.x - current.x) * smoothing,
         y: current.y + (target.y - current.y) * smoothing,

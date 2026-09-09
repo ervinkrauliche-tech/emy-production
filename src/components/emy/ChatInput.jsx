@@ -20,6 +20,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useIsMobile } from '../../hooks/use-mobile';
+
+const MOBILE_BREAKPOINT = 768;
+const CHAT_MENU_BUBBLE_BACKGROUND = 'linear-gradient(180deg, rgba(20,23,31,0.985), rgba(9,11,16,0.985))';
+const CHAT_MENU_BUBBLE_BORDER = '1px solid rgba(255,255,255,0.075)';
+const CHAT_MENU_BUBBLE_SHADOW = '0 18px 44px rgba(0,0,0,0.50), 0 0 22px rgba(122,62,255,0.055)';
+
+function getIsMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth < MOBILE_BREAKPOINT;
+}
 
 const ACTION_ITEMS = [
   { id: 'attach', label: 'Digitar' },
@@ -2464,10 +2475,12 @@ const ATTACH_OPTIONS = [
 
 function AttachPanel({
   onSelect,
+  onClose,
   includeSparksHome = false,
   includeCamera = false,
   hasSparksMemory = false,
 }) {
+  const isMobile = useIsMobile() || getIsMobileViewport();
   const options = [
     { id: 'memory', icon: Brain, label: 'Memória' },
     ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
@@ -2477,75 +2490,159 @@ function AttachPanel({
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 8, scale: 0.94 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 6, scale: 0.96 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0"
+      initial={isMobile ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 8, scale: 0.94 }}
+      animate={isMobile ? { opacity: 1, y: 0, scaleY: 1 } : { opacity: 1, x: 0, scale: 1 }}
+      exit={isMobile ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
+      transition={{ duration: isMobile ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className={isMobile
+        ? 'absolute bottom-0 right-0 z-40 w-auto flex-shrink-0'
+        : 'absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0'
+      }
       style={{
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
+        transformOrigin: isMobile ? 'right bottom' : 'left bottom',
       }}
     >
-      <div className="flex flex-row items-center gap-2">
-        {options.map((opt, i) => {
-          const isMemory = opt.id === 'memory';
-          const isSparksHome = opt.id === 'sparks_home';
-          const isAccent = isMemory || isSparksHome;
+      {isMobile ? (
+        <div
+          className="flex h-auto w-[44px] min-w-[44px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
+          style={{
+            background: CHAT_MENU_BUBBLE_BACKGROUND,
+            border: CHAT_MENU_BUBBLE_BORDER,
+            boxShadow: CHAT_MENU_BUBBLE_SHADOW,
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+          }}
+        >
+          {options.map((opt, i) => {
+            const isMemory = opt.id === 'memory';
+            const isSparksHome = opt.id === 'sparks_home';
+            const isAccent = isMemory || isSparksHome;
 
-          return (
-            <motion.button
-              key={opt.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                delay: i * 0.035,
-                duration: 0.18,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              whileTap={{ scale: 0.94 }}
-              onClick={() => onSelect(opt.id)}
-              className="h-11 w-11 flex flex-shrink-0 items-center justify-center rounded-full"
-              style={{
-                background: isAccent
-                  ? hasSparksMemory
-                    ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
-                    : isSparksHome
-                    ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
-                    : 'linear-gradient(180deg, rgba(29,32,43,0.82), rgba(17,19,28,0.72))'
-                  : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                border: isAccent
-                  ? hasSparksMemory
-                    ? '1px solid rgba(212,175,55,0.22)'
-                    : isSparksHome
-                    ? '1px solid rgba(167,139,250,0.16)'
-                    : '1px solid rgba(255,255,255,0.095)'
-                  : '1px solid rgba(255,255,255,0.095)',
-                boxShadow: isAccent && hasSparksMemory
-                  ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
-                  : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
-                backdropFilter: 'blur(18px)',
-                WebkitBackdropFilter: 'blur(18px)',
-              }}
-              aria-label={opt.label}
-              title={opt.label}
-            >
-              <opt.icon
-                size={18}
-                strokeWidth={2.1}
-                style={{
-                  color: isAccent && hasSparksMemory
-                    ? '#D4AF37'
-                    : isSparksHome
-                    ? '#C4B5FD'
-                    : '#A0A6B0',
+            return (
+              <motion.button
+                key={opt.id}
+                initial={{ opacity: 0, y: 10, scale: 0.88 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{
+                  delay: 0.08 + i * 0.045,
+                  duration: 0.2,
+                  ease: [0.22, 1, 0.36, 1],
                 }}
-              />
-            </motion.button>
-          );
-        })}
-      </div>
+                onClick={() => onSelect(opt.id)}
+                className="flex h-[34px] w-[34px] items-center justify-center rounded-full focus:outline-none"
+                style={{
+                  background: 'transparent',
+                  color: '#F1F2F6',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+                aria-label={opt.label}
+                title={opt.label}
+              >
+                <opt.icon
+                  size={20}
+                  strokeWidth={2.1}
+                  className="flex-shrink-0"
+                  style={{
+                    color: isAccent && hasSparksMemory
+                      ? '#D4AF37'
+                      : isSparksHome
+                      ? '#C4B5FD'
+                      : '#A0A6B0',
+                  }}
+                />
+              </motion.button>
+            );
+          })}
+          <motion.button
+            type="button"
+            key="close-attach-panel"
+            initial={{ opacity: 0, y: 10, scale: 0.88 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{
+              delay: 0.08 + options.length * 0.045,
+              duration: 0.2,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            onClick={onClose}
+            className="flex h-[34px] w-[34px] items-center justify-center rounded-full focus:outline-none"
+            style={{
+              background: 'transparent',
+              color: '#C4B5FD',
+              WebkitTapHighlightColor: 'transparent',
+            }}
+            aria-label="Recolher atalhos"
+            title="Recolher atalhos"
+          >
+            <Plus
+              className="h-[20px] w-[20px]"
+              strokeWidth={2.45}
+              style={{ color: '#C4B5FD', transform: 'rotate(45deg)' }}
+            />
+          </motion.button>
+        </div>
+      ) : (
+        <div className="flex flex-row items-center gap-2">
+          {options.map((opt, i) => {
+            const isMemory = opt.id === 'memory';
+            const isSparksHome = opt.id === 'sparks_home';
+            const isAccent = isMemory || isSparksHome;
+
+            return (
+              <motion.button
+                key={opt.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  delay: i * 0.035,
+                  duration: 0.18,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => onSelect(opt.id)}
+                className="h-11 w-11 flex flex-shrink-0 items-center justify-center rounded-full"
+                style={{
+                  background: isAccent
+                    ? hasSparksMemory
+                      ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
+                      : isSparksHome
+                      ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
+                      : 'linear-gradient(180deg, rgba(29,32,43,0.82), rgba(17,19,28,0.72))'
+                    : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
+                  border: isAccent
+                    ? hasSparksMemory
+                      ? '1px solid rgba(212,175,55,0.22)'
+                      : isSparksHome
+                      ? '1px solid rgba(167,139,250,0.16)'
+                      : '1px solid rgba(255,255,255,0.095)'
+                    : '1px solid rgba(255,255,255,0.095)',
+                  boxShadow: isAccent && hasSparksMemory
+                    ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
+                    : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                }}
+                aria-label={opt.label}
+                title={opt.label}
+              >
+                <opt.icon
+                  size={18}
+                  strokeWidth={2.1}
+                  style={{
+                    color: isAccent && hasSparksMemory
+                      ? '#D4AF37'
+                      : isSparksHome
+                      ? '#C4B5FD'
+                      : '#A0A6B0',
+                  }}
+                />
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -3020,6 +3117,11 @@ function NormalBar({
 
   const hasText = text.trim().length > 0 || !!attachedImage;
   const sendBlocked = disabled || isResponding;
+  const isMobile = useIsMobile() || getIsMobileViewport();
+  const inputExpanded = focused || hasText || attachedImage || pendingContextMode;
+  const mobileInputWidth = inputExpanded
+    ? 'calc(100% - 52px)'
+    : 'min(175px, calc(100% - 52px))';
 
   const handleSend = () => {
     if (!hasText || sendBlocked) return;
@@ -3063,11 +3165,7 @@ function NormalBar({
   return (
     <div className="relative w-full">
       <div
-        className={`mx-auto pt-2 ${
-          isSparksSession
-            ? 'w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]'
-            : 'w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]'
-        }`}
+        className="ml-[58px] mr-3 w-auto max-w-none px-0 pt-2 sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
           background: 'transparent',
@@ -3161,11 +3259,12 @@ function NormalBar({
           )}
         </AnimatePresence>
 
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex items-center justify-end gap-2 md:justify-start">
           <AnimatePresence initial={false}>
             {attachOpen && (
               <AttachPanel
                 onSelect={handleAttachSelect}
+                onClose={() => setAttachOpen(false)}
                 includeSparksHome={isSparksSession}
                 includeCamera={!isSparksSession}
                 hasSparksMemory={hasSparksMemory}
@@ -3174,20 +3273,26 @@ function NormalBar({
           </AnimatePresence>
 
           <motion.div
-            animate={
-              focused
-                ? {
-                    boxShadow:
-                      '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)',
-                  }
-                : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
-            }
-            transition={{ duration: 0.22 }}
-            className="flex min-h-[40px] flex-1 min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30"
+            animate={{
+              ...(isMobile ? { width: mobileInputWidth } : {}),
+              scale: isMobile && focused ? 1.018 : isMobile && inputExpanded ? 1.006 : 1,
+              y: isMobile && focused ? -1 : 0,
+              boxShadow: focused
+                ? '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)'
+                : '0 2px 16px rgba(0,0,0,0.26)',
+            }}
+            transition={{
+              width: { duration: 0.34, ease: [0.16, 1, 0.3, 1] },
+              scale: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
+              y: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
+              boxShadow: { duration: 0.22 },
+            }}
+            className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30 md:flex-1"
             style={{
               background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
+              transformOrigin: 'right center',
               border: focused
                 ? '1px solid rgba(160,165,180,0.16)'
                 : attachOpen
@@ -3213,7 +3318,7 @@ function NormalBar({
             disabled={false}
             animate={attachOpen || pendingContextMode ? { rotate: pendingContextMode ? 0 : 45, backgroundColor: 'rgba(122,62,255,0.12)' } : { rotate: 0, backgroundColor: 'transparent' }}
             transition={{ duration: 0.22 }}
-            className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
+            className="hidden flex-shrink-0 w-[28px] h-[28px] rounded-full md:flex items-center justify-center self-center"
             aria-label={pendingContextMode ? 'Cancelar contexto' : 'Anexar'}
           >
             {pendingContextMode ? (
@@ -3408,52 +3513,64 @@ function NormalBar({
                   style={{ color: '#FCA5A5', fill: '#FCA5A5' }}
                 />
               </motion.button>
-            ) : false && isSparksSession ? (
+            ) : attachOpen && !pendingContextMode ? (
+              <div
+                key="mobile-attach-spacer"
+                className="h-[44px] w-[44px] flex-shrink-0 md:hidden"
+                aria-hidden="true"
+              />
+            ) : (
               <motion.button
                 type="button"
-                key="memory-state"
+                key="mobile-attach-toggle"
                 initial={{ opacity: 0, x: 14, scale: 0.82 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: 14, scale: 0.82 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                whileTap={{ scale: 0.9 }}
-                onClick={onToggleMemory}
-                disabled={disabled}
-                className="relative z-30 flex-shrink-0 w-[40px] h-[40px] rounded-[20px] flex items-center justify-center"
+                onClick={() => {
+                  if (pendingContextMode) {
+                    handleCancelPendingContext();
+                    return;
+                  }
+
+                  closeMobileNavigationMenu();
+                  setAttachOpen((v) => !v);
+                  textareaRef.current?.blur();
+                }}
+                disabled={false}
+                className="relative z-30 flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none md:hidden"
                 style={{
-                  background: hasSparksMemory
-                    ? 'linear-gradient(180deg, rgba(44,38,24,0.92), rgba(18,20,28,0.88))'
-                    : 'linear-gradient(180deg, rgba(29,32,43,0.86), rgba(17,19,28,0.82))',
-                  border: hasSparksMemory
-                    ? '1px solid rgba(212,175,55,0.26)'
-                    : '1px solid rgba(255,255,255,0.095)',
-                  boxShadow: hasSparksMemory
-                    ? '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(212,175,55,0.12)'
-                    : '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.045)',
-                  color: hasSparksMemory ? '#D4AF37' : '#A0A6B0',
+                  background: attachOpen || pendingContextMode
+                    ? 'transparent'
+                    : CHAT_MENU_BUBBLE_BACKGROUND,
+                  border: attachOpen || pendingContextMode
+                    ? '1px solid transparent'
+                    : CHAT_MENU_BUBBLE_BORDER,
+                  boxShadow: attachOpen || pendingContextMode
+                    ? 'none'
+                    : CHAT_MENU_BUBBLE_SHADOW,
+                  color: '#F5F7FB',
                   backdropFilter: 'blur(18px)',
                   WebkitBackdropFilter: 'blur(18px)',
-                  opacity: disabled ? 0.6 : 1,
+                  WebkitTapHighlightColor: 'transparent',
+                  outline: 'none',
+                  opacity: 1,
                 }}
-                aria-label={hasSparksMemory ? 'Memória ativa' : 'Ativar memória'}
-                title={hasSparksMemory ? 'Memória ativa' : 'Ativar memória'}
+                aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
               >
-                <Brain
-                  className="w-[16px] h-[16px]"
-                  strokeWidth={2.2}
-                  style={{ color: hasSparksMemory ? '#D4AF37' : '#A0A6B0' }}
-                />
-                {hasSparksMemory && (
-                  <span
-                    className="absolute bottom-[8px] right-[8px] h-1.5 w-1.5 rounded-full"
-                    style={{
-                      background: '#D4AF37',
-                      boxShadow: '0 0 8px rgba(212,175,55,0.75)',
-                    }}
+                <motion.span
+                  animate={{ rotate: attachOpen || pendingContextMode ? 45 : 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center justify-center"
+                >
+                  <Plus
+                    className="h-[18px] w-[18px]"
+                    strokeWidth={2.45}
+                    style={{ color: attachOpen || pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
                   />
-                )}
+                </motion.span>
               </motion.button>
-            ) : null}
+            )}
           </AnimatePresence>
         </div>
 
