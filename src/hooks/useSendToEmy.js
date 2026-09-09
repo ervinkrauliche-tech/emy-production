@@ -1,4 +1,4 @@
-﻿import { emyApi } from '@/api/emyBackendClient';
+import { emyApi } from '@/api/emyBackendClient';
 
 import { createEmyRequestId } from '@/utils/emyRequestId';
 import { sanitizeOptionTags } from '@/utils/sparkFallbackOptions';
@@ -13,6 +13,14 @@ import {
   getTechnicalErrorDetails,
 } from '@/utils/emyErrorMessages';
 import { applyLocalDevPlanOverride, isLocalDevPlanOverrideActive } from '@/utils/devPlanOverride';
+import {
+  createLocalDevAgentJob,
+  formatLocalDevAgentResult,
+  getLocalDevAgentHealth,
+  isExplicitLocalDevAgentRequest,
+  isLocalDevAgentRequest,
+  waitForLocalDevAgentJob,
+} from '@/services/localDevAgent';
 
 const isLimitError = (err) => {
   if (classifyEmyError(err) === 'usage_blocked') return true;
@@ -2192,6 +2200,70 @@ const isRequestStillActive = () => true;
     const releaseRequest = () => {
       if (typeof releaseEmyRequest === 'function') releaseEmyRequest(requestId);
     };
+
+    if (isLocalDevAgentRequest(userText, extraOptions)) {
+      const explicitDevRequest = isExplicitLocalDevAgentRequest(userText);
+      const health = await getLocalDevAgentHealth();
+      if (health || explicitDevRequest) {
+        const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const userMessage = {
+          id: createLocalMessageId('user'),
+          role: 'user',
+          content: userText,
+          timestamp: now,
+          ownerUserId: user?.id || 'local-dev',
+        };
+        const assistantMessageId = createLocalMessageId('assistant');
+        const agentMessage = {
+          id: assistantMessageId,
+          sourceUserMessageId: userMessage.id,
+          role: 'assistant',
+          content: health ? 'Vou cuidar dessa alteração com o agente de desenvolvimento.' : 'O agente local não está disponível neste computador.',
+          timestamp: now,
+          mode: 'dev_agent',
+          ownerUserId: user?.id || 'local-dev',
+        };
+        setMessages([...messages, userMessage, agentMessage]);
+        setTimeout(() => scrollToBottom('smooth'), 120);
+        if (!health) {
+          releaseRequest();
+          return;
+        }
+
+        setIsTyping(true);
+        try {
+          const created = await createLocalDevAgentJob(userText);
+          const finished = await waitForLocalDevAgentJob(created.id, {
+            onProgress: (job) => {
+              const progress = String(job?.progress || '').trim();
+              if (!progress) return;
+              setMessages((current) => current.map((message) =>
+                message.id === assistantMessageId
+                  ? { ...message, content: `Agente de desenvolvimento: ${progress}.` }
+                  : message
+              ));
+            },
+          });
+          const finalContent = formatLocalDevAgentResult(finished);
+          setMessages((current) => current.map((message) =>
+            message.id === assistantMessageId
+              ? { ...message, content: finalContent, devAgentJob: finished }
+              : message
+          ));
+        } catch (error) {
+          setMessages((current) => current.map((message) =>
+            message.id === assistantMessageId
+              ? { ...message, content: `Não consegui concluir com o agente local. ${error?.message || 'Erro desconhecido.'}` }
+              : message
+          ));
+        } finally {
+          setIsTyping(false);
+          releaseRequest();
+          setTimeout(() => scrollToBottom('smooth'), 120);
+        }
+        return;
+      }
+    }
 
     let currentUser;
     try {
