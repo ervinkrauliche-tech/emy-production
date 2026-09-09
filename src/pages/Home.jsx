@@ -11169,36 +11169,7 @@ return (
         </motion.button>
       )}
 
-      {canShowAfternoonPoseButton && (
-        <motion.button
-          type="button"
-          aria-label={`Trocar pose da Emy. Pose atual: ${currentManualAfternoonPose.label}`}
-          title={`Pose: ${currentManualAfternoonPose.label}. Próxima: ${nextManualAfternoonPose.label}`}
-          className="absolute z-[24] flex h-10 items-center justify-center gap-2 rounded-full px-3 text-[11px] font-black active:scale-95"
-          style={{
-            left: sceneHistoryDesktopButtonVisible
-              ? 'calc(50% - min(256px, calc(50vw - 96px)))'
-              : 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
-            bottom: sceneHistoryDesktopButtonVisible
-              ? 'calc(var(--emy-safe-bottom) + 18px)'
-              : `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 18px)`,
-            color: '#F9E27D',
-            background: 'rgba(9,11,17,0.46)',
-            border: '1px solid rgba(249,226,125,0.18)',
-            boxShadow: '0 12px 28px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.045)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-          }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.94 }}
-          onClick={handleCycleAfternoonPose}
-          data-emy-no-feed-swipe="true"
-          data-emy-character-look-disabled="true"
-        >
-          <RefreshCw size={15} strokeWidth={2.4} />
-          <span className="hidden sm:inline">{currentManualAfternoonPose.label}</span>
-        </motion.button>
-      )}
+      /* Pose‑change button removed – test only, no longer needed */
 
       <div
         ref={bottomBarRef}
