@@ -261,23 +261,25 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
       </AnimatePresence>
 
       <div className="flex items-center gap-3">
-        <motion.button
-          whileTap={{ scale: 0.88 }}
-          onClick={() => setActionsOpen((v) => !v)}
-          disabled={disabled}
-          animate={
-            actionsOpen
-              ? { backgroundColor: 'rgba(122,62,255,0.12)', rotate: 45 }
-              : { backgroundColor: 'rgba(255,255,255,0.07)', rotate: 0 }
-          }
-          transition={{ duration: 0.2 }}
-          className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center"
-        >
-          <Plus
-            className="w-[17px] h-[17px]"
-            style={{ color: actionsOpen ? '#A78BFA' : '#7A8192' }}
-          />
-        </motion.button>
+        <div className="flex-none">
+                    <motion.button
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => setActionsOpen((v) => !v)}
+                      disabled={disabled}
+                      animate={
+                        actionsOpen
+                          ? { backgroundColor: 'rgba(122,62,255,0.12)', rotate: 45 }
+                          : { backgroundColor: 'rgba(255,255,255,0.07)', rotate: 0 }
+                      }
+                      transition={{ duration: 0.2 }}
+                      className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center"
+                    >
+                      <Plus
+                        className="w-[17px] h-[17px]"
+                        style={{ color: actionsOpen ? '#A78BFA' : '#7A8192' }}
+                      />
+                    </motion.button>
+                  </div>
 
         <div className="flex-1 overflow-x-auto hide-scrollbar">
           <div className="flex gap-2 pr-1">
@@ -1863,7 +1865,8 @@ function SparksBar({
     onSend?.(action.prompt);
   };
 
-  const showQuickChips = !hideQuickActions && !panelOpen;
+  const showQuickControls = !hideQuickActions;
+  const showQuickChips = showQuickControls && !panelOpen;
 
   return (
     <div className="w-full" style={{ paddingBottom: 0 }}>
@@ -1882,7 +1885,7 @@ function SparksBar({
           <motion.div
             key="sparks-closed"
             initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: panelOpen ? -8 : 0 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
@@ -1930,7 +1933,7 @@ function SparksBar({
                 )}
               </motion.button>
 
-              {showQuickChips && (
+              {showQuickControls && (
                 <motion.button
                   whileTap={{ scale: 0.88 }}
                   onClick={openTextInput}
@@ -1949,7 +1952,7 @@ function SparksBar({
                 </motion.button>
               )}
 
-              {showQuickChips && (
+              {showQuickControls && (
                 <div
                   style={{
                     marginTop: 6,
@@ -3122,7 +3125,7 @@ function NormalBar({
   const hasText = hasTypedText || !!attachedImage;
   const sendBlocked = disabled || isResponding;
   const isMobile = useIsMobile() || getIsMobileViewport();
-  const inputExpanded = focused || hasText || attachedImage || pendingContextMode;
+  const inputExpanded = focused || hasText || attachedImage || pendingContextMode || attachOpen;
   const multilineInputActive = isMobile && hasTypedText && textareaHeight > 30;
   const mobileInputWidth = inputExpanded
     ? 'calc(100% - 52px)'

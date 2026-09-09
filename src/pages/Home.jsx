@@ -11169,7 +11169,6 @@ return (
         </motion.button>
       )}
 
-      /* Pose‑change button removed – test only, no longer needed */
 
       <div
         ref={bottomBarRef}
