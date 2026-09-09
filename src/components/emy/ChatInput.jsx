@@ -2747,6 +2747,7 @@ function NormalBar({
   const [attachOpen, setAttachOpen] = useState(false);
   const [targetOpen, setTargetOpen] = useState(false);
   const [relationshipOpen, setRelationshipOpen] = useState(false);
+  const [textareaHeight, setTextareaHeight] = useState(22);
 
   const textareaRef = useRef(null);
   const recognitionRef = useRef(null);
@@ -2762,6 +2763,7 @@ function NormalBar({
     const nextHeight = Math.min(el.scrollHeight, maxHeight);
     el.style.height = `${nextHeight}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    setTextareaHeight(nextHeight);
     requestAnimationFrame(() => {
       el.scrollTop = el.scrollHeight;
       window.dispatchEvent(new CustomEvent('emy:input-resized'));
@@ -2775,6 +2777,7 @@ function NormalBar({
     el.style.height = '22px';
     el.style.overflowY = 'hidden';
     el.scrollTop = 0;
+    setTextareaHeight(22);
 
     requestAnimationFrame(() => {
       window.dispatchEvent(new CustomEvent('emy:input-resized'));
@@ -3115,13 +3118,22 @@ function NormalBar({
     }
   };
 
-  const hasText = text.trim().length > 0 || !!attachedImage;
+  const hasTypedText = text.trim().length > 0;
+  const hasText = hasTypedText || !!attachedImage;
   const sendBlocked = disabled || isResponding;
   const isMobile = useIsMobile() || getIsMobileViewport();
   const inputExpanded = focused || hasText || attachedImage || pendingContextMode;
+  const multilineInputActive = isMobile && hasTypedText && textareaHeight > 30;
   const mobileInputWidth = inputExpanded
     ? 'calc(100% - 52px)'
     : 'min(175px, calc(100% - 52px))';
+  const sendButtonClassName = 'flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center';
+  const sendButtonStyle = {
+    background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
+    boxShadow: '0 0 14px rgba(167,139,250,0.18)',
+    alignSelf: 'center',
+    opacity: sendBlocked ? 0.55 : 1,
+  };
 
   const handleSend = () => {
     if (!hasText || sendBlocked) return;
@@ -3259,7 +3271,7 @@ function NormalBar({
           )}
         </AnimatePresence>
 
-        <div className="relative flex items-center justify-end gap-2 md:justify-start">
+        <div className={`relative flex justify-end gap-2 md:justify-start ${multilineInputActive ? 'items-stretch' : 'items-center'}`}>
           <AnimatePresence initial={false}>
             {attachOpen && (
               <AttachPanel
@@ -3283,12 +3295,14 @@ function NormalBar({
             }}
             transition={{
               width: { duration: 0.34, ease: [0.16, 1, 0.3, 1] },
+              height: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
               scale: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
               y: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
               boxShadow: { duration: 0.22 },
             }}
             className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30 md:flex-1"
             style={{
+              minHeight: multilineInputActive ? 76 : 40,
               background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
@@ -3301,6 +3315,7 @@ function NormalBar({
               alignItems: 'center',
               paddingTop: 6,
               paddingBottom: 6,
+              transition: 'min-height 180ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           >
           <motion.button
@@ -3362,14 +3377,16 @@ function NormalBar({
               paddingBottom: 0,
               display: 'block',
               transform: 'translateY(-0.5px)',
+              transition: 'height 180ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
             disabled={disabled}
           />
 
           <AnimatePresence mode="wait" initial={false}>
-            {hasText ? (
+            {hasText && !multilineInputActive ? (
               <motion.button
                 key="send"
+                layoutId={isMobile ? 'emy-chat-send-button' : undefined}
                 initial={{ opacity: 0, scale: 0.6, rotate: -20 }}
                 animate={{ opacity: 1, scale: 1, rotate: 0 }}
                 exit={{ opacity: 0, scale: 0.6, rotate: 20 }}
@@ -3377,20 +3394,15 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={handleSend}
                 disabled={sendBlocked}
-                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
-                style={{
-                  background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
-                  boxShadow: '0 0 14px rgba(167,139,250,0.18)',
-                  alignSelf: 'center',
-                  opacity: sendBlocked ? 0.55 : 1,
-                }}
+                className={sendButtonClassName}
+                style={sendButtonStyle}
               >
                 <Send
                   className="w-[12px] h-[12px] text-white"
                   style={{ marginLeft: 1 }}
                 />
               </motion.button>
-            ) : false ? (
+            ) : !hasText && false ? (
               <motion.button
                 type="button"
                 key="memory-btn"
@@ -3412,7 +3424,7 @@ function NormalBar({
                   style={{ color: hasSparksMemory ? '#D4AF37' : memoryOpen ? '#A78BFA' : '#7A62FF' }}
                 />
               </motion.button>
-            ) : (
+            ) : !hasText ? (
               <motion.button
                 key="mic"
                 initial={{ opacity: 0, scale: 0.6 }}
@@ -3482,7 +3494,7 @@ function NormalBar({
                   )}
                 </AnimatePresence>
               </motion.button>
-            )}
+            ) : null}
           </AnimatePresence>
           </motion.div>
 
@@ -3513,6 +3525,93 @@ function NormalBar({
                   style={{ color: '#FCA5A5', fill: '#FCA5A5' }}
                 />
               </motion.button>
+            ) : multilineInputActive ? (
+              <motion.div
+                key="mobile-multiline-actions"
+                initial={{ opacity: 0, x: 14, scale: 0.92 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 14, scale: 0.92 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-30 flex w-[44px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch md:hidden"
+              >
+                {attachOpen && !pendingContextMode ? (
+                  <div
+                    className="h-[44px] w-[44px] flex-shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <motion.button
+                    type="button"
+                    key="mobile-multiline-attach-toggle"
+                    layoutId="emy-mobile-attach-toggle"
+                    initial={{ opacity: 0, y: -6, scale: 0.88 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.88 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    onClick={() => {
+                      if (pendingContextMode) {
+                        handleCancelPendingContext();
+                        return;
+                      }
+
+                      closeMobileNavigationMenu();
+                      setAttachOpen((v) => !v);
+                      textareaRef.current?.blur();
+                    }}
+                    className="flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none"
+                    style={{
+                      background: attachOpen || pendingContextMode
+                        ? 'transparent'
+                        : CHAT_MENU_BUBBLE_BACKGROUND,
+                      border: attachOpen || pendingContextMode
+                        ? '1px solid transparent'
+                        : CHAT_MENU_BUBBLE_BORDER,
+                      boxShadow: attachOpen || pendingContextMode
+                        ? 'none'
+                        : CHAT_MENU_BUBBLE_SHADOW,
+                      color: '#F5F7FB',
+                      backdropFilter: 'blur(18px)',
+                      WebkitBackdropFilter: 'blur(18px)',
+                      WebkitTapHighlightColor: 'transparent',
+                      outline: 'none',
+                    }}
+                    aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+                  >
+                    <motion.span
+                      animate={{ rotate: attachOpen || pendingContextMode ? 45 : 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex items-center justify-center"
+                    >
+                      <Plus
+                        className="h-[18px] w-[18px]"
+                        strokeWidth={2.45}
+                        style={{ color: attachOpen || pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
+                      />
+                    </motion.span>
+                  </motion.button>
+                )}
+
+                <motion.button
+                  type="button"
+                  key="mobile-send-outside"
+                  layoutId="emy-chat-send-button"
+                  initial={{ opacity: 0, y: 8, scale: 0.82 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.82 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={handleSend}
+                  disabled={sendBlocked}
+                  className={`${sendButtonClassName} focus:outline-none`}
+                  style={sendButtonStyle}
+                  aria-label="Enviar mensagem"
+                >
+                  <Send
+                    className="h-[12px] w-[12px] text-white"
+                    style={{ marginLeft: 1 }}
+                  />
+                </motion.button>
+              </motion.div>
             ) : attachOpen && !pendingContextMode ? (
               <div
                 key="mobile-attach-spacer"
@@ -3523,6 +3622,7 @@ function NormalBar({
               <motion.button
                 type="button"
                 key="mobile-attach-toggle"
+                layoutId="emy-mobile-attach-toggle"
                 initial={{ opacity: 0, x: 14, scale: 0.82 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: 14, scale: 0.82 }}

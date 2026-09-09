@@ -3914,6 +3914,7 @@ export default function Home() {
   });
   const [sceneEmyFocusMode, setSceneEmyFocusMode] = useState(false);
   const [sceneEmyBored, setSceneEmyBored] = useState(false);
+  const [sceneHistoryLookTarget, setSceneHistoryLookTarget] = useState({ active: false, x: 0, y: 0 });
   const loadedConvIdRef = useRef(null);
   const swipeStartXRef = useRef(null);
   const swipeStartYRef = useRef(null);
@@ -5558,6 +5559,7 @@ const handleSceneHistoryTouchMove = useCallback((event) => {
   if (!mostlyVertical || !hasIntentionalPull) return;
 
   setSceneHistoryDragging(true);
+  setSceneHistoryLookTarget({ active: true, x: touch.clientX, y: touch.clientY });
 
   if (!sceneHistoryExpanded) {
     const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight;
@@ -5595,6 +5597,7 @@ const openSceneHistory = useCallback(() => {
 
   setSceneHistoryExiting(false);
   setSceneHistoryDragging(false);
+  setSceneHistoryLookTarget({ active: false, x: 0, y: 0 });
   setSceneHistoryPullOffset(0);
   setSceneHistoryProgress(1);
   setSceneHistoryExpanded(true);
@@ -5607,6 +5610,7 @@ const closeSceneHistory = useCallback(() => {
   }
 
   setSceneHistoryDragging(false);
+  setSceneHistoryLookTarget({ active: false, x: 0, y: 0 });
   setSceneHistoryPullOffset(0);
   setSceneHistoryProgress(1);
   setSceneHistoryExpanded(false);
@@ -5637,6 +5641,7 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
   if (!start || !touch || verticalScreen !== 'scene') {
     setSceneHistoryPullOffset(0);
     setSceneHistoryDragging(false);
+    setSceneHistoryLookTarget({ active: false, x: 0, y: 0 });
     setSceneHistoryProgress(sceneHistoryExpanded ? 1 : 0);
     return;
   }
@@ -5678,6 +5683,7 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
 
   setSceneHistoryPullOffset(0);
   setSceneHistoryDragging(false);
+  setSceneHistoryLookTarget({ active: false, x: 0, y: 0 });
   setSceneHistoryProgress(sceneHistoryExpanded ? 1 : 0);
 }, [closeSceneHistory, openSceneHistory, sceneHistoryExpanded, sceneHistoryProgress, verticalScreen]);
 
@@ -8473,6 +8479,7 @@ useEffect(() => {
   setSceneSparkActionMarks({});
   setSceneHistoryProgress(0);
   setSceneHistoryDragging(false);
+  setSceneHistoryLookTarget({ active: false, x: 0, y: 0 });
   setSceneHistoryExpanded(false);
 }, [activeConversationKey]);
 
@@ -9231,6 +9238,7 @@ return (
                 audioElement={emyVoiceAudio}
                 bodyInteractEnabled={canUseSceneEmyFocus}
                 onBodyInteract={handleSceneEmyBodyInteract}
+                externalLookTarget={sceneHistoryLookTarget}
                 onMobileEyeTrackingChange={setIsMobileEyeTrackingActive}
                 onMobileEyeTrackingMove={handleMobileEyeTrackingMove}
                 bodyInteractConsumedRef={{ current: false }}
