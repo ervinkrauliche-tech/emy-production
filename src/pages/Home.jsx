@@ -48,7 +48,12 @@ import {
   resolveEmyReactionState,
 } from '@/components/emy/emyReactionControllers';
 import { speakEmy, stopEmySpeech } from '@/components/emy/emyVoice';
-import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText } from 'lucide-react';
+import {
+  createEmySpeechRecognition,
+  getMicrophoneErrorMessage,
+  requestMicrophoneAccess,
+} from '@/components/emy/speechRecognition';
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText, Mic, MicOff, PhoneOff } from 'lucide-react';
 
 const EMY_SCENE_SKY_BACKGROUNDS = {
   morning: '/emy/scenes/sky-morning.jpg',
@@ -73,6 +78,14 @@ const SCENE_GAZE_RETURN_MS = {
   [EMY_GAZE_TARGETS.INPUT]: 1040,
   [EMY_GAZE_TARGETS.IMAGE]: 1180,
   [EMY_GAZE_TARGETS.LEFT_MENU]: 760,
+};
+
+const VOICE_CALL_STATES = {
+  IDLE: 'idle',
+  LISTENING: 'listening',
+  PROCESSING: 'processing',
+  SPEAKING: 'speaking',
+  MUTED: 'muted',
 };
 
 const EMY_SCENE_HISTORY_TITLE_STYLES = {
@@ -3842,13 +3855,18 @@ export default function Home() {
   const [sceneHistoryPullOffset, setSceneHistoryPullOffset] = useState(0);
   const [sceneHistoryDesktopButtonVisible, setSceneHistoryDesktopButtonVisible] = useState(false);
   const [emySceneVoiceSpeaking, setEmySceneVoiceSpeaking] = useState(false);
+  const [voiceCallActive, setVoiceCallActive] = useState(false);
+  const [voiceCallState, setVoiceCallState] = useState(VOICE_CALL_STATES.IDLE);
+  const [voiceCallMuted, setVoiceCallMuted] = useState(false);
+  const [voiceCallSpeaking, setVoiceCallSpeaking] = useState(false);
+  const [voiceCallNotice, setVoiceCallNotice] = useState('');
   const [emyVoiceAudio, setEmyVoiceAudio] = useState(null);
   const [sceneVoiceStartedKey, setSceneVoiceStartedKey] = useState('');
   const sceneIntroMessage = SCENE_INTRO_MESSAGES[0];
   const [sceneIntroText, setSceneIntroText] = useState('');
   const [sceneIntroSubtitleVisible, setSceneIntroSubtitleVisible] = useState(false);
   const [sceneIntroPoseActive, setSceneIntroPoseActive] = useState(false);
-  const emySceneSpeaking = emySceneTextSpeaking || emySceneVoiceSpeaking || sceneIntroPoseActive;
+  const emySceneSpeaking = emySceneTextSpeaking || emySceneVoiceSpeaking || voiceCallSpeaking || sceneIntroPoseActive;
   const sceneAwaitingAssistantRef = useRef(false);
   const sceneIdeaPoseTimeoutRef = useRef(0);
   const sceneIdeaLeadTimeoutRef = useRef(0);
@@ -3856,6 +3874,17 @@ export default function Home() {
   const sceneIntroStartedRef = useRef(false);
   const sceneIntroRunningRef = useRef(false);
   const sceneIntroSpeechActiveRef = useRef(false);
+  const voiceCallRecognitionRef = useRef(null);
+  const voiceCallRestartTimerRef = useRef(0);
+  const voiceCallLastTranscriptRef = useRef('');
+  const voiceCallPendingTranscriptRef = useRef('');
+  const voiceCallPendingResponseKeyRef = useRef('');
+  const voiceCallSpokenResponseKeysRef = useRef(new Set());
+  const startVoiceCallListeningRef = useRef(null);
+  const voiceCallActiveRef = useRef(false);
+  const voiceCallMutedRef = useRef(false);
+  const voiceCallProcessingRef = useRef(false);
+  const voiceCallSpeakingRef = useRef(false);
   const [user, setUser] = useState(() =>
     applyLocalDevPlanOverride(authUser || session?.user || null)
   );
@@ -6794,9 +6823,327 @@ useEffect(() => {
             ...emyPersonalizationExtras,
             ...selectedModePayloadExtras,
             anxietyDetected,
-          },
+        },
     });
   };
+
+  const clearVoiceCallRestartTimer = useCallback(() => {
+    if (!voiceCallRestartTimerRef.current) return;
+
+    window.clearTimeout(voiceCallRestartTimerRef.current);
+    voiceCallRestartTimerRef.current = 0;
+  }, []);
+
+  const stopVoiceCallRecognition = useCallback((method = 'abort') => {
+    clearVoiceCallRestartTimer();
+
+    const recognition = voiceCallRecognitionRef.current;
+    voiceCallRecognitionRef.current = null;
+
+    if (!recognition) return;
+
+    recognition.onstart = null;
+    recognition.onresult = null;
+    recognition.onerror = null;
+    recognition.onend = null;
+
+    try {
+      if (method === 'stop') recognition.stop();
+      else recognition.abort();
+    } catch {}
+  }, [clearVoiceCallRestartTimer]);
+
+  const queueVoiceCallListening = useCallback((delay = 220) => {
+    clearVoiceCallRestartTimer();
+
+    if (
+      !voiceCallActiveRef.current ||
+      voiceCallMutedRef.current ||
+      voiceCallProcessingRef.current ||
+      voiceCallSpeakingRef.current
+    ) {
+      return;
+    }
+
+    voiceCallRestartTimerRef.current = window.setTimeout(() => {
+      voiceCallRestartTimerRef.current = 0;
+      startVoiceCallListeningRef.current?.();
+    }, delay);
+  }, [clearVoiceCallRestartTimer]);
+
+  const sendVoiceCallTranscript = useCallback((rawTranscript = '') => {
+    const transcript = String(rawTranscript || '').replace(/\s+/g, ' ').trim();
+
+    if (
+      !transcript ||
+      !voiceCallActiveRef.current ||
+      voiceCallProcessingRef.current ||
+      voiceCallSpeakingRef.current ||
+      transcript === voiceCallLastTranscriptRef.current
+    ) {
+      if (voiceCallActiveRef.current && !voiceCallMutedRef.current) {
+        queueVoiceCallListening(240);
+      }
+      return;
+    }
+
+    voiceCallLastTranscriptRef.current = transcript;
+    voiceCallPendingTranscriptRef.current = transcript;
+    voiceCallPendingResponseKeyRef.current = '';
+    voiceCallProcessingRef.current = true;
+    setVoiceCallNotice('');
+    setVoiceCallState(VOICE_CALL_STATES.PROCESSING);
+    handleSend(transcript, null);
+  }, [handleSend, queueVoiceCallListening]);
+
+  const startVoiceCallListening = useCallback(async () => {
+    if (
+      !voiceCallActiveRef.current ||
+      voiceCallMutedRef.current ||
+      voiceCallProcessingRef.current ||
+      voiceCallSpeakingRef.current ||
+      voiceCallRecognitionRef.current
+    ) {
+      return;
+    }
+
+    const recognition = createEmySpeechRecognition({
+      lang: 'pt-BR',
+      continuous: false,
+      interimResults: true,
+      maxAlternatives: 1,
+    });
+
+    if (!recognition) {
+      setVoiceCallNotice('Reconhecimento de voz indisponível neste dispositivo.');
+      setVoiceCallState(VOICE_CALL_STATES.IDLE);
+      return;
+    }
+
+    try {
+      await requestMicrophoneAccess();
+    } catch (error) {
+      setVoiceCallNotice(getMicrophoneErrorMessage(error?.name || error?.message));
+      setVoiceCallState(VOICE_CALL_STATES.IDLE);
+      return;
+    }
+
+    let finalTranscript = '';
+    let lastError = '';
+
+    recognition.onstart = () => {
+      if (!voiceCallActiveRef.current || voiceCallMutedRef.current) return;
+      setVoiceCallNotice('');
+      setVoiceCallState(VOICE_CALL_STATES.LISTENING);
+    };
+
+    recognition.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const spoken = event.results[i]?.[0]?.transcript || '';
+        if (event.results[i]?.isFinal) {
+          finalTranscript = `${finalTranscript} ${spoken}`.trim();
+        }
+      }
+    };
+
+    recognition.onerror = (event) => {
+      lastError = String(event?.error || '');
+
+      if (lastError === 'aborted') return;
+
+      if (
+        lastError === 'not-allowed' ||
+        lastError === 'service-not-allowed' ||
+        lastError === 'audio-capture'
+      ) {
+        setVoiceCallNotice(getMicrophoneErrorMessage(lastError));
+        setVoiceCallState(VOICE_CALL_STATES.IDLE);
+        return;
+      }
+
+      if (lastError !== 'no-speech') {
+        setVoiceCallNotice(getMicrophoneErrorMessage(lastError));
+      }
+    };
+
+    recognition.onend = () => {
+      if (voiceCallRecognitionRef.current === recognition) {
+        voiceCallRecognitionRef.current = null;
+      }
+
+      const transcript = finalTranscript.trim();
+
+      if (transcript) {
+        sendVoiceCallTranscript(transcript);
+        return;
+      }
+
+      const shouldRestart =
+        voiceCallActiveRef.current &&
+        !voiceCallMutedRef.current &&
+        !voiceCallProcessingRef.current &&
+        !voiceCallSpeakingRef.current &&
+        !['not-allowed', 'service-not-allowed', 'audio-capture'].includes(lastError);
+
+      if (shouldRestart) {
+        queueVoiceCallListening(lastError === 'no-speech' ? 260 : 180);
+      }
+    };
+
+    voiceCallRecognitionRef.current = recognition;
+
+    try {
+      recognition.start();
+    } catch (error) {
+      voiceCallRecognitionRef.current = null;
+      setVoiceCallNotice(getMicrophoneErrorMessage(error?.name || error?.message));
+      queueVoiceCallListening(320);
+    }
+  }, [queueVoiceCallListening, sendVoiceCallTranscript]);
+
+  useEffect(() => {
+    startVoiceCallListeningRef.current = startVoiceCallListening;
+  }, [startVoiceCallListening]);
+
+  const handleStartVoiceCall = useCallback(() => {
+    if (!sceneIsMobileLayout || voiceCallActiveRef.current) return;
+
+    const startingSpeaking = emySceneSpeaking;
+    const startingProcessing = isTyping && !startingSpeaking;
+
+    stopVoiceCallRecognition();
+    setMenuOpen(false);
+    setTopMenuExpanded(false);
+    setSceneHistoryExpanded(false);
+    setSceneHistoryDragging(false);
+    setSceneHistoryExiting(false);
+    setSceneHistoryPullOffset(0);
+    setSceneHistoryProgress(0);
+    setVoiceCallNotice('');
+    setVoiceCallMuted(false);
+    setVoiceCallSpeaking(startingSpeaking);
+    setVoiceCallState(
+      startingSpeaking
+        ? VOICE_CALL_STATES.SPEAKING
+        : startingProcessing
+          ? VOICE_CALL_STATES.PROCESSING
+          : VOICE_CALL_STATES.LISTENING
+    );
+    voiceCallActiveRef.current = true;
+    voiceCallMutedRef.current = false;
+    voiceCallProcessingRef.current = startingProcessing;
+    voiceCallSpeakingRef.current = startingSpeaking;
+    voiceCallPendingTranscriptRef.current = '';
+    voiceCallPendingResponseKeyRef.current = '';
+    voiceCallLastTranscriptRef.current = '';
+    voiceCallSpokenResponseKeysRef.current.clear();
+    setVoiceCallActive(true);
+    setVerticalScreen('scene');
+    if (!startingSpeaking && !startingProcessing) {
+      queueVoiceCallListening(180);
+    }
+  }, [emySceneSpeaking, isTyping, queueVoiceCallListening, sceneIsMobileLayout, stopVoiceCallRecognition]);
+
+  const handleEndVoiceCall = useCallback(() => {
+    voiceCallActiveRef.current = false;
+    voiceCallMutedRef.current = false;
+    voiceCallProcessingRef.current = false;
+    voiceCallSpeakingRef.current = false;
+    voiceCallPendingTranscriptRef.current = '';
+    voiceCallPendingResponseKeyRef.current = '';
+    voiceCallLastTranscriptRef.current = '';
+    voiceCallSpokenResponseKeysRef.current.clear();
+    stopVoiceCallRecognition();
+    stopEmySpeech();
+    if (typeof window !== 'undefined') {
+      window.speechSynthesis?.cancel?.();
+    }
+    setVoiceCallActive(false);
+    setVoiceCallMuted(false);
+    setVoiceCallSpeaking(false);
+    setVoiceCallNotice('');
+    setVoiceCallState(VOICE_CALL_STATES.IDLE);
+    setEmySceneVoiceSpeaking(false);
+    setEmyVoiceAudio(null);
+  }, [stopVoiceCallRecognition]);
+
+  const handleToggleVoiceCallMute = useCallback(() => {
+    setVoiceCallMuted((current) => {
+      const nextMuted = !current;
+
+      voiceCallMutedRef.current = nextMuted;
+
+      if (nextMuted) {
+        stopVoiceCallRecognition();
+        if (!voiceCallSpeakingRef.current) {
+          setVoiceCallState(VOICE_CALL_STATES.MUTED);
+        }
+      } else if (
+        voiceCallActiveRef.current &&
+        !voiceCallProcessingRef.current &&
+        !voiceCallSpeakingRef.current
+      ) {
+        setVoiceCallState(VOICE_CALL_STATES.LISTENING);
+        queueVoiceCallListening(180);
+      }
+
+      return nextMuted;
+    });
+  }, [queueVoiceCallListening, stopVoiceCallRecognition]);
+
+  useEffect(() => {
+    voiceCallActiveRef.current = voiceCallActive;
+  }, [voiceCallActive]);
+
+  useEffect(() => {
+    voiceCallMutedRef.current = voiceCallMuted;
+  }, [voiceCallMuted]);
+
+  useEffect(() => {
+    voiceCallProcessingRef.current = voiceCallState === VOICE_CALL_STATES.PROCESSING || isTyping;
+  }, [isTyping, voiceCallState]);
+
+  useEffect(() => {
+    voiceCallSpeakingRef.current = voiceCallSpeaking || emySceneVoiceSpeaking;
+  }, [emySceneVoiceSpeaking, voiceCallSpeaking]);
+
+  useEffect(() => {
+    if (!voiceCallActive || voiceCallPendingTranscriptRef.current) return;
+
+    if (
+      voiceCallState === VOICE_CALL_STATES.PROCESSING &&
+      !isTyping &&
+      !voiceCallSpeakingRef.current
+    ) {
+      setVoiceCallState(voiceCallMuted ? VOICE_CALL_STATES.MUTED : VOICE_CALL_STATES.LISTENING);
+      if (!voiceCallMuted) queueVoiceCallListening(220);
+    }
+
+    if (
+      voiceCallState === VOICE_CALL_STATES.SPEAKING &&
+      voiceCallSpeaking &&
+      !emySceneSpeaking
+    ) {
+      voiceCallSpeakingRef.current = false;
+      setVoiceCallSpeaking(false);
+      setVoiceCallState(voiceCallMuted ? VOICE_CALL_STATES.MUTED : VOICE_CALL_STATES.LISTENING);
+      if (!voiceCallMuted) queueVoiceCallListening(240);
+    }
+  }, [
+    emySceneSpeaking,
+    isTyping,
+    queueVoiceCallListening,
+    voiceCallActive,
+    voiceCallMuted,
+    voiceCallSpeaking,
+    voiceCallState,
+  ]);
+
+  useEffect(() => () => {
+    voiceCallActiveRef.current = false;
+    stopVoiceCallRecognition();
+    stopEmySpeech();
+  }, [stopVoiceCallRecognition]);
 
   const normalizeSparksActionType = useCallback((action = {}) => {
     const source = String([
@@ -8130,6 +8477,7 @@ const bottomSpacerHeight = isEmptyChatState
 const emptyBottomOffset = Math.max(bottomBarHeight || 0, 92);
 const isFullChatView = homeView === 'chat';
 const isSceneView = !isFullChatView;
+const voiceCallOverlayActive = voiceCallActive && sceneIsMobileLayout;
 const conversationTurns = syncedDisplayMessages.reduce((turns, msg, index) => {
   if (msg?.sparkActionLog) return turns;
 
@@ -8256,7 +8604,7 @@ const sceneMobileContextPanelAvailable =
       (activeAssistantMessage && activeAssistantMode !== 'sparks')
   );
 const sceneHasRightContextPanel =
-  sceneHasReplyOptions || sceneMobileHasSelectedSpark || sceneMobileContextPanelAvailable;
+  (sceneHasReplyOptions || sceneMobileHasSelectedSpark || sceneMobileContextPanelAvailable);
 const sceneChatLayoutMode = sceneHasRightContextPanel ? 'options' : 'centered';
 const canUseSceneEmyFocus =
   sceneIsMobileLayout &&
@@ -8881,15 +9229,66 @@ useEffect(() => {
     sceneResponseSequence.key === activeAssistantSequenceKey &&
     sceneResponseSequence.animate &&
     !shouldHoldSceneResponseForIdeaPose;
-  const speechText = shouldSpeakSceneResponse ? activeAssistantSpeechText : '';
+  const shouldSpeakVoiceCallResponse =
+    voiceCallActiveRef.current &&
+    Boolean(voiceCallPendingTranscriptRef.current) &&
+    Boolean(activeAssistantSequenceKey) &&
+    Boolean(activeAssistantSpeechText) &&
+    !isTyping &&
+    !shouldHoldSceneResponseForIdeaPose;
+  const speechText = shouldSpeakSceneResponse || shouldSpeakVoiceCallResponse
+    ? activeAssistantSpeechText
+    : '';
 
   if (!speechText) {
     setEmySceneVoiceSpeaking(false);
     setSceneVoiceStartedKey('');
+    if (
+      voiceCallActiveRef.current &&
+      voiceCallPendingTranscriptRef.current &&
+      activeAssistantSequenceKey &&
+      !isTyping &&
+      !shouldHoldSceneResponseForReveal &&
+      !activeAssistantSpeechText
+    ) {
+      voiceCallPendingTranscriptRef.current = '';
+      voiceCallPendingResponseKeyRef.current = activeAssistantSequenceKey;
+      voiceCallProcessingRef.current = false;
+      setVoiceCallState(voiceCallMutedRef.current ? VOICE_CALL_STATES.MUTED : VOICE_CALL_STATES.LISTENING);
+      queueVoiceCallListening(240);
+    }
     return undefined;
   }
 
   let cancelled = false;
+  const voiceCallResponseKey = shouldSpeakVoiceCallResponse ? activeAssistantSequenceKey : '';
+
+  if (
+    voiceCallResponseKey &&
+    voiceCallSpokenResponseKeysRef.current.has(voiceCallResponseKey)
+  ) {
+    return undefined;
+  }
+
+  const finishVoiceCallSpeech = () => {
+    if (!voiceCallResponseKey) return;
+
+    voiceCallPendingTranscriptRef.current = '';
+    voiceCallPendingResponseKeyRef.current = voiceCallResponseKey;
+    voiceCallProcessingRef.current = false;
+    voiceCallSpeakingRef.current = false;
+    setVoiceCallSpeaking(false);
+
+    if (!voiceCallActiveRef.current) return;
+
+    if (voiceCallMutedRef.current) {
+      setVoiceCallState(VOICE_CALL_STATES.MUTED);
+      return;
+    }
+
+    setVoiceCallState(VOICE_CALL_STATES.LISTENING);
+    queueVoiceCallListening(240);
+  };
 
   setEmySceneVoiceSpeaking(false);
   setEmyVoiceAudio(null);
@@ -8903,12 +9302,21 @@ useEffect(() => {
       if (!cancelled) {
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
         setEmySceneVoiceSpeaking(true);
+        if (voiceCallResponseKey) {
+          voiceCallSpokenResponseKeysRef.current.add(voiceCallResponseKey);
+          voiceCallPendingResponseKeyRef.current = voiceCallResponseKey;
+          voiceCallProcessingRef.current = false;
+          voiceCallSpeakingRef.current = true;
+          setVoiceCallSpeaking(true);
+          setVoiceCallState(VOICE_CALL_STATES.SPEAKING);
+        }
       }
     },
     onEnd: () => {
       if (!cancelled) {
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
+        finishVoiceCallSpeech();
       }
     },
     onError: (error) => {
@@ -8916,6 +9324,7 @@ useEffect(() => {
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
+        finishVoiceCallSpeech();
 
         if (import.meta.env.DEV) {
           console.warn('[emy-voice] scene speech skipped', error);
@@ -8928,6 +9337,10 @@ useEffect(() => {
     cancelled = true;
     setEmySceneVoiceSpeaking(false);
     setEmyVoiceAudio(null);
+    if (voiceCallResponseKey) {
+      voiceCallSpeakingRef.current = false;
+      setVoiceCallSpeaking(false);
+    }
     setSceneVoiceStartedKey((currentKey) => (
       currentKey === activeAssistantSequenceKey ? '' : currentKey
     ));
@@ -8936,9 +9349,12 @@ useEffect(() => {
 }, [
   activeAssistantSpeechText,
   activeAssistantSequenceKey,
+  isTyping,
+  queueVoiceCallListening,
   sceneResponseSequence.animate,
   sceneResponseSequence.key,
   shouldHoldSceneResponseForIdeaPose,
+  shouldHoldSceneResponseForReveal,
 ]);
 
 const emySceneThinking =
@@ -9668,6 +10084,23 @@ const chatContentStyle = isEmptyChatState
       paddingTop: isFullChatView ? 'calc(var(--emy-safe-top) + 22px)' : 'calc(var(--emy-safe-top) + 56px)',
       paddingBottom: 0,
     };
+const voiceCallStatusText = voiceCallNotice ||
+  (voiceCallMuted && voiceCallState !== VOICE_CALL_STATES.SPEAKING
+    ? 'Microfone mudo'
+    : voiceCallState === VOICE_CALL_STATES.LISTENING
+      ? 'Ouvindo...'
+      : voiceCallState === VOICE_CALL_STATES.PROCESSING
+        ? 'Pensando...'
+        : voiceCallState === VOICE_CALL_STATES.SPEAKING
+          ? 'Emy está falando'
+          : 'Chamada de voz');
+const voiceCallStatusTone = voiceCallNotice
+  ? '#FCA5A5'
+  : voiceCallMuted && voiceCallState !== VOICE_CALL_STATES.SPEAKING
+    ? '#C4B5FD'
+    : voiceCallState === VOICE_CALL_STATES.LISTENING
+      ? '#D4AF37'
+      : '#F5F7FB';
 return (
     <div
       data-emy-home-view={homeView}
@@ -12154,6 +12587,105 @@ return (
       )}
 
 
+      <AnimatePresence>
+        {voiceCallOverlayActive && (
+          <motion.div
+            key="emy-mobile-voice-call"
+            className="pointer-events-none absolute inset-0 z-[32] md:hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <motion.div
+              className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-2"
+              style={{
+                top: 'calc(var(--emy-safe-top) + 76px)',
+                color: voiceCallStatusTone,
+                background: 'rgba(10,12,18,0.66)',
+                border: '1px solid rgba(255,255,255,0.085)',
+                boxShadow: '0 14px 32px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.04)',
+                backdropFilter: 'blur(16px)',
+                WebkitBackdropFilter: 'blur(16px)',
+              }}
+              initial={{ opacity: 0, y: -8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <motion.span
+                className="h-2 w-2 rounded-full"
+                style={{ background: voiceCallStatusTone }}
+                animate={
+                  voiceCallState === VOICE_CALL_STATES.LISTENING && !voiceCallNotice
+                    ? { opacity: [0.55, 1, 0.55], scale: [0.92, 1.18, 0.92] }
+                    : { opacity: 0.9, scale: 1 }
+                }
+                transition={{
+                  duration: 1.1,
+                  repeat: voiceCallState === VOICE_CALL_STATES.LISTENING && !voiceCallNotice ? Infinity : 0,
+                  ease: 'easeInOut',
+                }}
+              />
+              <span className="whitespace-nowrap text-[12px] font-black leading-none">
+                {voiceCallStatusText}
+              </span>
+            </motion.div>
+
+            <motion.div
+              className="pointer-events-auto absolute left-0 right-0 mx-auto flex items-center justify-center gap-4 px-5"
+              style={{ bottom: 'calc(var(--emy-safe-bottom) + 16px)' }}
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.96 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <button
+                type="button"
+                aria-label={voiceCallMuted ? 'Ativar microfone' : 'Mutar microfone'}
+                title={voiceCallMuted ? 'Ativar microfone' : 'Mutar microfone'}
+                onClick={handleToggleVoiceCallMute}
+                className="flex h-10 w-10 items-center justify-center rounded-full"
+                style={{
+                  color: '#F5F7FB',
+                  background: voiceCallMuted
+                    ? 'linear-gradient(180deg, rgba(36,30,54,0.94), rgba(13,15,22,0.92))'
+                    : 'linear-gradient(180deg, rgba(21,24,33,0.94), rgba(11,13,18,0.92))',
+                  border: voiceCallMuted
+                    ? '1px solid rgba(196,181,253,0.24)'
+                    : '1px solid rgba(255,255,255,0.095)',
+                  boxShadow: '0 14px 34px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.045)',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                }}
+              >
+                {voiceCallMuted ? (
+                  <MicOff size={18} strokeWidth={2.45} />
+                ) : (
+                  <Mic size={18} strokeWidth={2.45} />
+                )}
+              </button>
+
+              <button
+                type="button"
+                aria-label="Encerrar chamada"
+                title="Encerrar chamada"
+                onClick={handleEndVoiceCall}
+                className="flex h-10 w-10 items-center justify-center rounded-full"
+                style={{
+                  color: '#FFFFFF',
+                  background: 'linear-gradient(180deg, rgba(239,68,68,0.96), rgba(153,27,27,0.94))',
+                  border: '1px solid rgba(252,165,165,0.28)',
+                  boxShadow: '0 14px 34px rgba(127,29,29,0.32), inset 0 1px 0 rgba(255,255,255,0.10)',
+                }}
+              >
+                <PhoneOff size={18} strokeWidth={2.45} />
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div
         ref={bottomBarRef}
         className="absolute left-0 right-0 z-20 bottom-0"
@@ -12208,6 +12740,7 @@ return (
   }
   onCancelPendingContext={handleCancelPendingContext}
   restoreSparksOnCancelContext={!sceneSparkContextInputMode}
+  onStartVoiceCall={handleStartVoiceCall}
   sparksUseMemories={sparksUseMemories}
   onToggleSparksMemories={() => {
     setSparksUseMemories((prev) => !prev);
@@ -12232,6 +12765,7 @@ return (
   onTargetGenderChange={handleTargetGenderChange}
   relationshipType={relationshipType}
   onRelationshipTypeChange={handleRelationshipTypeChange}
+  voiceCallActive={voiceCallOverlayActive}
 />
         </div>
       </div>

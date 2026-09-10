@@ -18,9 +18,15 @@ import {
   UserRound,
   Heart,
   Sparkles,
+  PhoneCall,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useIsMobile } from '../../hooks/use-mobile';
+import {
+  createEmySpeechRecognition,
+  getMicrophoneErrorMessage,
+  requestMicrophoneAccess,
+} from './speechRecognition';
 
 const MOBILE_BREAKPOINT = 768;
 const CHAT_MENU_BUBBLE_BACKGROUND = 'linear-gradient(180deg, rgba(20,23,31,0.985), rgba(9,11,16,0.985))';
@@ -120,11 +126,18 @@ const IDEAS_SHORTCUTS = [
 
 const isIdeasMode = (mode) => mode === 'ideas';
 
-function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
+function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef, onStartVoiceCall = null }) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [activeShortcut, setActiveShortcut] = useState(null);
   const [imageSubOpen, setImageSubOpen] = useState(false);
   const containerRef = useRef(null);
+  const isMobile = useIsMobile() || getIsMobileViewport();
+  const actionItems = [
+    ...ACTION_ITEMS,
+    ...(isMobile && typeof onStartVoiceCall === 'function'
+      ? [{ id: 'voice_call', label: 'Conversa por voz' }]
+      : []),
+  ];
 
   useEffect(() => {
     if (!disabled) setActiveShortcut(null);
@@ -170,6 +183,14 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
       setTimeout(() => {
         window.dispatchEvent(new CustomEvent('emy:start-mic'));
       }, 180);
+      return;
+    }
+
+    if (id === 'voice_call') {
+      setActionsOpen(false);
+      setImageSubOpen(false);
+      onStartVoiceCall?.();
+      return;
     }
   };
 
@@ -206,7 +227,7 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
                   '0 8px 28px rgba(0,0,0,0.55), 0 0 16px rgba(122,62,255,0.07)',
               }}
             >
-              {ACTION_ITEMS.map((item) => (
+              {actionItems.map((item) => (
                 <motion.button
                   key={item.id}
                   whileTap={{ scale: 0.92 }}
@@ -231,6 +252,13 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
                     <Mic
                       size={20}
                       style={{ color: '#A78BFA', opacity: 0.9 }}
+                    />
+                  )}
+
+                  {item.id === 'voice_call' && (
+                    <PhoneCall
+                      size={20}
+                      style={{ color: '#C4B5FD', opacity: 0.95 }}
                     />
                   )}
 
@@ -1601,6 +1629,7 @@ function SparksBar({
   onRelationshipTypeChange,
   onEditActions,
   onOpenText,
+  onStartVoiceCall = null,
 }) {
   const [textOpen, setTextOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -1611,6 +1640,7 @@ function SparksBar({
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef(null);
+  const isMobile = useIsMobile() || getIsMobileViewport();
 
   const targetOption = getTargetOption(targetGender);
   const relationshipOption = getRelationshipOption(relationshipType);
@@ -1885,6 +1915,20 @@ function SparksBar({
   const compactQuickActions = showQuickControls ? visibleQuickActions.slice(0, 3) : [];
   const sparksAttachActions = [
     { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: showShortcutChips, tone: 'purple' },
+    ...(isMobile && typeof onStartVoiceCall === 'function'
+      ? [
+          {
+            id: 'voice_call',
+            label: 'Conversa por voz',
+            icon: PhoneCall,
+            onClick: () => {
+              closeAll();
+              onStartVoiceCall();
+            },
+            tone: 'purple',
+          },
+        ]
+      : []),
     { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
     { id: 'memory', label: 'Memória', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
   ];
@@ -2467,6 +2511,7 @@ function AttachPanel({
   onClose,
   includeSparksHome = false,
   includeCamera = false,
+  includeVoiceCall = false,
   hasSparksMemory = false,
 }) {
   const isMobile = useIsMobile() || getIsMobileViewport();
@@ -2475,6 +2520,7 @@ function AttachPanel({
     ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
     ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
+    ...(isMobile && includeVoiceCall ? [{ id: 'voice_call', icon: PhoneCall, label: 'Conversa por voz' }] : []),
   ];
 
   return (
@@ -2508,7 +2554,8 @@ function AttachPanel({
           {options.map((opt, i) => {
             const isMemory = opt.id === 'memory';
             const isSparksHome = opt.id === 'sparks_home';
-            const isAccent = isMemory || isSparksHome;
+            const isVoiceCall = opt.id === 'voice_call';
+            const isAccent = isMemory || isSparksHome || isVoiceCall;
 
             return (
               <motion.button
@@ -2537,7 +2584,7 @@ function AttachPanel({
                   style={{
                     color: isAccent && hasSparksMemory
                       ? '#D4AF37'
-                      : isSparksHome
+                      : isSparksHome || isVoiceCall
                       ? '#C4B5FD'
                       : '#A0A6B0',
                   }}
@@ -2577,7 +2624,8 @@ function AttachPanel({
           {options.map((opt, i) => {
             const isMemory = opt.id === 'memory';
             const isSparksHome = opt.id === 'sparks_home';
-            const isAccent = isMemory || isSparksHome;
+            const isVoiceCall = opt.id === 'voice_call';
+            const isAccent = isMemory || isSparksHome || isVoiceCall;
 
             return (
               <motion.button
@@ -2622,7 +2670,7 @@ function AttachPanel({
                   style={{
                     color: isAccent && hasSparksMemory
                       ? '#D4AF37'
-                      : isSparksHome
+                      : isSparksHome || isVoiceCall
                       ? '#C4B5FD'
                       : '#A0A6B0',
                   }}
@@ -2728,6 +2776,8 @@ function NormalBar({
   restoreSparksOnCancelContext = true,
   isResponding = false,
   onCancelResponse,
+  onStartVoiceCall = null,
+  hideTextInput = false,
 }) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
@@ -2746,6 +2796,8 @@ function NormalBar({
   const speechBaseTextRef = useRef('');
   const cancelSpeechRef = useRef(false);
   const pendingContextWasActiveRef = useRef(false);
+  const voiceCallLongPressTimerRef = useRef(0);
+  const voiceCallLongPressTriggeredRef = useRef(false);
 
   const adjustTextareaHeight = () => {
     const el = textareaRef.current;
@@ -2846,6 +2898,11 @@ function NormalBar({
       try {
         recognitionRef.current?.stop();
       } catch {}
+
+      if (voiceCallLongPressTimerRef.current) {
+        window.clearTimeout(voiceCallLongPressTimerRef.current);
+        voiceCallLongPressTimerRef.current = 0;
+      }
     };
   }, []);
 
@@ -2878,99 +2935,19 @@ function NormalBar({
     textareaRef.current?.blur();
   };
 
-  const getSpeechRecognition = () =>
-    window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  const isLocalSpeechHost = () => {
-    if (typeof window === 'undefined') return false;
-
-    return ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
-  };
-
-  const isNativeAppShell = () => {
-    if (typeof document === 'undefined') return false;
-
-    return document.documentElement.classList.contains('is-capacitor');
-  };
-
-  const canUseBrowserMicrophone = () => {
-    if (typeof window === 'undefined') return true;
-
-    return window.isSecureContext || isLocalSpeechHost() || isNativeAppShell();
-  };
-
-  const getMicrophoneErrorMessage = (errorName = '') => {
-    const normalized = String(errorName || '').toLowerCase();
-
-    if (normalized.includes('insecurecontext')) {
-      return 'O microfone do navegador precisa de HTTPS ou do app Android. Use o microfone do teclado ou abra pelo app.';
-    }
-
-    if (
-      normalized.includes('notallowed') ||
-      normalized.includes('permission') ||
-      normalized.includes('security') ||
-      normalized.includes('service-not-allowed')
-    ) {
-      return 'Permissão de microfone bloqueada. Libere o microfone nas configurações do navegador/app.';
-    }
-
-    if (
-      normalized.includes('notfound') ||
-      normalized.includes('devicesnotfound') ||
-      normalized.includes('audio-capture')
-    ) {
-      return 'Não encontrei um microfone disponível neste dispositivo.';
-    }
-
-    if (normalized.includes('notreadable') || normalized.includes('trackstarterror')) {
-      return 'Não consegui acessar o microfone. Feche outros apps usando áudio e tente de novo.';
-    }
-
-    if (normalized.includes('no-speech')) {
-      return 'Não consegui ouvir sua fala. Tente falar mais perto do microfone.';
-    }
-
-    if (normalized.includes('network')) {
-      return 'Reconhecimento de voz falhou por conexão. Tente novamente.';
-    }
-
-    return 'Não consegui usar o microfone agora. Tente novamente.';
-  };
-
-  const requestMicrophoneAccess = async () => {
-    if (!canUseBrowserMicrophone()) {
-      throw new DOMException('insecure microphone context', 'InsecureContextError');
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      return true;
-    }
-
-    try {
-      if (navigator.permissions?.query) {
-        const permission = await navigator.permissions.query({ name: 'microphone' });
-        if (permission?.state === 'denied') {
-          throw new DOMException('microphone denied', 'NotAllowedError');
-        }
-      }
-    } catch (err) {
-      if (err?.name === 'NotAllowedError') throw err;
-    }
-
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    stream.getTracks().forEach((track) => track.stop());
-    return true;
-  };
-
   const startRecording = async () => {
     setAttachOpen(false);
     setAttachInputExpandedLock(false);
     setMicNotice('');
     blurTextInput();
-    const SpeechRecognition = getSpeechRecognition();
+    const recognition = createEmySpeechRecognition({
+      lang: 'pt-BR',
+      continuous: false,
+      interimResults: true,
+      maxAlternatives: 1,
+    });
 
-    if (!SpeechRecognition) {
+    if (!recognition) {
       showMicNotice(
         'Reconhecimento de voz indisponível neste dispositivo. Você pode digitar o contexto.'
       );
@@ -2981,13 +2958,6 @@ function NormalBar({
 
     try {
       await requestMicrophoneAccess();
-
-      const recognition = new SpeechRecognition();
-
-      recognition.lang = 'pt-BR';
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
 
       transcriptRef.current = '';
       speechBaseTextRef.current = text.trim();
@@ -3064,8 +3034,44 @@ function NormalBar({
     setRecording(false);
   };
 
+  const clearVoiceCallLongPress = () => {
+    if (!voiceCallLongPressTimerRef.current) return;
+
+    window.clearTimeout(voiceCallLongPressTimerRef.current);
+    voiceCallLongPressTimerRef.current = 0;
+  };
+
+  const handleMicPointerDown = (event) => {
+    if (
+      !isMobile ||
+      !onStartVoiceCall ||
+      disabled ||
+      uploadingAudio ||
+      recording ||
+      event.pointerType === 'mouse'
+    ) {
+      return;
+    }
+
+    voiceCallLongPressTriggeredRef.current = false;
+    clearVoiceCallLongPress();
+    voiceCallLongPressTimerRef.current = window.setTimeout(() => {
+      voiceCallLongPressTimerRef.current = 0;
+      voiceCallLongPressTriggeredRef.current = true;
+      setAttachOpen(false);
+      setAttachInputExpandedLock(false);
+      blurTextInput();
+      onStartVoiceCall();
+    }, 540);
+  };
+
   const handleMicClick = () => {
     if (disabled || uploadingAudio) return;
+
+    if (voiceCallLongPressTriggeredRef.current) {
+      voiceCallLongPressTriggeredRef.current = false;
+      return;
+    }
 
     setAttachOpen(false);
     setAttachInputExpandedLock(false);
@@ -3122,6 +3128,13 @@ function NormalBar({
       return;
     }
 
+    if (id === 'voice_call') {
+      setFocused(false);
+      textareaRef.current?.blur();
+      onStartVoiceCall?.();
+      return;
+    }
+
     if (id === 'sparks_home') {
       handleBackToSparks();
     }
@@ -3131,9 +3144,9 @@ function NormalBar({
   const hasText = hasTypedText || !!attachedImage;
   const sendBlocked = disabled || isResponding;
   const isMobile = useIsMobile() || getIsMobileViewport();
-  const inputExpanded = autoFocus || focused || hasText || attachedImage || pendingContextMode || attachInputExpandedLock;
+  const inputExpanded = !hideTextInput && (autoFocus || focused || hasText || attachedImage || pendingContextMode || attachInputExpandedLock);
   const inputFocusVisual = focused || attachInputExpandedLock;
-  const multilineInputActive = isMobile && hasTypedText && textareaHeight > 30;
+  const multilineInputActive = !hideTextInput && isMobile && hasTypedText && textareaHeight > 30;
   const mobileInputWidth = inputExpanded
     ? 'calc(100% - 48px)'
     : 'min(175px, calc(100% - 48px))';
@@ -3312,11 +3325,13 @@ function NormalBar({
                 }}
                 includeSparksHome={isSparksSession}
                 includeCamera={!isSparksSession}
+                includeVoiceCall={!hideTextInput && isMobile && typeof onStartVoiceCall === 'function'}
                 hasSparksMemory={hasSparksMemory}
               />
             )}
           </AnimatePresence>
 
+          {!hideTextInput && (
           <motion.div
             animate={{
               ...(isMobile ? { width: mobileInputWidth } : {}),
@@ -3463,6 +3478,10 @@ function NormalBar({
                 exit={{ opacity: 0, scale: 0.6 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 whileTap={{ scale: 0.82 }}
+                onPointerDown={handleMicPointerDown}
+                onPointerUp={clearVoiceCallLongPress}
+                onPointerCancel={clearVoiceCallLongPress}
+                onPointerLeave={clearVoiceCallLongPress}
                 onClick={handleMicClick}
                 disabled={disabled || uploadingAudio}
                 className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center relative self-center"
@@ -3475,6 +3494,8 @@ function NormalBar({
                     : 'none',
                   opacity: uploadingAudio ? 0.5 : 1,
                 }}
+                aria-label={isMobile && onStartVoiceCall ? 'Usar microfone. Segure para chamada de voz' : 'Usar microfone'}
+                title={isMobile && onStartVoiceCall ? 'Segure para chamada de voz' : 'Usar microfone'}
               >
                 {recording && (
                   <motion.div
@@ -3528,6 +3549,7 @@ function NormalBar({
             ) : null}
           </AnimatePresence>
           </motion.div>
+          )}
 
           <AnimatePresence initial={false}>
             {isResponding ? (
@@ -3757,9 +3779,13 @@ export default function ChatInput({
   pendingContextPlaceholder = 'Digite o contexto para a Emy usar',
   onCancelPendingContext,
   restoreSparksOnCancelContext = true,
+  onStartVoiceCall = null,
+  voiceCallActive = false,
 }) {
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
+  const isMobile = useIsMobile() || getIsMobileViewport();
+  const voiceCallCompactBar = isMobile && voiceCallActive;
 
   const [forceText, setForceText] = useState(false);
   const [shouldAutoFocusText, setShouldAutoFocusText] = useState(false);
@@ -3902,7 +3928,7 @@ export default function ChatInput({
       />
 
       <AnimatePresence mode="wait" initial={false}>
-        {!isResponding && ideas ? (
+        {!voiceCallCompactBar && !isResponding && ideas ? (
           <motion.div
             key="ideas-bar"
             initial={{ opacity: 0, y: 20 }}
@@ -3921,9 +3947,10 @@ export default function ChatInput({
               disabled={disabled}
               fileRef={fileRef}
               cameraRef={cameraRef}
+              onStartVoiceCall={onStartVoiceCall}
             />
           </motion.div>
-        ) : !isResponding && isSparksCollapsed ? (
+        ) : !voiceCallCompactBar && !isResponding && isSparksCollapsed ? (
           <motion.div
             key="sparks-bar"
             initial={{ opacity: 0, y: 20 }}
@@ -3952,6 +3979,7 @@ export default function ChatInput({
     onSparksMemoryChange?.(mem?.text || mem?.label || '');
   }}
   onEditActions={() => onFeatureAction?.('edit_sparks_actions')}
+  onStartVoiceCall={onStartVoiceCall}
               onOpenText={() => {
                 closeMobileNavigationMenu();
                 setShowSparksActions(false);
@@ -3979,7 +4007,6 @@ export default function ChatInput({
               initialAttachOpenKey={attachOpenKey}
               emyMode={emyMode}
               isSparksSession={emyMode === 'sparks'}
-              onExitSparks={onExitSparks}
               onBackToSparks={handleBackToSparks}
               attachedImage={attachedImage}
               onClearImage={() => setAttachedImage(null)}
@@ -3998,6 +4025,8 @@ export default function ChatInput({
               restoreSparksOnCancelContext={restoreSparksOnCancelContext}
               isResponding={isResponding}
               onCancelResponse={onCancelResponse}
+              onStartVoiceCall={onStartVoiceCall}
+              hideTextInput={voiceCallCompactBar}
             />
 
             <AnimatePresence>
