@@ -2725,6 +2725,7 @@ function NormalBar({
   pendingContextLabel = '',
   pendingContextPlaceholder = 'Digite o contexto para a Emy usar',
   onCancelPendingContext,
+  restoreSparksOnCancelContext = true,
   isResponding = false,
   onCancelResponse,
 }) {
@@ -2744,6 +2745,7 @@ function NormalBar({
   const transcriptRef = useRef('');
   const speechBaseTextRef = useRef('');
   const cancelSpeechRef = useRef(false);
+  const pendingContextWasActiveRef = useRef(false);
 
   const adjustTextareaHeight = () => {
     const el = textareaRef.current;
@@ -2792,12 +2794,22 @@ function NormalBar({
   }, [autoFocus]);
 
   useEffect(() => {
-    if (!pendingContextMode) return;
+    if (!pendingContextMode) {
+      pendingContextWasActiveRef.current = false;
+      return;
+    }
 
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setFocused(true);
     onClearImage?.();
 
+    if (!pendingContextWasActiveRef.current) {
+      setText('');
+      resetTextareaHeight();
+    }
+
+    pendingContextWasActiveRef.current = true;
     setTimeout(() => textareaRef.current?.focus(), 80);
   }, [pendingContextMode, onClearImage]);
 
@@ -3150,6 +3162,12 @@ function NormalBar({
     setText('');
     resetTextareaHeight();
     onClearImage?.();
+
+    if (isMobile) {
+      setFocused(false);
+      setAttachInputExpandedLock(false);
+      textareaRef.current?.blur();
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -3181,7 +3199,9 @@ function NormalBar({
     setFocused(false);
     onClearImage?.();
     onCancelPendingContext?.();
-    onBackToSparks?.();
+    if (restoreSparksOnCancelContext) {
+      onBackToSparks?.();
+    }
   };
 
   return (
@@ -3736,6 +3756,7 @@ export default function ChatInput({
   pendingContextLabel = '',
   pendingContextPlaceholder = 'Digite o contexto para a Emy usar',
   onCancelPendingContext,
+  restoreSparksOnCancelContext = true,
 }) {
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
@@ -3779,6 +3800,18 @@ export default function ChatInput({
 }, [forceOpenTextKey, onSparksInputChange]);
 
   useEffect(() => {
+    if (!pendingContextMode) return;
+
+    closeMobileNavigationMenu();
+    setShowSparksActions(false);
+    setForceText(true);
+    setShouldAutoFocusText(true);
+    setAttachedImage(null);
+    setAttachOpenKey(0);
+    onSparksInputChange?.(true);
+  }, [pendingContextMode, onSparksInputChange]);
+
+  useEffect(() => {
   if (!activeMode) return;
 
   if (!isIdeasMode(activeMode)) {
@@ -3806,9 +3839,9 @@ export default function ChatInput({
     }
   }, [forceText, emyMode, onSparksInputChange]);
 
-  const ideas = isIdeasMode(activeMode) && !forceText;
+  const ideas = !pendingContextMode && isIdeasMode(activeMode) && !forceText;
   const isSparksCollapsed =
-    emyMode === 'sparks' && showSparksActions && !forceText && !ideas;
+    !pendingContextMode && emyMode === 'sparks' && showSparksActions && !forceText && !ideas;
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -3962,6 +3995,7 @@ export default function ChatInput({
               pendingContextLabel={pendingContextLabel}
               pendingContextPlaceholder={pendingContextPlaceholder}
               onCancelPendingContext={onCancelPendingContext}
+              restoreSparksOnCancelContext={restoreSparksOnCancelContext}
               isResponding={isResponding}
               onCancelResponse={onCancelResponse}
             />

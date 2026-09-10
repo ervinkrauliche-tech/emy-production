@@ -6,6 +6,7 @@ export function buildAdaptiveSparksUserText(suggestion = {}, choice = {}, manual
   const memoryMode = String(choice?.memoryMode || '').trim();
   const selectedMemory = String(choice?.selectedMemory || '').trim();
   const selectedMemoryText = String(choice?.selectedMemoryText || '').trim();
+  const selectedOptionText = String(choice?.selectedOptionText || choice?.baseMessage || '').trim();
 
   const normalizedTitle = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -70,6 +71,12 @@ export function buildAdaptiveSparksUserText(suggestion = {}, choice = {}, manual
   if (context) {
     details.push(
       `Contexto personalizado obrigatório: "${context}". Todas as opções precisam citar, puxar ou brincar diretamente com esse tema. Não gere abertura genérica.`
+    );
+  }
+
+  if (selectedOptionText) {
+    details.push(
+      `Use esta resposta selecionada como base de intenção e estilo: "${selectedOptionText}". Reescreva aplicando o contexto personalizado sem copiar mecanicamente.`
     );
   }
 

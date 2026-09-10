@@ -2343,7 +2343,10 @@ const isRequestStillActive = () => true;
       messages,
       payloadExtras.insightActionUsage
     );
-    const newMessages = [...messagesWithInsightUsage, ...timelineMessages, userMessage];
+    const suppressVisibleUserMessage = Boolean(payloadExtras.suppressVisibleUserMessage) && !safeImageBase64;
+    const newMessages = suppressVisibleUserMessage
+      ? [...messagesWithInsightUsage, ...timelineMessages]
+      : [...messagesWithInsightUsage, ...timelineMessages, userMessage];
     setMessages(newMessages);
     setIsTyping(true);
 
