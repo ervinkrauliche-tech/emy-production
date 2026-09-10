@@ -8955,6 +8955,14 @@ const selectedActiveSceneSparkOption =
   selectedActiveSceneSparkIndex >= 0
     ? revealedActiveAssistantOptions[selectedActiveSceneSparkIndex]
     : null;
+const activeSceneSparkSelectionLocked = sceneIsMobileLayout && selectedActiveSceneSparkIndex >= 0 && Boolean(selectedActiveSceneSparkOption);
+const visibleSceneSparkResponseItems = activeSceneSparkSelectionLocked
+  ? [{ option: selectedActiveSceneSparkOption, index: selectedActiveSceneSparkIndex }]
+  : revealedActiveAssistantOptions.map((option, index) => ({ option, index }));
+const selectedSceneSparkToneLabel = String(selectedSceneSparkMark?.toneLabel || '').trim();
+const visibleActiveSceneSparkRefineStyles = activeSceneSparkSelectionLocked
+  ? SCENE_SPARK_REFINEMENT_GROUPS.general
+  : activeSceneSparkRefineStyles;
 const ensureActiveSceneSparkSelection = () => {
   if (!revealedActiveAssistantOptions.length) {
     showConversationTitleToast('Escolha uma resposta', 'A Emy precisa de uma opção para refinar');
@@ -8978,6 +8986,24 @@ const ensureActiveSceneSparkSelection = () => {
   }
 
   return { index, option };
+};
+const handleSelectActiveSceneSparkOption = (index) => {
+  const option = revealedActiveAssistantOptions[index];
+
+  if (!option?.text) return;
+
+  setSelectedSceneSparkIndex(index);
+  setShowActiveResponseTonePanel(true);
+  setShowSceneSparksContextPanel(false);
+  setSceneSparkActionMarks((current) => ({
+    ...current,
+    [index]: current[index] || { type: 'selected', label: 'Selecionada' },
+  }));
+};
+const handleBackActiveSceneSparkSelection = () => {
+  setSelectedSceneSparkIndex(null);
+  setShowActiveResponseTonePanel(activeSceneSparkSelectionLocked);
+  setShowSceneSparksContextPanel(false);
 };
 const handleToggleActiveSceneRefinePanel = () => {
   if (!ensureActiveSceneSparkSelection()) return;
@@ -9026,6 +9052,8 @@ const handleShareActiveSceneSparkOption = () => {
   });
 };
 const handleOpenSceneSparksContextPanel = () => {
+  if (sceneIsMobileLayout && !ensureActiveSceneSparkSelection()) return;
+
   setShowActiveResponseTonePanel(false);
   setShowSceneSparksContextPanel((value) => !value);
 };
@@ -10866,100 +10894,247 @@ return (
                     scrollbarWidth: 'none',
                   }}
                 >
-                  {revealedActiveAssistantOptions.map((option, index) => {
-                    const optionSelected = selectedSceneSparkIndex === index;
-
-                    return (
-                      <div
-                        key={`${index}-${option.text}`}
-                        className={`${sceneSideItemClass} relative rounded-[22px] py-2 pl-3.5 pr-11 text-[12px] leading-snug`}
-                        style={{
-                          color: '#F5F7FB',
-                          minHeight: sceneResponseActionCardMinHeight,
-                          background: optionSelected
-                            ? 'linear-gradient(180deg, rgba(28,24,44,0.88), rgba(13,15,22,0.90))'
-                            : 'linear-gradient(180deg, rgba(21,24,33,0.90), rgba(11,13,18,0.88))',
-                          border: optionSelected
-                            ? '1.5px solid rgba(122,62,255,0.54)'
-                            : '1px solid rgba(255,255,255,0.075)',
-                          boxShadow: optionSelected
-                            ? '0 13px 30px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.16), inset 0 1px 0 rgba(255,255,255,0.045)'
-                            : '0 12px 30px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.032)',
-                          backdropFilter: 'blur(12px)',
-                          WebkitBackdropFilter: 'blur(12px)',
-                          transition: 'background 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
-                        }}
-                      >
+                  {activeSceneSparkSelectionLocked && selectedActiveSceneSparkOption && (
+                    <motion.div
+                      key="mobile-selected-response-panel"
+                      layout
+                      initial={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
+                      transition={{ duration: sceneShouldReduceMotion ? 0.08 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className={`${sceneSideItemClass} overflow-hidden rounded-[22px] p-2.5`}
+                      style={{
+                        color: '#F5F7FB',
+                        background: 'linear-gradient(180deg, rgba(17,19,26,0.94), rgba(11,13,18,0.92))',
+                        border: '1px solid rgba(196,181,253,0.16)',
+                        boxShadow: '0 14px 34px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.04)',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                      }}
+                    >
+                      <div className="relative pr-10 text-[12px] font-medium leading-snug" style={{ overflowWrap: 'break-word' }}>
+                        {selectedActiveSceneSparkOption.text}
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedSceneSparkIndex((current) => {
-                              const next = current === index ? null : index;
-                              if (next !== current) setShowActiveResponseTonePanel(false);
-                              return next;
-                            });
-                            setShowSceneSparksContextPanel(false);
-                            setSceneSparkActionMarks((current) => ({
-                              ...current,
-                              [index]: current[index] || { type: 'selected', label: 'Selecionada' },
-                            }));
-                          }}
-                          className="block w-full pr-0 text-left"
-                          style={{ overflowWrap: 'break-word' }}
-                          ref={(el) => {
-                            if (el) buttonRefs.current.set(index, el);
-                            else buttonRefs.current.delete(index);
-                          }}
-                        >
-                          {option.text}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Copiar resposta"
+                          aria-label="Copiar resposta selecionada"
                           title="Copiar resposta"
-                          onClick={async (event) => {
-                            event.stopPropagation();
+                          onClick={async () => {
                             try {
-                              await navigator.clipboard?.writeText(option.text);
+                              await navigator.clipboard?.writeText(selectedActiveSceneSparkOption.text);
                             } catch {}
 
                             setSceneSparkActionMarks((current) => ({
                               ...current,
-                              [index]: { type: 'copied', label: 'Copiada' },
+                              [selectedActiveSceneSparkIndex]: { type: 'copied', label: 'Copiada' },
                             }));
                             appendConfirmedSceneSparkDecision({
-                              text: option.text,
-                              styleLabel: selectedSceneSparkStyleLabel || option.tag,
+                              text: selectedActiveSceneSparkOption.text,
+                              styleLabel: selectedSceneSparkStyleLabel || selectedActiveSceneSparkOption.tag,
                               hasContext: selectedSceneSparkHasContext,
-                              optionIndex: index,
+                              optionIndex: selectedActiveSceneSparkIndex,
                             });
                             handleBubbleAction?.({
                               type: 'sparks_option_copied',
-                              text: option.text,
-                              option,
+                              text: selectedActiveSceneSparkOption.text,
+                              option: selectedActiveSceneSparkOption,
                               message: activeAssistantMessage,
                               parentMessageId: activeAssistantMessage?.id,
                             });
                           }}
-                          className="absolute right-3 top-2 flex h-7 w-7 items-center justify-center"
+                          className="absolute right-0 top-0 flex h-8 w-8 items-center justify-center rounded-full"
                           style={{
-                            color: optionSelected ? '#FFFFFF' : 'rgba(232,235,244,0.72)',
-                            filter: optionSelected ? 'drop-shadow(0 0 7px rgba(122,62,255,0.32))' : undefined,
+                            color: '#FFFFFF',
+                            background: 'rgba(255,255,255,0.045)',
+                            border: '1px solid rgba(255,255,255,0.065)',
                           }}
                         >
-                          <Copy size={14} strokeWidth={2} />
+                          <Copy size={14} strokeWidth={2.25} />
                         </button>
                       </div>
-                    );
-                  })}
+
+                      <div className="my-2.5 h-px w-full" style={{ background: 'rgba(255,255,255,0.075)' }} />
+
+                      <div className="px-0.5 pb-2 text-[12px] font-black">Refinar resposta</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {visibleActiveSceneSparkRefineStyles.map((tone) => {
+                          const toneLabel = tone.shortLabel || tone.label;
+                          const toneActive = selectedSceneSparkMark?.type === 'tone' && selectedSceneSparkToneLabel === toneLabel;
+
+                          return (
+                            <button
+                              key={tone.id}
+                              type="button"
+                              onClick={() => handleRefineActiveSceneSparkOption(tone)}
+                              className="min-h-[36px] rounded-[14px] px-2.5 py-2 text-left text-[10.5px] font-black"
+                              style={{
+                                color: toneActive ? '#FFFFFF' : '#F5F7FB',
+                                background: toneActive
+                                  ? 'linear-gradient(180deg, rgba(122,62,255,0.34), rgba(76,29,149,0.26))'
+                                  : 'rgba(255,255,255,0.038)',
+                                border: toneActive
+                                  ? '1px solid rgba(196,181,253,0.24)'
+                                  : '1px solid rgba(255,255,255,0.070)',
+                                boxShadow: toneActive
+                                  ? '0 0 14px rgba(122,62,255,0.12), inset 0 1px 0 rgba(255,255,255,0.045)'
+                                  : 'inset 0 1px 0 rgba(255,255,255,0.032)',
+                                transition: 'background 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
+                              }}
+                            >
+                              {toneLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between">
+                        <button
+                          type="button"
+                          aria-label="Voltar para todas as respostas"
+                          title="Voltar"
+                          onClick={handleBackActiveSceneSparkSelection}
+                          className="flex h-9 w-10 items-center justify-center rounded-[15px]"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'rgba(255,255,255,0.035)',
+                            border: '1px solid rgba(255,255,255,0.055)',
+                          }}
+                        >
+                          <ChevronLeft size={15} strokeWidth={2.35} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={revealedActiveAssistantOptions.length === 0}
+                          aria-label="Compartilhar resposta selecionada"
+                          title="Compartilhar resposta"
+                          onClick={handleShareActiveSceneSparkOption}
+                          className="flex h-9 w-10 items-center justify-center rounded-[15px] disabled:opacity-45"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'rgba(255,255,255,0.035)',
+                            border: '1px solid rgba(255,255,255,0.055)',
+                          }}
+                        >
+                          <Share2 size={14} strokeWidth={2.25} />
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {!activeSceneSparkSelectionLocked && (
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {visibleSceneSparkResponseItems.map(({ option, index }) => {
+                      const optionSelected = selectedSceneSparkIndex === index;
+
+                      return (
+                        <motion.div
+                          key={`${index}-${option.text}`}
+                          layout
+                          initial={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: optionSelected ? 1.01 : 1 }}
+                          exit={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
+                          transition={{
+                            layout: { duration: sceneShouldReduceMotion ? 0.08 : 0.22, ease: [0.22, 1, 0.36, 1] },
+                            opacity: { duration: sceneShouldReduceMotion ? 0.08 : 0.18 },
+                            y: { duration: sceneShouldReduceMotion ? 0.08 : 0.18, ease: [0.22, 1, 0.36, 1] },
+                            scale: { duration: sceneShouldReduceMotion ? 0.08 : 0.22, ease: [0.22, 1, 0.36, 1] },
+                          }}
+                          className={`${sceneSideItemClass} relative rounded-[22px] py-2 pl-3.5 ${activeSceneSparkSelectionLocked ? 'pr-3.5' : 'pr-11'} text-[12px] leading-snug`}
+                          style={{
+                            color: '#F5F7FB',
+                            minHeight: sceneResponseActionCardMinHeight,
+                            background: optionSelected
+                              ? 'linear-gradient(180deg, rgba(28,24,44,0.88), rgba(13,15,22,0.90))'
+                              : 'linear-gradient(180deg, rgba(21,24,33,0.90), rgba(11,13,18,0.88))',
+                            border: optionSelected
+                              ? '1.5px solid rgba(122,62,255,0.54)'
+                              : '1px solid rgba(255,255,255,0.075)',
+                            boxShadow: optionSelected
+                              ? '0 13px 30px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.16), inset 0 1px 0 rgba(255,255,255,0.045)'
+                              : '0 12px 30px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.032)',
+                            backdropFilter: 'blur(12px)',
+                            WebkitBackdropFilter: 'blur(12px)',
+                            transition: 'background 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (sceneIsMobileLayout) {
+                                handleSelectActiveSceneSparkOption(index);
+                                return;
+                              }
+
+                              setSelectedSceneSparkIndex((current) => {
+                                const next = current === index ? null : index;
+                                if (next !== current) setShowActiveResponseTonePanel(false);
+                                return next;
+                              });
+                              setShowSceneSparksContextPanel(false);
+                              setSceneSparkActionMarks((current) => ({
+                                ...current,
+                                [index]: current[index] || { type: 'selected', label: 'Selecionada' },
+                              }));
+                            }}
+                            className="block w-full pr-0 text-left"
+                            style={{ overflowWrap: 'break-word' }}
+                            ref={(el) => {
+                              if (el) buttonRefs.current.set(index, el);
+                              else buttonRefs.current.delete(index);
+                            }}
+                          >
+                            {option.text}
+                          </button>
+                          {!activeSceneSparkSelectionLocked && (
+                            <button
+                              type="button"
+                              aria-label="Copiar resposta"
+                              title="Copiar resposta"
+                              onClick={async (event) => {
+                                event.stopPropagation();
+                                try {
+                                  await navigator.clipboard?.writeText(option.text);
+                                } catch {}
+
+                                setSceneSparkActionMarks((current) => ({
+                                  ...current,
+                                  [index]: { type: 'copied', label: 'Copiada' },
+                                }));
+                                appendConfirmedSceneSparkDecision({
+                                  text: option.text,
+                                  styleLabel: selectedSceneSparkStyleLabel || option.tag,
+                                  hasContext: selectedSceneSparkHasContext,
+                                  optionIndex: index,
+                                });
+                                handleBubbleAction?.({
+                                  type: 'sparks_option_copied',
+                                  text: option.text,
+                                  option,
+                                  message: activeAssistantMessage,
+                                  parentMessageId: activeAssistantMessage?.id,
+                                });
+                              }}
+                              className="absolute right-3 top-2 flex h-7 w-7 items-center justify-center"
+                              style={{
+                                color: optionSelected ? '#FFFFFF' : 'rgba(232,235,244,0.72)',
+                                filter: optionSelected ? 'drop-shadow(0 0 7px rgba(122,62,255,0.32))' : undefined,
+                              }}
+                            >
+                              <Copy size={14} strokeWidth={2} />
+                            </button>
+                          )}
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                  )}
 
                   <AnimatePresence initial={false}>
-                    {showActiveResponseTonePanel && revealedActiveAssistantOptions.length > 0 && (
+                    {!activeSceneSparkSelectionLocked && showActiveResponseTonePanel && revealedActiveAssistantOptions.length > 0 && (
                       <motion.div
-                        initial={{ opacity: 0, y: 6, height: 0 }}
+                        initial={{ opacity: 0, y: 8, height: 0 }}
                         animate={{ opacity: 1, y: 0, height: 'auto' }}
-                        exit={{ opacity: 0, y: 6, height: 0 }}
-                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        exit={{ opacity: 0, y: 8, height: 0 }}
+                        transition={{ duration: sceneShouldReduceMotion ? 0.08 : 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className={`${sceneSideItemClass} overflow-hidden`}
                       >
                         <div
@@ -10975,12 +11150,14 @@ return (
                         >
                           <div className="px-1.5 pb-2">
                             <div className="text-[12px] font-black">Refinar resposta</div>
-                            <div className="mt-0.5 text-[10.5px] font-medium" style={{ color: '#8E95A8' }}>
-                              {selectedActiveSceneSparkOption ? 'Ajustando a opção selecionada.' : 'Vou usar a primeira opção como base.'}
-                            </div>
+                            {!activeSceneSparkSelectionLocked && (
+                              <div className="mt-0.5 text-[10.5px] font-medium" style={{ color: '#8E95A8' }}>
+                                {selectedActiveSceneSparkOption ? 'Ajustando a opção selecionada.' : 'Vou usar a primeira opção como base.'}
+                              </div>
+                            )}
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
-                            {activeSceneSparkRefineStyles.map((tone) => (
+                            {visibleActiveSceneSparkRefineStyles.map((tone) => (
                               <button
                                 key={tone.id}
                                 type="button"
@@ -11005,10 +11182,10 @@ return (
                   <AnimatePresence initial={false}>
                     {showSceneSparksContextPanel && (
                       <motion.div
-                        initial={{ opacity: 0, y: 6, height: 0 }}
+                        initial={{ opacity: 0, y: 8, height: 0 }}
                         animate={{ opacity: 1, y: 0, height: 'auto' }}
-                        exit={{ opacity: 0, y: 6, height: 0 }}
-                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        exit={{ opacity: 0, y: 8, height: 0 }}
+                        transition={{ duration: sceneShouldReduceMotion ? 0.08 : 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className={`${sceneSideItemClass} overflow-hidden`}
                       >
                         <div
@@ -11084,56 +11261,151 @@ return (
                       WebkitBackdropFilter: 'blur(14px)',
                     }}
                   >
-                    <button
-                      type="button"
-                      disabled={revealedActiveAssistantOptions.length === 0}
-                      onClick={handleToggleActiveSceneRefinePanel}
-                      className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[15px] px-2 text-[11px] font-black disabled:opacity-45"
-                      style={{
-                        color: showActiveResponseTonePanel ? '#FFFFFF' : '#C4B5FD',
-                        background: showActiveResponseTonePanel
-                          ? 'rgba(122,62,255,0.24)'
-                          : 'rgba(122,62,255,0.10)',
-                        border: '1px solid rgba(196,181,253,0.14)',
-                      }}
-                    >
-                      <Sparkles size={13} strokeWidth={2.2} />
-                      <span className="truncate">
-                        {selectedActiveSceneSparkOption ? 'Refinar esta' : 'Refinar'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenSceneSparksContextPanel}
-                      className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[15px] px-2 text-[11px] font-black"
-                      style={{
-                        color: showSceneSparksContextPanel ? '#1B1605' : '#F5F7FB',
-                        background: showSceneSparksContextPanel
-                          ? 'linear-gradient(180deg, rgba(242,201,76,0.92), rgba(199,153,22,0.88))'
-                          : 'rgba(255,255,255,0.045)',
-                        border: showSceneSparksContextPanel
-                          ? '1px solid rgba(255,236,142,0.22)'
-                          : '1px solid rgba(255,255,255,0.065)',
-                      }}
-                    >
-                      <Plus size={13} strokeWidth={2.2} />
-                      <span className="truncate">Contexto</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={revealedActiveAssistantOptions.length === 0}
-                      aria-label="Compartilhar resposta selecionada"
-                      title="Compartilhar resposta"
-                      onClick={handleShareActiveSceneSparkOption}
-                      className="flex h-9 w-11 shrink-0 items-center justify-center rounded-[15px] disabled:opacity-45"
-                      style={{
-                        color: '#F5F7FB',
-                        background: 'rgba(255,255,255,0.045)',
-                        border: '1px solid rgba(255,255,255,0.065)',
-                      }}
-                    >
-                      <Share2 size={14} strokeWidth={2.25} />
-                    </button>
+                    {activeSceneSparkSelectionLocked ? (
+                      <>
+                        <button
+                          type="button"
+                          aria-label="Refinar resposta selecionada"
+                          title="Refinar resposta"
+                          onClick={() => {
+                            setShowSceneSparksContextPanel(false);
+                            setShowActiveResponseTonePanel(true);
+                          }}
+                          className="flex h-9 min-w-0 flex-[1.35] items-center justify-center gap-1.5 rounded-[15px] px-3 text-[11px] font-black"
+                          style={{
+                            color: '#FFFFFF',
+                            background: 'linear-gradient(180deg, rgba(122,62,255,0.34), rgba(76,29,149,0.28))',
+                            border: '1px solid rgba(196,181,253,0.20)',
+                            boxShadow: '0 0 14px rgba(122,62,255,0.12), inset 0 1px 0 rgba(255,255,255,0.045)',
+                          }}
+                        >
+                          <Sparkles size={13} strokeWidth={2.2} />
+                          <span className="truncate">Refinar</span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Voltar para todas as respostas"
+                          title="Voltar"
+                          onClick={handleBackActiveSceneSparkSelection}
+                          className="flex h-9 w-10 shrink-0 items-center justify-center rounded-[15px] px-2 disabled:opacity-45"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'rgba(255,255,255,0.045)',
+                            border: '1px solid rgba(255,255,255,0.065)',
+                          }}
+                        >
+                          <ChevronLeft size={15} strokeWidth={2.35} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Copiar resposta selecionada"
+                          title="Copiar resposta"
+                          disabled={!selectedActiveSceneSparkOption}
+                          onClick={async () => {
+                            if (!selectedActiveSceneSparkOption) return;
+
+                            try {
+                              await navigator.clipboard?.writeText(selectedActiveSceneSparkOption.text);
+                            } catch {}
+
+                            setSceneSparkActionMarks((current) => ({
+                              ...current,
+                              [selectedActiveSceneSparkIndex]: { type: 'copied', label: 'Copiada' },
+                            }));
+                            appendConfirmedSceneSparkDecision({
+                              text: selectedActiveSceneSparkOption.text,
+                              styleLabel: selectedSceneSparkStyleLabel || selectedActiveSceneSparkOption.tag,
+                              hasContext: selectedSceneSparkHasContext,
+                              optionIndex: selectedActiveSceneSparkIndex,
+                            });
+                            handleBubbleAction?.({
+                              type: 'sparks_option_copied',
+                              text: selectedActiveSceneSparkOption.text,
+                              option: selectedActiveSceneSparkOption,
+                              message: activeAssistantMessage,
+                              parentMessageId: activeAssistantMessage?.id,
+                            });
+                          }}
+                          className="flex h-9 w-10 shrink-0 items-center justify-center rounded-[15px] px-2 disabled:opacity-45"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'rgba(255,255,255,0.045)',
+                            border: '1px solid rgba(255,255,255,0.065)',
+                          }}
+                        >
+                          <Copy size={14} strokeWidth={2.25} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={revealedActiveAssistantOptions.length === 0}
+                          aria-label="Compartilhar resposta selecionada"
+                          title="Compartilhar resposta"
+                          onClick={handleShareActiveSceneSparkOption}
+                          className="flex h-9 w-10 shrink-0 items-center justify-center rounded-[15px] px-2 disabled:opacity-45"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'rgba(255,255,255,0.045)',
+                            border: '1px solid rgba(255,255,255,0.065)',
+                          }}
+                        >
+                          <Share2 size={14} strokeWidth={2.25} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={revealedActiveAssistantOptions.length === 0}
+                          aria-label="Refinar resposta"
+                          title="Refinar resposta"
+                          onClick={handleToggleActiveSceneRefinePanel}
+                          className="flex h-9 min-w-0 flex-1 items-center justify-center rounded-[15px] px-2 disabled:opacity-45"
+                          style={{
+                            color: '#FFFFFF',
+                            background: showActiveResponseTonePanel
+                              ? 'linear-gradient(180deg, rgba(122,62,255,0.34), rgba(76,29,149,0.28))'
+                              : 'linear-gradient(180deg, rgba(122,62,255,0.24), rgba(76,29,149,0.18))',
+                            border: '1px solid rgba(196,181,253,0.20)',
+                            boxShadow: '0 0 14px rgba(122,62,255,0.10), inset 0 1px 0 rgba(255,255,255,0.045)',
+                          }}
+                        >
+                          <Sparkles size={15} strokeWidth={2.25} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Adicionar contexto"
+                          title="Adicionar contexto"
+                          onClick={handleOpenSceneSparksContextPanel}
+                          className="flex h-9 min-w-0 flex-1 items-center justify-center rounded-[15px] px-2"
+                          style={{
+                            color: showSceneSparksContextPanel ? '#1B1605' : '#F5F7FB',
+                            background: showSceneSparksContextPanel
+                              ? 'linear-gradient(180deg, rgba(242,201,76,0.92), rgba(199,153,22,0.88))'
+                              : 'rgba(255,255,255,0.045)',
+                            border: showSceneSparksContextPanel
+                              ? '1px solid rgba(255,236,142,0.22)'
+                              : '1px solid rgba(255,255,255,0.065)',
+                          }}
+                        >
+                          <Plus size={15} strokeWidth={2.25} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={revealedActiveAssistantOptions.length === 0}
+                          aria-label="Compartilhar resposta"
+                          title="Compartilhar resposta"
+                          onClick={handleShareActiveSceneSparkOption}
+                          className="flex h-9 min-w-0 flex-1 items-center justify-center rounded-[15px] px-2 disabled:opacity-45"
+                          style={{
+                            color: '#F5F7FB',
+                            background: 'rgba(255,255,255,0.045)',
+                            border: '1px solid rgba(255,255,255,0.065)',
+                          }}
+                        >
+                          <Share2 size={14} strokeWidth={2.25} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </motion.div>
               )}

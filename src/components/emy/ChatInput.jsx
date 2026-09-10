@@ -1746,7 +1746,7 @@ function SparksBar({
       .slice(0, 4);
   }, [allQuickActions, visibleQuickIds]);
 
-  const isActive = textOpen || panelOpen || memoryOpen || quickEditorOpen || targetOpen;
+  const isActive = textOpen || memoryOpen || quickEditorOpen || targetOpen;
 
   useEffect(() => {
     onActiveChange?.(isActive);
@@ -1769,9 +1769,7 @@ function SparksBar({
   }, []);
 
   useEffect(() => {
-    if (textOpen) {
-      setTimeout(() => textareaRef.current?.focus(), 80);
-    } else {
+    if (!textOpen) {
       setText('');
       setFocused(false);
     }
@@ -1791,6 +1789,10 @@ function SparksBar({
   }, [text]);
 
   const hasText = text.trim().length > 0;
+  const sparksInputExpanded = focused || hasText;
+  const sparksInputWidth = sparksInputExpanded
+    ? '100%'
+    : 'min(175px, calc(100% - 48px))';
 
   const closeAll = () => {
     setPanelOpen(false);
@@ -1805,8 +1807,7 @@ function SparksBar({
     setPanelOpen(false);
     setMemoryOpen(false);
     setTargetOpen(false);
-    setTextOpen(false);
-    onOpenText?.();
+    setTextOpen(true);
   };
 
   const handleAttach = (id) => {
@@ -1865,8 +1866,28 @@ function SparksBar({
     onSend?.(action.prompt);
   };
 
+  const toggleSparksPanel = () => {
+    closeMobileNavigationMenu();
+    setPanelOpen((value) => !value);
+    setMemoryOpen(false);
+    setTargetOpen(false);
+  };
+
+  const showShortcutChips = () => {
+    setPanelOpen(false);
+    setTextOpen(false);
+    setMemoryOpen(false);
+    setTargetOpen(false);
+    setFocused(false);
+  };
+
   const showQuickControls = !hideQuickActions;
-  const showQuickChips = showQuickControls && !panelOpen;
+  const compactQuickActions = showQuickControls ? visibleQuickActions.slice(0, 3) : [];
+  const sparksAttachActions = [
+    { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: showShortcutChips, tone: 'purple' },
+    { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
+    { id: 'memory', label: 'Memória', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
+  ];
 
   return (
     <div className="w-full" style={{ paddingBottom: 0 }}>
@@ -1880,7 +1901,7 @@ function SparksBar({
       </AnimatePresence>
 
       <div className="relative">
-      <AnimatePresence initial={false} mode="wait">
+      <AnimatePresence initial={false}>
         {!textOpen && (
           <motion.div
             key="sparks-closed"
@@ -1890,137 +1911,68 @@ function SparksBar({
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
             <div
-              className="mx-auto flex w-full max-w-[520px] items-start gap-2 px-5 sm:px-6 lg:max-w-[560px] lg:px-6"
+              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
               style={{
-                paddingTop: 8,
                 minHeight: 44,
               }}
             >
-              <motion.button
-                whileTap={{ scale: 0.88 }}
-                onClick={() => {
-                  closeMobileNavigationMenu();
-                  setPanelOpen((value) => !value);
-                  setMemoryOpen(false);
-                  setTargetOpen(false);
-                }}
-                disabled={disabled}
-                className="flex-shrink-0 w-[40px] h-[40px] rounded-full flex items-center justify-center"
-                style={{
-                  marginTop: 0,
-                  background:
-                    'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                  border: '1px solid rgba(255,255,255,0.095)',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
-                  boxShadow:
-                    '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                  opacity: disabled ? 0.68 : 1,
-                }}
-                aria-label={panelOpen ? 'Fechar ações' : 'Abrir ações'}
-              >
-                {panelOpen ? (
-                  <X
-                    className="w-[15px] h-[15px]"
-                    strokeWidth={2.35}
-                    style={{ color: disabled ? '#4B5563' : '#F5F7FB' }}
-                  />
-                ) : (
-                  <Plus
-                    className="w-[16px] h-[16px]"
-                    style={{ color: disabled ? '#4B5563' : '#A0A6B0' }}
-                  />
-                )}
-              </motion.button>
-
               {showQuickControls && (
-                <motion.button
-                  whileTap={{ scale: 0.88 }}
-                  onClick={openTextInput}
-                  disabled={disabled}
-                  className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
-                  style={{
-                    background: 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))',
-                    border: '1px solid rgba(212,175,55,0.24)',
-                    boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)',
-                    opacity: disabled ? 0.55 : 1,
-                  }}
-                  aria-label="Digitar mensagem"
-                  title="Digitar mensagem"
+                <motion.div
+                  key="sparks-compact-shortcuts"
+                  animate={{ opacity: disabled ? 0.7 : 1, x: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex min-w-0 flex-1 items-center gap-1.5"
                 >
-                  <Pencil size={17} strokeWidth={2.2} style={{ color: '#D4AF37' }} />
-                </motion.button>
-              )}
-
-              {showQuickControls && (
-                <div
-                  style={{
-                    marginTop: 6,
-                    width: '1px',
-                    height: '26px',
-                    background:
-                      'linear-gradient(180deg, transparent, rgba(212,175,55,0.55), transparent)',
-                    flexShrink: 0,
-                  }}
-                />
-              )}
-
-              {showQuickChips ? (
-                <div className="flex-1 min-w-0">
-                  <div
-                    className="overflow-x-auto hide-scrollbar"
-                    style={{
-                      WebkitMaskImage:
-                        'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
-                      maskImage:
-                        'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
-                    }}
-                  >
-                  <div className="flex items-center gap-2 pr-4">
-                    {visibleQuickActions.map((action, index) => (
+                  {compactQuickActions.map((action, index) => (
                       <motion.button
                         key={action.id}
-                        initial={{ opacity: 0, x: 8 }}
                         animate={{ opacity: disabled ? 0.7 : 1, x: 0 }}
-                        transition={{ delay: index * 0.04, duration: 0.2 }}
+                        transition={{ delay: index * 0.035, duration: 0.2 }}
                         whileTap={!disabled ? { scale: 0.88 } : {}}
                         disabled={disabled}
                         onClick={() => handleQuickAction(action)}
-                        className="flex items-center gap-2 px-3.5 rounded-full whitespace-nowrap flex-shrink-0 text-[12.5px] font-bold"
+                        className="flex min-w-0 flex-1 items-center justify-center rounded-full px-2 text-[11.5px] font-bold"
                         style={{
-                          height: 40,
-                          background:
-                            hasSparksMemory
-                              ? 'linear-gradient(180deg, rgba(42,34,22,0.82), rgba(18,20,28,0.74))'
-                              : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                          border: hasSparksMemory
-                            ? '1px solid rgba(212,175,55,0.20)'
-                            : '1px solid rgba(255,255,255,0.095)',
+                          height: 44,
+                          background: 'rgba(17,19,26,0.90)',
+                          border: '1px solid rgba(160,165,180,0.095)',
                           color: '#F1F2F6',
-                          boxShadow:
-                            hasSparksMemory
-                              ? '0 8px 22px rgba(0,0,0,0.24), 0 0 15px rgba(212,175,55,0.07), inset 0 1px 0 rgba(255,255,255,0.045)'
-                              : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                          backdropFilter: 'blur(18px)',
-                          WebkitBackdropFilter: 'blur(18px)',
+                          boxShadow: '0 2px 16px rgba(0,0,0,0.26)',
+                          backdropFilter: 'blur(20px)',
+                          WebkitBackdropFilter: 'blur(20px)',
                         }}
                       >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                          style={{
-                            backgroundColor: '#D4AF37',
-                            boxShadow: '0 0 8px rgba(212,175,55,0.45)',
-                          }}
-                        />
-                        <span>{action.label}</span>
+                        <span className="min-w-0 truncate">{action.label}</span>
                       </motion.button>
-                    ))}
-                  </div>
-                  </div>
-                </div>
-              ) : (
+                  ))}
+                </motion.div>
+              )}
+
+              <motion.button
+                whileTap={{ scale: 0.88 }}
+                onClick={openTextInput}
+                disabled={disabled}
+                className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
+                initial={{ width: 40, borderRadius: 999 }}
+                animate={{ width: 40, borderRadius: 999, opacity: disabled ? 0.55 : 1 }}
+                exit={{ width: 40, borderRadius: 999 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  background: 'rgba(17,19,26,0.90)',
+                  border: '1px solid rgba(160,165,180,0.095)',
+                  boxShadow: '0 2px 16px rgba(0,0,0,0.26)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                }}
+                aria-label="Digitar mensagem"
+                title="Digitar mensagem"
+              >
+                <Pencil size={17} strokeWidth={2.2} style={{ color: '#F5F7FB' }} />
+              </motion.button>
+
+              {false && (
                 <motion.div
-                  className="flex min-h-[40px] flex-1 items-center gap-2 rounded-full px-3"
+                  className="hidden min-h-[40px] flex-1 items-center gap-2 rounded-full px-3"
                   style={{
                     background: 'rgba(17,19,26,0.88)',
                     border: '1px solid rgba(160,165,180,0.095)',
@@ -2110,69 +2062,76 @@ function SparksBar({
           </motion.div>
         )}
 
-        {!textOpen && panelOpen && (
+        <motion.button
+          whileTap={{ scale: 0.88 }}
+          onClick={toggleSparksPanel}
+          disabled={disabled}
+          className="absolute bottom-0 right-3 z-40 flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
+          style={{
+            background: panelOpen ? 'transparent' : CHAT_MENU_BUBBLE_BACKGROUND,
+            border: panelOpen ? '1px solid transparent' : CHAT_MENU_BUBBLE_BORDER,
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            boxShadow: panelOpen ? 'none' : CHAT_MENU_BUBBLE_SHADOW,
+            opacity: disabled ? 0.68 : 1,
+            pointerEvents: panelOpen ? 'none' : 'auto',
+            WebkitTapHighlightColor: 'transparent',
+          }}
+          aria-label={panelOpen ? 'Fechar ações' : 'Abrir ações'}
+        >
+          {!panelOpen && (
+            <Plus
+              className="w-[18px] h-[18px]"
+              strokeWidth={2.45}
+              style={{ color: disabled ? '#4B5563' : '#FFFFFF' }}
+            />
+          )}
+        </motion.button>
+
+        {panelOpen && (
           <motion.div
             key="sparks-actions-panel"
-            initial={{ opacity: 0, y: 10, filter: 'blur(3px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
-            transition={{ duration: 0.20, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-full left-0 z-50 mb-2 w-[88px] px-5 sm:w-[96px] sm:px-6"
+            initial={{ opacity: 0, y: 10, scaleY: 0.78 }}
+            animate={{ opacity: 1, y: 0, scaleY: 1 }}
+            exit={{ opacity: 0, y: 10, scaleY: 0.78 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute bottom-0 right-3 z-50 w-[40px]"
+            style={{ transformOrigin: 'right bottom' }}
           >
             <div
-              className="rounded-[22px] px-2.5 py-2"
+              className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
               style={{
-                background: 'rgba(10,12,18,0.28)',
-                border: '1px solid rgba(255,255,255,0.055)',
-                boxShadow: '0 10px 26px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.03)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)',
+                background: CHAT_MENU_BUBBLE_BACKGROUND,
+                border: CHAT_MENU_BUBBLE_BORDER,
+                boxShadow: CHAT_MENU_BUBBLE_SHADOW,
+                backdropFilter: 'blur(18px)',
+                WebkitBackdropFilter: 'blur(18px)',
               }}
             >
-              <div className="flex flex-col items-center gap-2">
-                {[
-                  {
-                    id: 'type',
-                    label: 'Digitar',
-                    icon: Pencil,
-                    onClick: openTextInput,
-                    tone: 'gold',
-                  },
-                  { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: handleEditActions, tone: 'purple' },
-                  { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
-                  { id: 'memory', label: 'Memória', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
-                ].map((item, index) => {
+                {sparksAttachActions.map((item, index) => {
                   const Icon = item.icon;
 
                   return (
                     <motion.button
                       key={item.id}
-                      initial={{ opacity: 0, y: 5 }}
+                      initial={{ opacity: 0, y: 10, scale: 0.88 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: index * 0.035, duration: 0.18 }}
-                      whileTap={{ scale: 0.94 }}
-                      onClick={item.onClick}
+                      transition={{
+                        delay: 0.08 + index * 0.045,
+                        duration: 0.2,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      onClick={() => {
+                        setPanelOpen(false);
+                        item.onClick();
+                      }}
                       disabled={disabled}
-                      className="h-9 w-9 min-w-0 rounded-full flex items-center justify-center sm:h-10 sm:w-10"
+                      className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
                       style={{
-                        background: item.tone === 'gold'
-                          ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
-                          : item.tone === 'purple'
-                          ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
-                          : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                        border: item.tone === 'gold'
-                          ? '1px solid rgba(212,175,55,0.20)'
-                          : item.tone === 'purple'
-                          ? '1px solid rgba(167,139,250,0.16)'
-                          : '1px solid rgba(255,255,255,0.095)',
-                        boxShadow: item.tone === 'gold'
-                          ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
-                          : item.tone === 'purple'
-                          ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.08)'
-                          : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
+                        background: 'transparent',
+                        color: '#F1F2F6',
                         opacity: disabled ? 0.45 : 1,
-                        backdropFilter: 'blur(18px)',
-                        WebkitBackdropFilter: 'blur(18px)',
+                        WebkitTapHighlightColor: 'transparent',
                       }}
                       aria-label={item.label}
                       title={item.label}
@@ -2191,7 +2150,33 @@ function SparksBar({
                     </motion.button>
                   );
                 })}
-              </div>
+
+                <motion.button
+                  type="button"
+                  key="close-sparks-actions-panel"
+                  initial={{ opacity: 0, y: 10, scale: 0.88 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{
+                    delay: 0.08 + sparksAttachActions.length * 0.045,
+                    duration: 0.2,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  onClick={() => setPanelOpen(false)}
+              className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
+                  style={{
+                    background: 'transparent',
+                    color: '#C4B5FD',
+                    WebkitTapHighlightColor: 'transparent',
+                  }}
+                  aria-label="Recolher ações"
+                  title="Recolher ações"
+                >
+                  <Plus
+                    className="h-[20px] w-[20px]"
+                    strokeWidth={2.45}
+                    style={{ color: '#C4B5FD', transform: 'rotate(45deg)' }}
+                  />
+                </motion.button>
             </div>
           </motion.div>
         )}
@@ -2199,23 +2184,40 @@ function SparksBar({
         {textOpen && (
           <motion.div
             key="sparks-text-open"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mx-auto w-full max-w-[520px] px-5 pt-2 sm:px-6 lg:px-9">
+            <div
+              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
+              style={{
+                minHeight: 44,
+              }}
+            >
               <motion.div
+                initial={{ width: 44, opacity: 0.94 }}
                 animate={
                   focused
                     ? {
+                        width: sparksInputWidth,
+                        opacity: 1,
                         boxShadow:
                           '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)',
                       }
-                    : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
+                    : {
+                        width: sparksInputWidth,
+                        opacity: 1,
+                        boxShadow: '0 2px 16px rgba(0,0,0,0.26)',
+                      }
                 }
-                transition={{ duration: 0.22 }}
-                className="flex items-center gap-2 rounded-[24px] px-2.5 min-h-[40px] relative z-30"
+                exit={{ width: 44, opacity: 0.94 }}
+                transition={{
+                  width: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+                  opacity: { duration: 0.16 },
+                  boxShadow: { duration: 0.22 },
+                }}
+                className="relative z-30 flex min-h-[44px] min-w-0 items-center gap-2 rounded-[24px] px-2.5"
                 style={{
                   background: 'rgba(17,19,26,0.90)',
                   backdropFilter: 'blur(20px)',
@@ -2228,22 +2230,6 @@ function SparksBar({
                   paddingBottom: 6,
                 }}
               >
-                <div className="flex items-center justify-center flex-shrink-0">
-                  <motion.button
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => {
-                      setTextOpen(false);
-                      setPanelOpen(true);
-                    }}
-                    disabled={disabled}
-                    className="w-[28px] h-[28px] rounded-full flex items-center justify-center"
-                    style={{ background: 'transparent' }}
-                    aria-label="Abrir ações"
-                  >
-                    <Plus className="w-[19px] h-[19px]" strokeWidth={2.45} style={{ color: '#FFFFFF' }} />
-                  </motion.button>
-                </div>
-
                 <textarea
                   ref={textareaRef}
                   value={text}
@@ -2257,7 +2243,7 @@ function SparksBar({
                     setFocused(true);
                   }}
                   onBlur={() => setFocused(false)}
-                  placeholder="Conte o contexto para a Emy..."
+                  placeholder="Digite aqui..."
                   rows={1}
                   disabled={disabled}
                   className="flex-1 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-center"
@@ -2296,19 +2282,19 @@ function SparksBar({
                       </motion.button>
                     ) : (
                       <motion.button
-                        key="close"
+                        key="mic"
                         initial={{ opacity: 0, scale: 0.6 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.6 }}
                         transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                         whileTap={{ scale: 0.82 }}
-                        onClick={closeAll}
+                        onClick={handleMic}
                         disabled={disabled}
                         className="w-[28px] h-[28px] rounded-full flex items-center justify-center flex-shrink-0"
                         style={{ background: 'transparent' }}
-                        aria-label="Fechar digitação"
+                        aria-label="Usar microfone"
                       >
-                        <X className="w-[14px] h-[14px]" strokeWidth={2.45} style={{ color: '#F5F7FB' }} />
+                        <Mic className="w-[18px] h-[18px]" strokeWidth={2.45} style={{ color: '#FFFFFF' }} />
                       </motion.button>
                     )}
                   </AnimatePresence>
@@ -2510,7 +2496,7 @@ function AttachPanel({
     >
       {isMobile ? (
         <div
-          className="flex h-auto w-[44px] min-w-[44px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
+          className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
           style={{
             background: CHAT_MENU_BUBBLE_BACKGROUND,
             border: CHAT_MENU_BUBBLE_BORDER,
@@ -2535,7 +2521,7 @@ function AttachPanel({
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 onClick={() => onSelect(opt.id)}
-                className="flex h-[34px] w-[34px] items-center justify-center rounded-full focus:outline-none"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
                 style={{
                   background: 'transparent',
                   color: '#F1F2F6',
@@ -2570,7 +2556,7 @@ function AttachPanel({
               ease: [0.22, 1, 0.36, 1],
             }}
             onClick={onClose}
-            className="flex h-[34px] w-[34px] items-center justify-center rounded-full focus:outline-none"
+            className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
             style={{
               background: 'transparent',
               color: '#C4B5FD',
@@ -2748,6 +2734,7 @@ function NormalBar({
   const [micNotice, setMicNotice] = useState('');
   const [micNoticeTone, setMicNoticeTone] = useState('error');
   const [attachOpen, setAttachOpen] = useState(false);
+  const [attachInputExpandedLock, setAttachInputExpandedLock] = useState(false);
   const [targetOpen, setTargetOpen] = useState(false);
   const [relationshipOpen, setRelationshipOpen] = useState(false);
   const [textareaHeight, setTextareaHeight] = useState(22);
@@ -2819,6 +2806,7 @@ function NormalBar({
 
     setTimeout(() => {
       closeMobileNavigationMenu();
+      setAttachInputExpandedLock(Boolean(text.trim() || attachedImage || pendingContextMode));
       setAttachOpen(true);
       textareaRef.current?.blur();
     }, 120);
@@ -2831,6 +2819,7 @@ function NormalBar({
       if (!event.detail?.expanded) return;
 
       setAttachOpen(false);
+      setAttachInputExpandedLock(false);
       setTargetOpen(false);
       setRelationshipOpen(false);
       textareaRef.current?.blur();
@@ -2852,6 +2841,7 @@ function NormalBar({
     closeMobileNavigationMenu();
     setFocused(true);
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
   };
 
   const showMicNotice = (message, tone = 'error') => {
@@ -2963,6 +2953,7 @@ function NormalBar({
 
   const startRecording = async () => {
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setMicNotice('');
     blurTextInput();
     const SpeechRecognition = getSpeechRecognition();
@@ -3065,6 +3056,7 @@ function NormalBar({
     if (disabled || uploadingAudio) return;
 
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
 
     if (recording) stopRecording();
     else startRecording();
@@ -3075,6 +3067,7 @@ function NormalBar({
       if (disabled || uploadingAudio || recording) return;
 
       setAttachOpen(false);
+      setAttachInputExpandedLock(false);
 
       setTimeout(() => {
         startRecording();
@@ -3090,6 +3083,7 @@ function NormalBar({
 
   const handleAttachSelect = (id) => {
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
 
     if (id === 'media') {
       setTimeout(() => fileRef.current?.click(), 80);
@@ -3125,17 +3119,28 @@ function NormalBar({
   const hasText = hasTypedText || !!attachedImage;
   const sendBlocked = disabled || isResponding;
   const isMobile = useIsMobile() || getIsMobileViewport();
-  const inputExpanded = focused || hasText || attachedImage || pendingContextMode || attachOpen;
+  const inputExpanded = autoFocus || focused || hasText || attachedImage || pendingContextMode || attachInputExpandedLock;
+  const inputFocusVisual = focused || attachInputExpandedLock;
   const multilineInputActive = isMobile && hasTypedText && textareaHeight > 30;
   const mobileInputWidth = inputExpanded
-    ? 'calc(100% - 52px)'
-    : 'min(175px, calc(100% - 52px))';
+    ? 'calc(100% - 48px)'
+    : 'min(175px, calc(100% - 48px))';
   const sendButtonClassName = 'flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center';
   const sendButtonStyle = {
     background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
     boxShadow: '0 0 14px rgba(167,139,250,0.18)',
     alignSelf: 'center',
     opacity: sendBlocked ? 0.55 : 1,
+  };
+
+  const toggleAttachOpen = () => {
+    closeMobileNavigationMenu();
+    setAttachOpen((current) => {
+      const next = !current;
+      setAttachInputExpandedLock(next ? inputExpanded : false);
+      return next;
+    });
+    textareaRef.current?.blur();
   };
 
   const handleSend = () => {
@@ -3162,6 +3167,7 @@ function NormalBar({
     setText('');
     resetTextareaHeight();
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setFocused(false);
     onClearImage?.();
     onBackToSparks?.();
@@ -3171,6 +3177,7 @@ function NormalBar({
     setText('');
     resetTextareaHeight();
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setFocused(false);
     onClearImage?.();
     onCancelPendingContext?.();
@@ -3279,7 +3286,10 @@ function NormalBar({
             {attachOpen && (
               <AttachPanel
                 onSelect={handleAttachSelect}
-                onClose={() => setAttachOpen(false)}
+                onClose={() => {
+                  setAttachOpen(false);
+                  setAttachInputExpandedLock(false);
+                }}
                 includeSparksHome={isSparksSession}
                 includeCamera={!isSparksSession}
                 hasSparksMemory={hasSparksMemory}
@@ -3290,9 +3300,9 @@ function NormalBar({
           <motion.div
             animate={{
               ...(isMobile ? { width: mobileInputWidth } : {}),
-              scale: isMobile && focused ? 1.018 : isMobile && inputExpanded ? 1.006 : 1,
-              y: isMobile && focused ? -1 : 0,
-              boxShadow: focused
+              scale: isMobile && inputFocusVisual ? 1.018 : isMobile && inputExpanded ? 1.006 : 1,
+              y: isMobile && inputFocusVisual ? -1 : 0,
+              boxShadow: inputFocusVisual
                 ? '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)'
                 : '0 2px 16px rgba(0,0,0,0.26)',
             }}
@@ -3310,7 +3320,7 @@ function NormalBar({
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
               transformOrigin: 'right center',
-              border: focused
+              border: inputFocusVisual
                 ? '1px solid rgba(160,165,180,0.16)'
                 : attachOpen
                 ? '1px solid rgba(160,165,180,0.15)'
@@ -3329,9 +3339,7 @@ function NormalBar({
                 return;
               }
 
-              closeMobileNavigationMenu();
-              setAttachOpen((v) => !v);
-              textareaRef.current?.blur();
+              toggleAttachOpen();
             }}
             disabled={false}
             animate={attachOpen || pendingContextMode ? { rotate: pendingContextMode ? 0 : 45, backgroundColor: 'rgba(122,62,255,0.12)' } : { rotate: 0, backgroundColor: 'transparent' }}
@@ -3535,64 +3543,60 @@ function NormalBar({
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: 14, scale: 0.92 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-30 flex w-[44px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch md:hidden"
+                className="relative z-30 flex w-[40px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch md:hidden"
               >
-                {attachOpen && !pendingContextMode ? (
-                  <div
-                    className="h-[44px] w-[44px] flex-shrink-0"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <motion.button
-                    type="button"
-                    key="mobile-multiline-attach-toggle"
-                    layoutId="emy-mobile-attach-toggle"
-                    initial={{ opacity: 0, y: -6, scale: 0.88 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.88 }}
-                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                    onClick={() => {
-                      if (pendingContextMode) {
-                        handleCancelPendingContext();
-                        return;
-                      }
+                <div className="relative h-[40px] w-[40px] flex-shrink-0">
+                  <AnimatePresence initial={false}>
+                    {(!attachOpen || pendingContextMode) && (
+                      <motion.button
+                        type="button"
+                        key="mobile-multiline-attach-toggle"
+                        initial={{ opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.96 }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                        onClick={() => {
+                          if (pendingContextMode) {
+                            handleCancelPendingContext();
+                            return;
+                          }
 
-                      closeMobileNavigationMenu();
-                      setAttachOpen((v) => !v);
-                      textareaRef.current?.blur();
-                    }}
-                    className="flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none"
-                    style={{
-                      background: attachOpen || pendingContextMode
-                        ? 'transparent'
-                        : CHAT_MENU_BUBBLE_BACKGROUND,
-                      border: attachOpen || pendingContextMode
-                        ? '1px solid transparent'
-                        : CHAT_MENU_BUBBLE_BORDER,
-                      boxShadow: attachOpen || pendingContextMode
-                        ? 'none'
-                        : CHAT_MENU_BUBBLE_SHADOW,
-                      color: '#F5F7FB',
-                      backdropFilter: 'blur(18px)',
-                      WebkitBackdropFilter: 'blur(18px)',
-                      WebkitTapHighlightColor: 'transparent',
-                      outline: 'none',
-                    }}
-                    aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
-                  >
-                    <motion.span
-                      animate={{ rotate: attachOpen || pendingContextMode ? 45 : 0 }}
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                      className="flex items-center justify-center"
-                    >
-                      <Plus
-                        className="h-[18px] w-[18px]"
-                        strokeWidth={2.45}
-                        style={{ color: attachOpen || pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
-                      />
-                    </motion.span>
-                  </motion.button>
-                )}
+                          toggleAttachOpen();
+                        }}
+                        className="absolute inset-0 flex items-center justify-center rounded-full focus:outline-none"
+                        style={{
+                          background: pendingContextMode
+                            ? 'transparent'
+                            : CHAT_MENU_BUBBLE_BACKGROUND,
+                          border: pendingContextMode
+                            ? '1px solid transparent'
+                            : CHAT_MENU_BUBBLE_BORDER,
+                          boxShadow: pendingContextMode
+                            ? 'none'
+                            : CHAT_MENU_BUBBLE_SHADOW,
+                          color: '#F5F7FB',
+                          backdropFilter: 'blur(18px)',
+                          WebkitBackdropFilter: 'blur(18px)',
+                          WebkitTapHighlightColor: 'transparent',
+                          outline: 'none',
+                        }}
+                        aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+                      >
+                        <motion.span
+                          animate={{ rotate: pendingContextMode ? 45 : 0 }}
+                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                          className="flex items-center justify-center"
+                        >
+                          <Plus
+                            className="h-[18px] w-[18px]"
+                            strokeWidth={2.45}
+                            style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
+                          />
+                        </motion.span>
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
+                </div>
 
                 <motion.button
                   type="button"
@@ -3615,64 +3619,64 @@ function NormalBar({
                   />
                 </motion.button>
               </motion.div>
-            ) : attachOpen && !pendingContextMode ? (
-              <div
-                key="mobile-attach-spacer"
-                className="h-[44px] w-[44px] flex-shrink-0 md:hidden"
-                aria-hidden="true"
-              />
             ) : (
-              <motion.button
-                type="button"
-                key="mobile-attach-toggle"
-                layoutId="emy-mobile-attach-toggle"
-                initial={{ opacity: 0, x: 14, scale: 0.82 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 14, scale: 0.82 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                onClick={() => {
-                  if (pendingContextMode) {
-                    handleCancelPendingContext();
-                    return;
-                  }
-
-                  closeMobileNavigationMenu();
-                  setAttachOpen((v) => !v);
-                  textareaRef.current?.blur();
-                }}
-                disabled={false}
-                className="relative z-30 flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none md:hidden"
-                style={{
-                  background: attachOpen || pendingContextMode
-                    ? 'transparent'
-                    : CHAT_MENU_BUBBLE_BACKGROUND,
-                  border: attachOpen || pendingContextMode
-                    ? '1px solid transparent'
-                    : CHAT_MENU_BUBBLE_BORDER,
-                  boxShadow: attachOpen || pendingContextMode
-                    ? 'none'
-                    : CHAT_MENU_BUBBLE_SHADOW,
-                  color: '#F5F7FB',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
-                  WebkitTapHighlightColor: 'transparent',
-                  outline: 'none',
-                  opacity: 1,
-                }}
-                aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+              <div
+                key="mobile-attach-slot"
+                className="relative z-30 h-[40px] w-[40px] flex-shrink-0 md:hidden"
               >
-                <motion.span
-                  animate={{ rotate: attachOpen || pendingContextMode ? 45 : 0 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex items-center justify-center"
-                >
-                  <Plus
-                    className="h-[18px] w-[18px]"
-                    strokeWidth={2.45}
-                    style={{ color: attachOpen || pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
-                  />
-                </motion.span>
-              </motion.button>
+                <AnimatePresence initial={false}>
+                  {(!attachOpen || pendingContextMode) && (
+                    <motion.button
+                      type="button"
+                      key="mobile-attach-toggle"
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      onClick={() => {
+                        if (pendingContextMode) {
+                          handleCancelPendingContext();
+                          return;
+                        }
+
+                        toggleAttachOpen();
+                      }}
+                      disabled={false}
+                      className="absolute inset-0 flex items-center justify-center rounded-full focus:outline-none"
+                      style={{
+                        background: pendingContextMode
+                          ? 'transparent'
+                          : CHAT_MENU_BUBBLE_BACKGROUND,
+                        border: pendingContextMode
+                          ? '1px solid transparent'
+                          : CHAT_MENU_BUBBLE_BORDER,
+                        boxShadow: pendingContextMode
+                          ? 'none'
+                          : CHAT_MENU_BUBBLE_SHADOW,
+                        color: '#F5F7FB',
+                        backdropFilter: 'blur(18px)',
+                        WebkitBackdropFilter: 'blur(18px)',
+                        WebkitTapHighlightColor: 'transparent',
+                        outline: 'none',
+                        opacity: 1,
+                      }}
+                      aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+                    >
+                      <motion.span
+                        animate={{ rotate: pendingContextMode ? 45 : 0 }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex items-center justify-center"
+                      >
+                        <Plus
+                          className="h-[18px] w-[18px]"
+                          strokeWidth={2.45}
+                          style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
+                        />
+                      </motion.span>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
             )}
           </AnimatePresence>
         </div>
@@ -3737,6 +3741,7 @@ export default function ChatInput({
   const cameraRef = useRef(null);
 
   const [forceText, setForceText] = useState(false);
+  const [shouldAutoFocusText, setShouldAutoFocusText] = useState(false);
   const [attachedImage, setAttachedImage] = useState(null);
   const [attachOpenKey, setAttachOpenKey] = useState(0);
   const [sparksMemoryOpen, setSparksMemoryOpen] = useState(false);
@@ -3767,6 +3772,7 @@ export default function ChatInput({
   if (!forceOpenTextKey) return;
 
   setForceText(true);
+  setShouldAutoFocusText(true);
   setAttachedImage(null);
   setAttachOpenKey(0);
   onSparksInputChange?.(true);
@@ -3777,12 +3783,14 @@ export default function ChatInput({
 
   if (!isIdeasMode(activeMode)) {
     setForceText(false);
+    setShouldAutoFocusText(false);
   }
 }, [activeMode]);
 
   useEffect(() => {
     if (emyMode !== 'sparks') {
       setForceText(false);
+      setShouldAutoFocusText(false);
       setAttachedImage(null);
       setShowSparksActions(false);
     }
@@ -3809,6 +3817,7 @@ export default function ChatInput({
 
     setAttachedImage(file);
     setForceText(true);
+    setShouldAutoFocusText(true);
     e.target.value = '';
   };
 
@@ -3829,6 +3838,7 @@ export default function ChatInput({
 
   const handleBackToSparks = () => {
     setForceText(false);
+    setShouldAutoFocusText(false);
     setAttachedImage(null);
     setShowSparksActions(true);
     onSparksInputChange?.(false);
@@ -3873,6 +3883,7 @@ export default function ChatInput({
                 closeMobileNavigationMenu();
                 setShowSparksActions(false);
                 setForceText(true);
+                setShouldAutoFocusText(false);
               }}
               disabled={disabled}
               fileRef={fileRef}
@@ -3912,6 +3923,7 @@ export default function ChatInput({
                 closeMobileNavigationMenu();
                 setShowSparksActions(false);
                 setForceText(true);
+                setShouldAutoFocusText(false);
                 onSparksInputChange?.(true);
               }}
 />
@@ -3930,7 +3942,7 @@ export default function ChatInput({
               disabledPlaceholder={disabledPlaceholder}
               fileRef={fileRef}
               cameraRef={cameraRef}
-              autoFocus={forceText}
+              autoFocus={shouldAutoFocusText}
               initialAttachOpenKey={attachOpenKey}
               emyMode={emyMode}
               isSparksSession={emyMode === 'sparks'}
