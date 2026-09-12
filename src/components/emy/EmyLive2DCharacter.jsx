@@ -398,6 +398,24 @@ function isPointInsideHitArea(point, rect, area) {
   );
 }
 
+const MOBILE_BODY_REACTION_ZONES = [
+  { left: 0.36, right: 0.64, top: 0.4, bottom: 0.56 },
+  { left: 0.24, right: 0.76, top: 0.56, bottom: 0.76 },
+  { left: 0.17, right: 0.83, top: 0.76, bottom: 0.98 },
+];
+
+function isPointInsideMobileBodyReactionZones(point, rect) {
+  const x = (point.clientX - rect.left) / Math.max(rect.width, 1);
+  const y = (point.clientY - rect.top) / Math.max(rect.height, 1);
+
+  return MOBILE_BODY_REACTION_ZONES.some((zone) => (
+    x >= zone.left &&
+    x <= zone.right &&
+    y >= zone.top &&
+    y <= zone.bottom
+  ));
+}
+
 function getManualBlinkTarget(point, rect, layoutMode) {
   if (isPointInsideHitArea(point, rect, getHeadBlinkZone('left', layoutMode))) {
     return 'left';
@@ -431,7 +449,12 @@ function getBodyReactionHitArea(layoutMode) {
 }
 
 function isPointInsideBodyReactionHitArea(point, rect, layoutMode) {
-  return isPointInsideHitArea(point, rect, getBodyReactionHitArea(layoutMode));
+  const bodyReactionHitArea = getBodyReactionHitArea(layoutMode);
+
+  if (!isPointInsideHitArea(point, rect, bodyReactionHitArea)) return false;
+  if (layoutMode === 'mobile') return isPointInsideMobileBodyReactionZones(point, rect);
+
+  return true;
 }
 
 function isPointInsidePlayDragHitArea(point, rect, layoutMode) {
@@ -1721,6 +1744,15 @@ export default function EmyLive2DCharacter({
             mobileLongPressConsumedRef.current = false;
             return;
           }
+          if (!bodyInteractEnabledRef.current) return;
+
+          const point = getEventClientPoint(event);
+          const rect = characterRef.current?.getBoundingClientRect();
+
+          if (!point || !rect || !isPointInsideBodyReactionHitArea(point, rect, layoutMode)) {
+            return;
+          }
+
           if (typeof onBodyInteract === 'function') {
             onBodyInteract(event);
           }

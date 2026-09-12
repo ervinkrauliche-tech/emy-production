@@ -2196,7 +2196,9 @@ export function createSendToEmy({
   return nextMode === 'mind' || nextMode === 'insight';
 };
 
-const isRequestStillActive = () => true;
+const isRequestStillActive = () => (
+  typeof isEmyRequestActive !== 'function' || isEmyRequestActive(requestId)
+);
     const releaseRequest = () => {
       if (typeof releaseEmyRequest === 'function') releaseEmyRequest(requestId);
     };
