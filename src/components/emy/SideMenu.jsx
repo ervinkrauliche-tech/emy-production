@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Capacitor } from '@capacitor/core';
 import {
   Search,
   Settings,
+  Bot,
   Zap,
   Crown,
   Star,
@@ -10,7 +12,10 @@ import {
   MessageSquarePlus,
   Brain,
   Sparkles,
+  ArrowLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   HelpCircle,
   Plus,
   Pencil,
@@ -20,6 +25,7 @@ import {
   Menu,
   UserRound,
   LogOut,
+  Pin,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
@@ -37,6 +43,18 @@ import {
 import { getEffectiveUserId } from '@/utils/getEffectiveUserId';
 import SwipeableConvItem from './SwipeableConvItem';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  getDesktopMascotStatus,
+  hideDesktopMascot,
+  isDesktopMascotNativeRuntime,
+  readDesktopMascotPreferences,
+  setDesktopMascotAlwaysOnTop,
+  setDesktopMascotStartWithWindows,
+  showDesktopMascot,
+  subscribeDesktopMascotPreferences,
+  subscribeDesktopMascotStatus,
+  syncDesktopMascotAutostart,
+} from '@/desktop/desktopMascotBridge';
 
 
 function getSafeErrorDetails(error) {
@@ -1997,6 +2015,193 @@ function getVisibleSideConversations(conversations = [], isConversationArchived)
     .slice(0, 10);
 }
 
+function isNativeMobileShell() {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+function MascotToggleRow({ icon: Icon, title, subtitle, checked, onChange, disabled = false }) {
+  return (
+    <button
+      type="button"
+      onClick={() => !disabled && onChange?.(!checked)}
+      className="w-full flex items-center gap-2.5 rounded-[14px] px-2.5 py-2 text-left"
+      style={{
+        minHeight: 44,
+        background: checked ? 'rgba(212,175,55,0.070)' : 'rgba(255,255,255,0.020)',
+        border: checked ? '1px solid rgba(212,175,55,0.18)' : '1px solid rgba(255,255,255,0.050)',
+        color: disabled ? '#6B7280' : '#E8EAF0',
+        opacity: disabled ? 0.62 : 1,
+      }}
+      aria-pressed={checked}
+      disabled={disabled}
+    >
+      <span
+        className="w-7 h-7 rounded-[11px] flex items-center justify-center flex-shrink-0"
+        style={{
+          color: checked ? '#D4AF37' : '#A0A6B0',
+          background: checked ? 'rgba(212,175,55,0.075)' : 'rgba(255,255,255,0.025)',
+          border: checked ? '1px solid rgba(212,175,55,0.16)' : '1px solid rgba(255,255,255,0.045)',
+        }}
+      >
+        <Icon size={14} strokeWidth={2.05} />
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12.5px] font-semibold leading-tight">
+          {title}
+        </span>
+        {subtitle && (
+          <span className="mt-0.5 block truncate text-[10px] leading-tight" style={{ color: '#737B8D' }}>
+            {subtitle}
+          </span>
+        )}
+      </span>
+
+      <span
+        className="relative h-[20px] w-[34px] rounded-full flex-shrink-0"
+        style={{
+          background: checked ? 'rgba(212,175,55,0.95)' : 'rgba(255,255,255,0.070)',
+          border: checked ? '1px solid rgba(212,175,55,0.32)' : '1px solid rgba(255,255,255,0.075)',
+        }}
+      >
+        <span
+          className="absolute top-1/2 h-[14px] w-[14px] rounded-full"
+          style={{
+            left: checked ? 16 : 3,
+            transform: 'translateY(-50%)',
+            background: checked ? '#171204' : '#B8BFCC',
+            transition: 'left 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease',
+          }}
+        />
+      </span>
+    </button>
+  );
+}
+
+function MascotProfilePanel({
+  mascotPrefs,
+  mascotOpen,
+  nativeAvailable,
+  previewAvailable,
+  onBack,
+  onToggleMascot,
+  onSetStartWithWindows,
+  onSetAlwaysOnTop,
+}) {
+  const [busy, setBusy] = useState('');
+  const isActive = Boolean(mascotOpen);
+  const canUseMascot = Boolean(nativeAvailable || previewAvailable);
+
+  const run = async (key, action) => {
+    if (busy) return;
+    setBusy(key);
+    try {
+      await action?.();
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <div className="px-2.5 py-2.5">
+      <div className="flex items-center gap-2 px-0.5 pb-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="w-8 h-8 rounded-full flex items-center justify-center"
+          style={{
+            background: 'rgba(255,255,255,0.035)',
+            border: '1px solid rgba(255,255,255,0.055)',
+            color: '#E8EAF0',
+          }}
+          aria-label="Voltar"
+          title="Voltar"
+        >
+          <ArrowLeft size={15} strokeWidth={2.15} />
+        </button>
+
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-bold leading-tight" style={{ color: '#F5F7FB' }}>
+            Mascote da Emy
+          </span>
+          <span className="mt-0.5 block text-[10px] leading-tight" style={{ color: '#737B8D' }}>
+            Recurso desktop
+          </span>
+        </span>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => run('toggle', onToggleMascot)}
+        className="mb-2.5 flex w-full items-center justify-center gap-2 rounded-[15px] px-3 py-2.5 text-[12.5px] font-bold"
+        style={{
+          minHeight: 42,
+          color: !canUseMascot ? '#8E95A8' : isActive ? '#F5F7FB' : '#1B1605',
+          background: !canUseMascot
+            ? 'rgba(255,255,255,0.030)'
+            : isActive
+            ? 'rgba(255,255,255,0.045)'
+            : 'linear-gradient(135deg, #D4AF37, #F0D765)',
+          border: !canUseMascot
+            ? '1px solid rgba(255,255,255,0.055)'
+            : isActive
+            ? '1px solid rgba(255,255,255,0.075)'
+            : '1px solid rgba(255,231,139,0.32)',
+          boxShadow: canUseMascot && !isActive ? '0 12px 24px rgba(212,175,55,0.16)' : 'none',
+          cursor: canUseMascot ? 'pointer' : 'not-allowed',
+        }}
+        disabled={busy === 'toggle' || !canUseMascot}
+      >
+        {isActive ? <EyeOff size={15} strokeWidth={2.05} /> : <Eye size={15} strokeWidth={2.05} />}
+        {isActive ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+      </button>
+
+      {!nativeAvailable && previewAvailable && (
+        <p className="mb-2.5 px-1 text-[10.5px] leading-snug" style={{ color: '#8E95A8' }}>
+          Previa web ativa. A janela flutuante real abre pelo app desktop.
+        </p>
+      )}
+
+      {!nativeAvailable && !previewAvailable && (
+        <p className="mb-2.5 px-1 text-[10.5px] leading-snug" style={{ color: '#8E95A8' }}>
+          Disponivel quando a Emy estiver aberta pelo app desktop.
+        </p>
+      )}
+
+      <div className="flex flex-col gap-1.5">
+        <MascotToggleRow
+          icon={Bot}
+          title="Ativar mascote"
+          subtitle={isActive ? 'Visível agora' : 'Janela flutuante'}
+          checked={isActive}
+          onChange={() => run('enabled', onToggleMascot)}
+          disabled={busy === 'enabled' || !canUseMascot}
+        />
+        <MascotToggleRow
+          icon={Pin}
+          title="Sempre no topo"
+          subtitle="Mantém acima das janelas"
+          checked={Boolean(mascotPrefs?.mascotAlwaysOnTop)}
+          onChange={(next) => run('alwaysOnTop', () => onSetAlwaysOnTop?.(next))}
+          disabled={busy === 'alwaysOnTop' || !nativeAvailable}
+        />
+        <MascotToggleRow
+          icon={Zap}
+          title="Iniciar com o Windows"
+          subtitle="Usa integração do desktop"
+          checked={Boolean(mascotPrefs?.startMascotWithWindows)}
+          onChange={(next) => run('startup', () => onSetStartWithWindows?.(next))}
+          disabled={busy === 'startup' || !nativeAvailable}
+        />
+      </div>
+    </div>
+  );
+}
+
 function MobileProfileQuickMenu({
   user,
   avatarUrl = '',
@@ -2010,8 +2215,17 @@ function MobileProfileQuickMenu({
   onSettings,
   onHelp,
   onLogout,
+  mascotPrefs = null,
+  mascotOpen = false,
+  mascotNativeAvailable = false,
+  mascotPreviewAvailable = false,
+  onToggleMascot,
+  onSetMascotStartWithWindows,
+  onSetMascotAlwaysOnTop,
   placement = 'footer',
 }) {
+  const [activePanel, setActivePanel] = useState('menu');
+  const isDesktopPlacement = placement === 'desktop';
   const displayName =
     user?.full_name ||
     user?.name ||
@@ -2026,10 +2240,12 @@ function MobileProfileQuickMenu({
     { icon: PlanIcon, label: 'Plano', onClick: onPlan, color: planAccent || '#D4AF37' },
     { icon: Sparkles, label: 'Personalização', onClick: onPersonalization, color: '#A78BFA' },
     { icon: Settings, label: 'Configurações', onClick: onSettings, color: '#E8EAF0' },
-    { icon: HelpCircle, label: 'Ajuda', onClick: onHelp, color: '#A0A6B0', dividerBefore: true },
+    ...(isDesktopPlacement
+      ? [{ icon: Bot, label: 'Mascote da Emy', onClick: () => setActivePanel('mascot'), color: '#D4AF37', dividerBefore: true }]
+      : []),
+    { icon: HelpCircle, label: 'Ajuda', onClick: onHelp, color: '#A0A6B0', dividerBefore: !isDesktopPlacement },
     { icon: LogOut, label: 'Sair', onClick: onLogout, color: '#F87171', danger: true },
   ];
-  const isDesktopPlacement = placement === 'desktop';
 
   return (
     <motion.div
@@ -2058,90 +2274,105 @@ function MobileProfileQuickMenu({
           '0 16px 42px rgba(0,0,0,0.58), inset 0 1px 0 rgba(255,255,255,0.025)',
       }}
     >
-      <button
-        type="button"
-        onClick={onProfile}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left"
-        style={{
-          background: 'rgba(255,255,255,0.012)',
-          border: 'none',
-          borderBottom: '1px solid rgba(255,255,255,0.045)',
-          color: '#F5F7FB',
-        }}
-      >
-        <span
-          className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden"
-          style={{
-            background:
-              'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.08), rgba(167,139,250,0.045) 42%, rgba(13,15,21,0.92) 100%)',
-            border: '1px solid rgba(167,139,250,0.18)',
-            boxShadow: 'inset 0 0 10px rgba(122,62,255,0.08)',
-          }}
-        >
-          <StableProfileAvatar
-            avatarUrl={safeAvatarUrl}
-            alt={displayName}
-            size={32}
-            fallbackSize={15}
-          />
-        </span>
-
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12.5px] font-bold leading-tight" style={{ color: '#F5F7FB' }}>
-            {displayName}
-          </span>
-          <span
-            className="mt-0.5 block truncate text-[10px] font-medium leading-tight"
-            style={{ color: planAccent || '#8E95A8' }}
+      {activePanel === 'mascot' && isDesktopPlacement ? (
+        <MascotProfilePanel
+          mascotPrefs={mascotPrefs}
+          mascotOpen={mascotOpen}
+          nativeAvailable={mascotNativeAvailable}
+          previewAvailable={mascotPreviewAvailable}
+          onBack={() => setActivePanel('menu')}
+          onToggleMascot={onToggleMascot}
+          onSetStartWithWindows={onSetMascotStartWithWindows}
+          onSetAlwaysOnTop={onSetMascotAlwaysOnTop}
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onProfile}
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left"
+            style={{
+              background: 'rgba(255,255,255,0.012)',
+              border: 'none',
+              borderBottom: '1px solid rgba(255,255,255,0.045)',
+              color: '#F5F7FB',
+            }}
           >
-            {planLabel}
-          </span>
-        </span>
-
-        <ChevronRight size={14} strokeWidth={2} style={{ color: '#5F6678' }} />
-      </button>
-
-      <div className="py-1">
-        {items.map((item) => {
-          const Icon = item.icon || Star;
-
-          return (
-            <button
-              key={item.label}
-              type="button"
-              onClick={item.onClick}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-left"
+            <span
+              className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 overflow-hidden"
               style={{
-                minHeight: 36,
-                background: 'transparent',
-                border: 'none',
-                borderTop: item.dividerBefore ? '1px solid rgba(255,255,255,0.045)' : 'none',
-                color: item.danger ? '#F87171' : '#E8EAF0',
+                background:
+                  'radial-gradient(circle at 35% 30%, rgba(255,255,255,0.08), rgba(167,139,250,0.045) 42%, rgba(13,15,21,0.92) 100%)',
+                border: '1px solid rgba(167,139,250,0.18)',
+                boxShadow: 'inset 0 0 10px rgba(122,62,255,0.08)',
               }}
             >
-              <span
-                className="w-7 h-7 rounded-[11px] flex items-center justify-center flex-shrink-0"
-                style={{
-                  color: item.color,
-                  background: item.danger ? 'rgba(248,113,113,0.045)' : 'rgba(255,255,255,0.020)',
-                  border: item.danger
-                    ? '1px solid rgba(248,113,113,0.085)'
-                    : '1px solid rgba(255,255,255,0.045)',
-                }}
-              >
-                <Icon size={14} strokeWidth={2.05} />
-              </span>
+              <StableProfileAvatar
+                avatarUrl={safeAvatarUrl}
+                alt={displayName}
+                size={32}
+                fallbackSize={15}
+              />
+            </span>
 
-              <span
-                className="text-[12.5px] font-semibold leading-none truncate"
-                style={{ color: item.danger ? '#F87171' : '#DDE1EA' }}
-              >
-                {item.label}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12.5px] font-bold leading-tight" style={{ color: '#F5F7FB' }}>
+                {displayName}
               </span>
-            </button>
-          );
-        })}
-      </div>
+              <span
+                className="mt-0.5 block truncate text-[10px] font-medium leading-tight"
+                style={{ color: planAccent || '#8E95A8' }}
+              >
+                {planLabel}
+              </span>
+            </span>
+
+            <ChevronRight size={14} strokeWidth={2} style={{ color: '#5F6678' }} />
+          </button>
+
+          <div className="py-1">
+            {items.map((item) => {
+              const Icon = item.icon || Star;
+
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={item.onClick}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-left"
+                  style={{
+                    minHeight: 36,
+                    background: 'transparent',
+                    border: 'none',
+                    borderTop: item.dividerBefore ? '1px solid rgba(255,255,255,0.045)' : 'none',
+                    color: item.danger ? '#F87171' : '#E8EAF0',
+                  }}
+                >
+                  <span
+                    className="w-7 h-7 rounded-[11px] flex items-center justify-center flex-shrink-0"
+                    style={{
+                      color: item.color,
+                      background: item.danger ? 'rgba(248,113,113,0.045)' : 'rgba(255,255,255,0.020)',
+                      border: item.danger
+                        ? '1px solid rgba(248,113,113,0.085)'
+                        : '1px solid rgba(255,255,255,0.045)',
+                    }}
+                  >
+                    <Icon size={14} strokeWidth={2.05} />
+                  </span>
+
+                  <span
+                    className="text-[12.5px] font-semibold leading-none truncate"
+                    style={{ color: item.danger ? '#F87171' : '#DDE1EA' }}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </motion.div>
   );
 }
@@ -2517,6 +2748,54 @@ function DesktopMinimalRail({
 }) {
   const navigate = useNavigate();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [mascotPrefs, setMascotPrefs] = useState(readDesktopMascotPreferences);
+  const [mascotStatus, setMascotStatus] = useState({
+    mascotOpen: false,
+    native: false,
+    nativeAvailable: isDesktopMascotNativeRuntime(),
+    previewAvailable: !isDesktopMascotNativeRuntime(),
+  });
+  const mascotIsOpen = Boolean(mascotStatus.mascotOpen);
+  const mascotNativeAvailable = Boolean(mascotStatus.nativeAvailable || isDesktopMascotNativeRuntime());
+  const mascotPreviewAvailable = Boolean(mascotStatus.previewAvailable && !mascotNativeAvailable);
+  const mascotCanShow = Boolean(mascotNativeAvailable || mascotPreviewAvailable);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const refreshMascotStatus = async () => {
+      const status = await getDesktopMascotStatus();
+      if (mounted) setMascotStatus(status);
+    };
+
+    const refreshAutostart = async () => {
+      let prefs = await syncDesktopMascotAutostart();
+      if (prefs.mascotEnabled && isDesktopMascotNativeRuntime()) {
+        await showDesktopMascot();
+        prefs = readDesktopMascotPreferences();
+        await refreshMascotStatus();
+      }
+      if (mounted) setMascotPrefs(prefs);
+    };
+
+    const unsubscribePrefs = subscribeDesktopMascotPreferences((prefs) => {
+      setMascotPrefs(prefs);
+    });
+    const unsubscribeStatus = subscribeDesktopMascotStatus((status) => {
+      setMascotStatus((current) => ({ ...current, ...status }));
+    });
+    const statusTimer = window.setInterval(refreshMascotStatus, 2200);
+
+    refreshMascotStatus();
+    refreshAutostart();
+
+    return () => {
+      mounted = false;
+      window.clearInterval(statusTimer);
+      unsubscribePrefs();
+      unsubscribeStatus();
+    };
+  }, []);
 
   const goTo = (pageName) => {
     setProfileMenuOpen(false);
@@ -2577,6 +2856,24 @@ function DesktopMinimalRail({
   const handleNewChat = () => {
     onNewChat?.();
     if (isOpen) onClose?.();
+  };
+
+  const handleToggleMascot = async () => {
+    if (mascotIsOpen) await hideDesktopMascot();
+    else await showDesktopMascot();
+
+    setMascotPrefs(readDesktopMascotPreferences());
+    setMascotStatus(await getDesktopMascotStatus());
+  };
+
+  const handleSetMascotStartWithWindows = async (nextEnabled) => {
+    const prefs = await setDesktopMascotStartWithWindows(nextEnabled);
+    setMascotPrefs(prefs);
+  };
+
+  const handleSetMascotAlwaysOnTop = async (nextEnabled) => {
+    const prefs = await setDesktopMascotAlwaysOnTop(nextEnabled);
+    setMascotPrefs(prefs);
   };
 
   const mainItems = [
@@ -2714,6 +3011,13 @@ function DesktopMinimalRail({
               onSettings={openSettings}
               onHelp={handleHelp}
               onLogout={handleLogout}
+              mascotPrefs={mascotPrefs}
+              mascotOpen={mascotIsOpen}
+              mascotNativeAvailable={mascotNativeAvailable}
+              mascotPreviewAvailable={mascotPreviewAvailable}
+              onToggleMascot={handleToggleMascot}
+              onSetMascotStartWithWindows={handleSetMascotStartWithWindows}
+              onSetMascotAlwaysOnTop={handleSetMascotAlwaysOnTop}
               placement="desktop"
             />
           </>
@@ -2772,6 +3076,28 @@ function DesktopMinimalRail({
               />
             </motion.button>
           </div>
+
+          {mascotCanShow && mascotPrefs.mascotHasActivated && (
+            <div className="absolute left-0 right-0 bottom-[126px] flex justify-center">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={handleToggleMascot}
+                className="w-8 h-8 rounded-full flex items-center justify-center"
+                style={{
+                  background: mascotIsOpen ? 'rgba(212,175,55,0.10)' : 'transparent',
+                  border: mascotIsOpen ? '1px solid rgba(212,175,55,0.18)' : 'none',
+                  color: mascotIsOpen ? '#D4AF37' : '#E8EAF0',
+                }}
+                aria-label={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+                title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+              >
+                <AnimatedSideMenuIcon>
+                  {mascotIsOpen ? <EyeOff size={16} strokeWidth={2.05} /> : <Bot size={16} strokeWidth={2.05} />}
+                </AnimatedSideMenuIcon>
+              </motion.button>
+            </div>
+          )}
 
           <div className="absolute left-0 right-0 bottom-7 flex justify-center">
             <motion.button
@@ -2933,9 +3259,19 @@ function DesktopMinimalRail({
               className="flex flex-col gap-0.5"
               style={{
                 borderTop: '1px solid rgba(255,255,255,0.035)',
-                paddingTop: 8,
+              paddingTop: 8,
               }}
             >
+              {mascotCanShow && mascotPrefs.mascotHasActivated && (
+                <EmySideRow
+                  icon={mascotIsOpen ? EyeOff : Bot}
+                  title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+                  subtitle="Mascote da Emy"
+                  onClick={handleToggleMascot}
+                  right={false}
+                />
+              )}
+
               <EmySideRow
                 icon={UserRound}
                 iconNode={
@@ -3016,7 +3352,7 @@ export default function SideMenu({
       // Agora desktop só liga quando a largura real da janela também é grande.
       const realWidth = visualWidth || innerWidth || screenWidth;
 
-      setIsDesktop(realWidth >= 768);
+      setIsDesktop(realWidth >= 768 && !isNativeMobileShell());
     };
 
     update();

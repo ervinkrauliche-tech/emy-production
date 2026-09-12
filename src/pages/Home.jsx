@@ -409,6 +409,8 @@ const SCENE_IDEA_POSE_LEAD_MS = 460;
 const SCENE_RESPONSE_PRE_IDEA_HOLD_MS = 220;
 const SCENE_IDEA_POSE_DURATION_MS = 2600;
 const SCENE_VOICE_START_FALLBACK_MS = 1400;
+const SCENE_TYPEWRITER_MIN_SYNC_DELAY_MS = 18;
+const SCENE_TYPEWRITER_MAX_SYNC_DELAY_MS = 180;
 const VOICE_CALL_PARTIAL_SUBMIT_MS = 1200;
 const VOICE_CALL_FINAL_SUBMIT_MS = 560;
 const EMY_RESPONSE_STUCK_TIMEOUT_MS = 45000;
@@ -895,7 +897,38 @@ function isLikelyConfusingUserText(value = '') {
   return false;
 }
 
-function getSceneTypewriterDelay(char = '', nextChar = '') {
+function getSceneTypewriterWeight(char = '', nextChar = '') {
+  if (/[.!?]/.test(char)) return 3.9;
+  if (/[,;:]/.test(char)) return 2.25;
+  if (/\s/.test(char)) return 0.62;
+  if (/[.!?,;:]/.test(nextChar)) return 1.18;
+  return 1;
+}
+
+function getSceneTypewriterSyncDelay(text = '', revealDurationMs = 0) {
+  const safeText = String(text || '');
+  const duration = Number(revealDurationMs);
+
+  if (!safeText || !Number.isFinite(duration) || duration <= 0) return null;
+
+  const targetDuration = Math.max(560, duration - 140);
+  const totalWeight = safeText.split('').reduce((sum, char, index) => (
+    sum + getSceneTypewriterWeight(char, safeText[index + 1] || '')
+  ), 0);
+
+  if (!totalWeight) return null;
+
+  return Math.min(
+    SCENE_TYPEWRITER_MAX_SYNC_DELAY_MS,
+    Math.max(SCENE_TYPEWRITER_MIN_SYNC_DELAY_MS, targetDuration / totalWeight)
+  );
+}
+
+function getSceneTypewriterDelay(char = '', nextChar = '', syncDelayMs = null) {
+  if (Number.isFinite(syncDelayMs) && syncDelayMs > 0) {
+    return Math.round(syncDelayMs * getSceneTypewriterWeight(char, nextChar));
+  }
+
   if (/[.!?]/.test(char)) return 300;
   if (/[,;:]/.test(char)) return 170;
   if (/\s/.test(char)) return 42;
@@ -940,6 +973,7 @@ function TypewriterMessageText({
   text = '',
   sequenceKey = '',
   animate = false,
+  revealDurationMs = 0,
   onTypingChange,
   onVisibleTextChange,
 }) {
@@ -971,6 +1005,7 @@ function TypewriterMessageText({
     let timerId;
     let speaking = false;
     let cancelled = false;
+    const syncDelayMs = getSceneTypewriterSyncDelay(safeText, revealDurationMs);
 
     const revealNext = () => {
       if (cancelled) return;
@@ -993,12 +1028,12 @@ function TypewriterMessageText({
         return;
       }
 
-      timerId = window.setTimeout(revealNext, getSceneTypewriterDelay(currentChar, nextChar));
+      timerId = window.setTimeout(revealNext, getSceneTypewriterDelay(currentChar, nextChar, syncDelayMs));
     };
 
     const startTimer = setTimeout(() => {
       revealNext();
-    }, 180);
+    }, syncDelayMs ? 40 : 180);
 
     return () => {
       cancelled = true;
@@ -1006,7 +1041,7 @@ function TypewriterMessageText({
       if (timerId) clearTimeout(timerId);
       onTypingChange?.(false);
     };
-  }, [animate, onTypingChange, onVisibleTextChange, sequenceKey, text]);
+  }, [animate, onTypingChange, onVisibleTextChange, revealDurationMs, sequenceKey, text]);
 
   return (
     <>
@@ -3988,6 +4023,7 @@ export default function Home() {
   const [, setVoiceCallNotice] = useState('');
   const [emyVoiceAudio, setEmyVoiceAudio] = useState(null);
   const [sceneVoiceStartedKey, setSceneVoiceStartedKey] = useState('');
+  const [sceneVoiceDurationMs, setSceneVoiceDurationMs] = useState(0);
   const sceneVoiceFallbackTimeoutRef = useRef(0);
   const sceneIntroMessage = SCENE_INTRO_MESSAGES[0];
   const [sceneIntroText, setSceneIntroText] = useState('');
@@ -9076,9 +9112,7 @@ const sceneActionContainerTransform = [
 ].filter(Boolean).join(' ') || undefined;
 const sceneCharacterOpacity = isFullChatView
   ? 0
-  : sceneHistoryDragging
-    ? 1
-    : Math.max(0, 1 - sceneCharacterRevealProgress * 1.18);
+  : 1;
 const sceneCharacterTransform =
   `translate3d(0, calc(${sceneCharacterRevealProgress * 100}dvh), 0)`;
 const activeConversationKey = activeConversationTurns
@@ -9533,6 +9567,7 @@ useEffect(() => {
   if (!speechText) {
     setEmySceneVoiceSpeaking(false);
     setSceneVoiceStartedKey('');
+    setSceneVoiceDurationMs(0);
     if (
       voiceCallActiveRef.current &&
       voiceCallPendingTranscriptRef.current &&
@@ -9583,12 +9618,14 @@ useEffect(() => {
   setEmySceneVoiceSpeaking(false);
   setEmyVoiceAudio(null);
   setSceneVoiceStartedKey('');
+  setSceneVoiceDurationMs(0);
 
   if (shouldSpeakSceneResponse && !voiceCallResponseKey && !prefersReducedMotion()) {
     sceneVoiceFallbackTimeoutRef.current = window.setTimeout(() => {
       if (cancelled) return;
 
       setSceneVoiceStartedKey((currentKey) => currentKey || activeAssistantSequenceKey);
+      setSceneVoiceDurationMs(0);
       sceneVoiceFallbackTimeoutRef.current = 0;
     }, SCENE_VOICE_START_FALLBACK_MS);
   }
@@ -9597,10 +9634,11 @@ useEffect(() => {
     onAudioReady: (audioElement) => {
       if (!cancelled) setEmyVoiceAudio(audioElement);
     },
-    onStart: () => {
+    onStart: ({ durationMs } = {}) => {
       if (!cancelled) {
         clearSceneVoiceFallback();
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
+        setSceneVoiceDurationMs(Number.isFinite(durationMs) ? durationMs : 0);
         setEmySceneVoiceSpeaking(true);
         if (voiceCallResponseKey) {
           voiceCallSpokenResponseKeysRef.current.add(voiceCallResponseKey);
@@ -9626,6 +9664,7 @@ useEffect(() => {
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
+        setSceneVoiceDurationMs(0);
         finishVoiceCallSpeech();
 
         if (import.meta.env.DEV) {
@@ -9640,6 +9679,7 @@ useEffect(() => {
     clearSceneVoiceFallback();
     setEmySceneVoiceSpeaking(false);
     setEmyVoiceAudio(null);
+    setSceneVoiceDurationMs(0);
     if (voiceCallResponseKey) {
       voiceCallSpeakingRef.current = false;
       setVoiceCallSpeaking(false);
@@ -9741,6 +9781,35 @@ const handleSceneEmyBodyInteract = useCallback(() => {
   triggerSceneGaze(EMY_GAZE_TARGETS.CENTER, { holdMs: 0, intensity: 0 });
   setSceneEmyFocusMode((currentFocusMode) => !currentFocusMode);
 }, [canUseSceneEmyFocus, sceneEmyBored, triggerSceneGaze]);
+
+const handleSceneBodyPointerDownCapture = useCallback((event) => {
+  if (!canUseSceneEmyFocus || !sceneIsMobileLayout || verticalScreen !== 'scene') return;
+  if (event.button !== undefined && event.button !== 0) return;
+  if (
+    event.target?.closest?.(
+      'button, input, textarea, select, a, [role="button"], [data-emy-no-feed-swipe="true"]'
+    )
+  ) {
+    return;
+  }
+
+  const characterElement = sceneAreaUpperRef.current?.querySelector?.('[data-emy-live2d-character="true"]');
+  const rect = characterElement?.getBoundingClientRect?.();
+
+  if (!rect?.width || !rect?.height) return;
+
+  const x = (event.clientX - rect.left) / rect.width;
+  const y = (event.clientY - rect.top) / rect.height;
+  const inTorso =
+    (x >= 0.32 && x <= 0.68 && y >= 0.36 && y <= 0.55) ||
+    (x >= 0.2 && x <= 0.8 && y >= 0.55 && y <= 0.78) ||
+    (x >= 0.14 && x <= 0.86 && y >= 0.78 && y <= 0.98);
+
+  if (!inTorso) return;
+
+  event.stopPropagation();
+  handleSceneEmyBodyInteract();
+}, [canUseSceneEmyFocus, handleSceneEmyBodyInteract, sceneIsMobileLayout, verticalScreen]);
 
 const handleSceneFlowActionClick = (action) => {
   triggerSceneGaze(EMY_GAZE_TARGETS.RIGHT_PANEL, { holdMs: 900, intensity: 0.95 });
@@ -10491,7 +10560,7 @@ return (
         <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          zIndex: 0,
+          zIndex: 1,
           opacity: sceneCharacterOpacity,
           transform: sceneCharacterTransform,
           transition: sceneHistoryDragging || sceneHistoryExiting
@@ -10568,6 +10637,7 @@ return (
 
       <div
         className="relative z-10 h-full w-full max-w-[760px] mx-auto overflow-hidden"
+        onPointerDownCapture={handleSceneBodyPointerDownCapture}
         style={{
           background: 'transparent',
           boxShadow: 'none',
@@ -11743,6 +11813,11 @@ return (
                                   text={getSceneSpeechText(turn.assistant)}
                                   sequenceKey={activeAssistantSequenceKey}
                                   animate={shouldRunSceneTypewriter}
+                                  revealDurationMs={
+                                    sceneVoiceStartedKey === activeAssistantSequenceKey
+                                      ? sceneVoiceDurationMs
+                                      : 0
+                                  }
                                   onTypingChange={setEmySceneTextSpeaking}
                                   onVisibleTextChange={setSceneVisibleAssistantText}
                                 />

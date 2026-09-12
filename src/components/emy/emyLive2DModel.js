@@ -372,6 +372,11 @@ export const emyLive2DModel = {
         y: 1406,
         scale: 3.32,
       },
+      mascotPreview: {
+        x: 0,
+        y: 0,
+        scale: 1,
+      },
     },
     stateSymbol: {
       mobile: {
@@ -450,13 +455,14 @@ export const emyLive2DModel = {
     },
     mouseFollow: {
       enabled: true,
-      modes: ['desktop'],
+      modes: ['desktop', 'mascotPreview'],
       smoothing: 0.13,
       mobileMotionMultiplier: 3.1,
       desktopMotionMultiplier: 1.55,
       lookOrigin: {
         mobile: { x: 0.5, y: 0.24 },
         desktop: { x: 0.5, y: 0.24 },
+        mascotPreview: { x: 0.5, y: 0.24 },
       },
       clickLook: {
         enabled: true,

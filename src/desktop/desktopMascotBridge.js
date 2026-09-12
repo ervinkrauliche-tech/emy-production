@@ -1,0 +1,264 @@
+const MASCOT_PREFS_KEY = 'emy_desktop_mascot_preferences_v1';
+const MASCOT_PREFS_EVENT = 'emy:desktop-mascot-preferences-changed';
+const MASCOT_STATUS_EVENT = 'emy:desktop-mascot-status-changed';
+const MASCOT_WINDOW_LABEL = 'mascot';
+const MASCOT_WINDOW_SIZE = { width: 430, height: 620 };
+const MASCOT_WINDOW_MARGIN = 24;
+
+const DEFAULT_PREFS = {
+  mascotEnabled: false,
+  startMascotWithWindows: false,
+  mascotAlwaysOnTop: true,
+  mascotHasActivated: false,
+};
+
+function isTauriRuntime() {
+  return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
+}
+
+export function isDesktopMascotNativeRuntime() {
+  return isTauriRuntime();
+}
+
+function emitMascotEvent(name, detail = {}) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(name, { detail }));
+}
+
+function normalizePreferences(rawPrefs = {}) {
+  return {
+    ...DEFAULT_PREFS,
+    ...(rawPrefs && typeof rawPrefs === 'object' ? rawPrefs : {}),
+    mascotEnabled: Boolean(rawPrefs?.mascotEnabled),
+    startMascotWithWindows: Boolean(rawPrefs?.startMascotWithWindows),
+    mascotAlwaysOnTop:
+      typeof rawPrefs?.mascotAlwaysOnTop === 'undefined'
+        ? DEFAULT_PREFS.mascotAlwaysOnTop
+        : Boolean(rawPrefs.mascotAlwaysOnTop),
+    mascotHasActivated: Boolean(rawPrefs?.mascotHasActivated || rawPrefs?.mascotEnabled),
+  };
+}
+
+export function readDesktopMascotPreferences() {
+  if (typeof window === 'undefined') return DEFAULT_PREFS;
+
+  try {
+    return normalizePreferences(JSON.parse(window.localStorage.getItem(MASCOT_PREFS_KEY) || '{}'));
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+export function writeDesktopMascotPreferences(patch = {}) {
+  const nextPrefs = normalizePreferences({
+    ...readDesktopMascotPreferences(),
+    ...(patch || {}),
+  });
+
+  try {
+    window.localStorage.setItem(MASCOT_PREFS_KEY, JSON.stringify(nextPrefs));
+  } catch {}
+
+  emitMascotEvent(MASCOT_PREFS_EVENT, nextPrefs);
+  return nextPrefs;
+}
+
+export function subscribeDesktopMascotPreferences(callback) {
+  if (typeof window === 'undefined' || typeof callback !== 'function') return () => {};
+
+  const handler = (event) => callback(normalizePreferences(event.detail));
+  const storageHandler = (event) => {
+    if (event.key === MASCOT_PREFS_KEY) callback(readDesktopMascotPreferences());
+  };
+
+  window.addEventListener(MASCOT_PREFS_EVENT, handler);
+  window.addEventListener('storage', storageHandler);
+
+  return () => {
+    window.removeEventListener(MASCOT_PREFS_EVENT, handler);
+    window.removeEventListener('storage', storageHandler);
+  };
+}
+
+export function subscribeDesktopMascotStatus(callback) {
+  if (typeof window === 'undefined' || typeof callback !== 'function') return () => {};
+
+  const handler = (event) => callback(event.detail || {});
+  window.addEventListener(MASCOT_STATUS_EVENT, handler);
+
+  return () => window.removeEventListener(MASCOT_STATUS_EVENT, handler);
+}
+
+async function loadTauriWindowApi() {
+  if (!isTauriRuntime()) return null;
+
+  const [webviewWindowApi, windowApi] = await Promise.all([
+    import('@tauri-apps/api/webviewWindow'),
+    import('@tauri-apps/api/window'),
+  ]);
+
+  return { ...webviewWindowApi, ...windowApi };
+}
+
+async function loadAutostartApi() {
+  if (!isTauriRuntime()) return null;
+  return import('@tauri-apps/plugin-autostart');
+}
+
+async function buildMascotWindowOptions(alwaysOnTop) {
+  const windowApi = await import('@tauri-apps/api/window');
+  const monitor = await windowApi.currentMonitor().catch(() => null);
+  const scaleFactor = Number(monitor?.scaleFactor || 1);
+  const workArea = monitor?.workArea || null;
+  const workPosition = workArea?.position || monitor?.position || { x: 0, y: 0 };
+  const workSize = workArea?.size || monitor?.size || { width: 1366, height: 768 };
+  const x = (workPosition.x + workSize.width - MASCOT_WINDOW_SIZE.width * scaleFactor - MASCOT_WINDOW_MARGIN * scaleFactor) / scaleFactor;
+  const y = (workPosition.y + workSize.height - MASCOT_WINDOW_SIZE.height * scaleFactor - MASCOT_WINDOW_MARGIN * scaleFactor) / scaleFactor;
+
+  return {
+    url: '/?mascot=1',
+    title: 'Emy Mascote',
+    width: MASCOT_WINDOW_SIZE.width,
+    height: MASCOT_WINDOW_SIZE.height,
+    x: Math.max(workPosition.x / scaleFactor, x),
+    y: Math.max(workPosition.y / scaleFactor, y),
+    resizable: false,
+    decorations: false,
+    transparent: true,
+    alwaysOnTop,
+    skipTaskbar: true,
+    shadow: false,
+    visible: true,
+    focus: false,
+  };
+}
+
+async function getTauriMascotWindow() {
+  const tauriApi = await loadTauriWindowApi();
+  if (!tauriApi) return null;
+
+  return tauriApi.WebviewWindow.getByLabel(MASCOT_WINDOW_LABEL);
+}
+
+async function showTauriMascot(preferences) {
+  const tauriApi = await loadTauriWindowApi();
+  if (!tauriApi) return false;
+
+  let mascotWindow = await tauriApi.WebviewWindow.getByLabel(MASCOT_WINDOW_LABEL);
+
+  if (!mascotWindow) {
+    mascotWindow = new tauriApi.WebviewWindow(
+      MASCOT_WINDOW_LABEL,
+      await buildMascotWindowOptions(preferences.mascotAlwaysOnTop),
+    );
+
+    mascotWindow.once('tauri://created', () => {
+      emitMascotEvent(MASCOT_STATUS_EVENT, { mascotOpen: true, native: true, nativeAvailable: true });
+    });
+  }
+
+  await mascotWindow.setAlwaysOnTop(Boolean(preferences.mascotAlwaysOnTop)).catch(() => {});
+  await mascotWindow.show().catch(() => {});
+  emitMascotEvent(MASCOT_STATUS_EVENT, { mascotOpen: true, native: true, nativeAvailable: true });
+  return true;
+}
+
+export async function showDesktopMascot() {
+  if (!isTauriRuntime()) {
+    writeDesktopMascotPreferences({
+      mascotEnabled: true,
+      mascotHasActivated: true,
+    });
+    emitMascotEvent(MASCOT_STATUS_EVENT, {
+      mascotOpen: true,
+      native: false,
+      nativeAvailable: false,
+      preview: true,
+      previewAvailable: true,
+    });
+    return { native: false, opened: true, preview: true };
+  }
+
+  const preferences = writeDesktopMascotPreferences({
+    mascotEnabled: true,
+    mascotHasActivated: true,
+  });
+
+  const nativeShown = await showTauriMascot(preferences);
+  if (nativeShown) return { native: true, opened: true };
+
+  return { native: false, opened: false };
+}
+
+export async function hideDesktopMascot() {
+  writeDesktopMascotPreferences({ mascotEnabled: false });
+
+  const mascotWindow = await getTauriMascotWindow();
+  if (mascotWindow) {
+    await mascotWindow.hide().catch(() => {});
+    emitMascotEvent(MASCOT_STATUS_EVENT, { mascotOpen: false, native: true, nativeAvailable: true });
+    return { native: true, opened: false };
+  }
+
+  emitMascotEvent(MASCOT_STATUS_EVENT, {
+    mascotOpen: false,
+    native: false,
+    nativeAvailable: isTauriRuntime(),
+    previewAvailable: !isTauriRuntime(),
+  });
+  return { native: false, opened: false };
+}
+
+export async function getDesktopMascotStatus() {
+  const mascotWindow = await getTauriMascotWindow();
+  if (mascotWindow) {
+    const visible = await mascotWindow.isVisible().catch(() => readDesktopMascotPreferences().mascotEnabled);
+    return { mascotOpen: Boolean(visible), native: true, nativeAvailable: true };
+  }
+
+  return {
+    mascotOpen: Boolean(readDesktopMascotPreferences().mascotEnabled),
+    native: false,
+    nativeAvailable: isTauriRuntime(),
+    preview: !isTauriRuntime(),
+    previewAvailable: !isTauriRuntime(),
+  };
+}
+
+export async function setDesktopMascotAlwaysOnTop(enabled) {
+  const preferences = writeDesktopMascotPreferences({ mascotAlwaysOnTop: Boolean(enabled) });
+  const mascotWindow = await getTauriMascotWindow();
+
+  if (mascotWindow) {
+    await mascotWindow.setAlwaysOnTop(preferences.mascotAlwaysOnTop).catch(() => {});
+  }
+
+  return preferences;
+}
+
+export async function setDesktopMascotStartWithWindows(enabled) {
+  const preferences = writeDesktopMascotPreferences({ startMascotWithWindows: Boolean(enabled) });
+  const autostart = await loadAutostartApi();
+
+  if (autostart) {
+    if (preferences.startMascotWithWindows) await autostart.enable().catch(() => {});
+    else await autostart.disable().catch(() => {});
+  }
+
+  return preferences;
+}
+
+export async function syncDesktopMascotAutostart() {
+  const autostart = await loadAutostartApi();
+  if (!autostart) return readDesktopMascotPreferences();
+
+  const enabled = await autostart.isEnabled().catch(() => null);
+  if (typeof enabled !== 'boolean') return readDesktopMascotPreferences();
+
+  return writeDesktopMascotPreferences({ startMascotWithWindows: enabled });
+}
+
+export const desktopMascotPreferenceEvents = {
+  preferences: MASCOT_PREFS_EVENT,
+  status: MASCOT_STATUS_EVENT,
+};

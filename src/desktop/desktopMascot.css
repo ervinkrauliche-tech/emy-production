@@ -1,0 +1,154 @@
+.is-emy-desktop-mascot,
+.is-emy-desktop-mascot body,
+.is-emy-desktop-mascot #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.emy-desktop-mascot-root {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.emy-mascot-character {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 520px;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.emy-mascot-character:active {
+  cursor: grabbing;
+}
+
+.emy-mascot-live2d {
+  pointer-events: auto;
+}
+
+.emy-mascot-panel {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: 448px;
+  min-height: 54px;
+  max-height: 178px;
+  padding: 12px 46px 12px 16px;
+  color: #f8fafc;
+  background: linear-gradient(145deg, rgba(18, 20, 29, 0.92), rgba(10, 11, 16, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 22px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.32), 0 0 18px rgba(126, 87, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  pointer-events: auto;
+}
+
+.emy-mascot-panel::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 18px;
+  height: 18px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgba(10, 11, 16, 0.84);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.emy-mascot-input {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  max-height: 96px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.emy-mascot-input::placeholder {
+  color: rgba(226, 232, 240, 0.5);
+}
+
+.emy-mascot-send,
+.emy-mascot-close {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.emy-mascot-send {
+  right: 10px;
+  top: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d7b52f, #f1d45d);
+  color: #181203;
+  box-shadow: 0 8px 18px rgba(215, 181, 47, 0.24);
+}
+
+.emy-mascot-close {
+  right: 9px;
+  bottom: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.emy-mascot-error {
+  margin: 8px 0 0;
+  color: #fecaca;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.emy-mascot-processing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  color: rgba(248, 250, 252, 0.82);
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+.emy-mascot-spin {
+  animation: emy-mascot-spin 0.9s linear infinite;
+  color: #d7b52f;
+}
+
+.emy-mascot-answer {
+  max-height: 142px;
+  margin: 0;
+  overflow: auto;
+  color: #f8fafc;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+@keyframes emy-mascot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

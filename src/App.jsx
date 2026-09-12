@@ -23,6 +23,7 @@ import MyEvolution from '@/pages/MyEvolution';
 import Profile from '@/pages/Profile';
 import ResetPasswordScreen from '@/components/emy/ResetPasswordScreen';
 import MobileMenuNavigation, { getMenuPageCount, getMenuPageDirection, getMenuPageIndex } from '@/components/emy/MobileMenuNavigation';
+import DesktopMascotPreview from '@/desktop/DesktopMascotPreview';
 
 const CapacitorApp = registerPlugin('App');
 const { Pages, Layout, mainPage } = pagesConfig;
@@ -979,6 +980,7 @@ function App() {
         </Router>
 
         <Toaster />
+        <DesktopMascotPreview />
       </QueryClientProvider>
     </AuthProvider>
   );

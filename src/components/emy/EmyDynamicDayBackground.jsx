@@ -55,16 +55,16 @@ const DAY_DYNAMIC_ASSETS = {
 const CLOUD_LAYOUTS = {
   clear: [],
   normal: [
-    { id: 'n-1', sourceIndex: 0, top: 'clamp(-10px, -1dvh, 0px)', width: 'clamp(124px, 34vw, 154px)', opacity: 1, duration: 196, delay: -68, scale: 0.78 },
+    { id: 'n-1', sourceIndex: 0, top: 'clamp(18px, 3dvh, 30px)', width: 'clamp(116px, 31vw, 144px)', opacity: 1, duration: 196, delay: -68, scale: 0.74 },
     { id: 'n-2', sourceIndex: 1, top: 'clamp(30px, 5.8dvh, 54px)', width: 'clamp(138px, 38vw, 174px)', opacity: 1, duration: 162, delay: -121, scale: 0.88 },
     { id: 'n-3', sourceIndex: 2, top: 'clamp(78px, 11dvh, 104px)', width: 'clamp(108px, 30vw, 138px)', opacity: 1, duration: 212, delay: -18, scale: 0.72 },
     { id: 'n-4', sourceIndex: 0, top: 'clamp(246px, 31dvh, 292px)', width: 'clamp(118px, 32vw, 150px)', opacity: 1, duration: 184, delay: -151, scale: 0.8 },
   ],
   cloudy: [
-    { id: 'c-1', sourceIndex: 0, top: 'clamp(-30px, -4dvh, -10px)', width: 'clamp(186px, 50vw, 238px)', opacity: 1, duration: 210, delay: -58, scale: 0.88 },
-    { id: 'c-2', sourceIndex: 1, top: 'clamp(-2px, 1.5dvh, 20px)', width: 'clamp(212px, 56vw, 268px)', opacity: 1, duration: 176, delay: -54, scale: 0.98 },
-    { id: 'c-3', sourceIndex: 2, top: 'clamp(34px, 6.4dvh, 58px)', width: 'clamp(170px, 46vw, 218px)', opacity: 1, duration: 230, delay: -83, scale: 0.82 },
-    { id: 'c-4', sourceIndex: 0, top: 'clamp(72px, 10dvh, 98px)', width: 'clamp(226px, 60vw, 286px)', opacity: 1, duration: 192, delay: -92, scale: 1 },
+    { id: 'c-1', sourceIndex: 0, top: 'clamp(28px, 4.5dvh, 46px)', width: 'clamp(172px, 46vw, 220px)', opacity: 1, duration: 210, delay: -58, scale: 0.82 },
+    { id: 'c-2', sourceIndex: 1, top: 'clamp(58px, 8dvh, 82px)', width: 'clamp(194px, 51vw, 250px)', opacity: 1, duration: 176, delay: -54, scale: 0.9 },
+    { id: 'c-3', sourceIndex: 2, top: 'clamp(86px, 12dvh, 118px)', width: 'clamp(162px, 43vw, 208px)', opacity: 1, duration: 230, delay: -83, scale: 0.76 },
+    { id: 'c-4', sourceIndex: 0, top: 'clamp(122px, 17dvh, 156px)', width: 'clamp(204px, 54vw, 264px)', opacity: 1, duration: 192, delay: -92, scale: 0.92 },
     { id: 'c-5', sourceIndex: 1, top: 'clamp(114px, 16dvh, 148px)', width: 'clamp(158px, 42vw, 204px)', opacity: 1, duration: 244, delay: -135, scale: 0.78 },
     { id: 'c-6', sourceIndex: 2, top: 'clamp(160px, 21dvh, 202px)', width: 'clamp(196px, 52vw, 248px)', opacity: 1, duration: 220, delay: -143, scale: 0.9 },
     { id: 'c-7', sourceIndex: 0, top: 'clamp(214px, 28dvh, 260px)', width: 'clamp(150px, 40vw, 192px)', opacity: 1, duration: 262, delay: -118, scale: 0.76 },
@@ -73,13 +73,11 @@ const CLOUD_LAYOUTS = {
     { id: 'c-10', sourceIndex: 0, top: 'clamp(388px, 50dvh, 452px)', width: 'clamp(174px, 46vw, 218px)', opacity: 1, duration: 236, delay: -161, scale: 0.82 },
   ],
   rain: [
-    { id: 'r-1', sourceIndex: 0, top: 'clamp(-42px, -5dvh, -18px)', width: 'clamp(330px, 88vw, 408px)', opacity: 1, duration: 190, delay: -57, scale: 1, rainHeight: 'clamp(158px, 27dvh, 232px)' },
-    { id: 'r-2', sourceIndex: 1, top: 'clamp(18px, 4.2dvh, 48px)', width: 'clamp(286px, 76vw, 362px)', opacity: 1, duration: 166, delay: -55, scale: 0.94, rainHeight: 'clamp(150px, 25dvh, 222px)' },
-    { id: 'r-3', sourceIndex: 2, top: 'clamp(76px, 11dvh, 112px)', width: 'clamp(314px, 82vw, 388px)', opacity: 1, duration: 218, delay: -87, scale: 0.98, rainHeight: 'clamp(146px, 24dvh, 214px)' },
-    { id: 'r-4', sourceIndex: 0, top: 'clamp(138px, 18dvh, 180px)', width: 'clamp(250px, 68vw, 326px)', opacity: 1, duration: 202, delay: -101, scale: 0.86, rainHeight: 'clamp(132px, 22dvh, 198px)' },
-    { id: 'r-5', sourceIndex: 1, top: 'clamp(204px, 27dvh, 252px)', width: 'clamp(292px, 78vw, 372px)', opacity: 1, duration: 232, delay: -141, scale: 0.92, rainHeight: 'clamp(142px, 23dvh, 208px)' },
-    { id: 'r-6', sourceIndex: 2, top: 'clamp(278px, 36dvh, 330px)', width: 'clamp(230px, 62vw, 300px)', opacity: 1, duration: 248, delay: -167, scale: 0.8, rainHeight: 'clamp(118px, 19dvh, 178px)' },
-    { id: 'r-7', sourceIndex: 0, top: 'clamp(346px, 44dvh, 402px)', width: 'clamp(264px, 70vw, 338px)', opacity: 1, duration: 214, delay: -96, scale: 0.88, rainHeight: 'clamp(128px, 21dvh, 190px)' },
+    { id: 'r-1', sourceIndex: 0, top: 'clamp(36px, 5.4dvh, 58px)', width: 'clamp(262px, 70vw, 338px)', opacity: 1, duration: 190, delay: -57, scale: 0.88, rainHeight: 'clamp(136px, 22dvh, 198px)' },
+    { id: 'r-2', sourceIndex: 1, top: 'clamp(92px, 12dvh, 122px)', width: 'clamp(252px, 67vw, 322px)', opacity: 1, duration: 166, delay: -55, scale: 0.84, rainHeight: 'clamp(132px, 21dvh, 190px)' },
+    { id: 'r-3', sourceIndex: 2, top: 'clamp(150px, 20dvh, 184px)', width: 'clamp(268px, 71vw, 338px)', opacity: 1, duration: 218, delay: -87, scale: 0.86, rainHeight: 'clamp(126px, 20dvh, 184px)' },
+    { id: 'r-4', sourceIndex: 0, top: 'clamp(214px, 28dvh, 260px)', width: 'clamp(224px, 60vw, 292px)', opacity: 1, duration: 202, delay: -101, scale: 0.76, rainHeight: 'clamp(112px, 18dvh, 166px)', rain: false },
+    { id: 'r-5', sourceIndex: 1, top: 'clamp(298px, 39dvh, 354px)', width: 'clamp(228px, 61vw, 296px)', opacity: 1, duration: 232, delay: -141, scale: 0.78, rainHeight: 'clamp(108px, 18dvh, 162px)', rain: false },
   ],
 };
 
@@ -170,7 +168,7 @@ export default function EmyDynamicDayBackground({
   const baseLayerStyle = BASE_LAYER_STYLES[dayState] || BASE_LAYER_STYLES.afternoon;
   const cloudSources = DAY_DYNAMIC_ASSETS.clouds[weatherState] || DAY_DYNAMIC_ASSETS.clouds.normal;
   const cloudLayouts = CLOUD_LAYOUTS[weatherState] || CLOUD_LAYOUTS.normal;
-  const rainSource = weatherState === 'rain' ? DAY_DYNAMIC_ASSETS.rain.medium : '';
+  const rainSource = weatherState === 'rain' ? DAY_DYNAMIC_ASSETS.rain.soft : '';
   const sunStyle = useMemo(
     () => getSunStyle(dayState, periodProgress, reducedMotion),
     [dayState, periodProgress, reducedMotion]
@@ -183,6 +181,11 @@ export default function EmyDynamicDayBackground({
   const renderDynamicSceneLayer = () => (
     <div
       className="absolute inset-0 overflow-hidden"
+      style={{
+        pointerEvents: 'none',
+        contain: 'paint',
+        transform: 'translateZ(0)',
+      }}
     >
       <div className="absolute inset-0">
         {skySources.map((src, index) => (
@@ -194,6 +197,7 @@ export default function EmyDynamicDayBackground({
             draggable="false"
             style={{
               opacity: index === skyIndex ? 1 : 0,
+              pointerEvents: 'none',
               transition: reducedMotion ? 'none' : 'opacity 900ms ease',
             }}
           />
@@ -207,6 +211,7 @@ export default function EmyDynamicDayBackground({
         draggable="false"
         style={{
           ...sunStyle,
+          pointerEvents: 'none',
           filter: 'drop-shadow(0 0 18px rgba(255,214,94,0.46))',
         }}
       />
@@ -218,11 +223,15 @@ export default function EmyDynamicDayBackground({
         draggable="false"
         style={{
           ...moonStyle,
+          pointerEvents: 'none',
           filter: 'drop-shadow(0 0 16px rgba(196,213,255,0.34))',
         }}
       />
 
-      <div className="absolute inset-0 z-[3] overflow-hidden">
+      <div
+        className="absolute inset-0 z-[4] overflow-hidden"
+        style={{ pointerEvents: 'none', transform: 'translateZ(0)' }}
+      >
         {cloudLayouts.map((profile) => {
           const src = cloudSources[profile.sourceIndex % Math.max(cloudSources.length, 1)];
 
@@ -241,6 +250,7 @@ export default function EmyDynamicDayBackground({
                   ? 'none'
                   : `emy-day-cloud-drift ${profile.duration}s linear infinite`,
                 animationDelay: reducedMotion ? undefined : `${profile.delay}s`,
+                pointerEvents: 'none',
                 willChange: reducedMotion ? undefined : 'transform',
               }}
             >
@@ -250,15 +260,13 @@ export default function EmyDynamicDayBackground({
                 className="relative z-[2] block w-full select-none"
                 draggable="false"
                 style={{
-                  filter: weatherState === 'rain'
-                    ? 'drop-shadow(0 12px 18px rgba(10,14,24,0.30))'
-                    : undefined,
+                  pointerEvents: 'none',
                 }}
               />
 
-              {weatherState === 'rain' && (
+              {weatherState === 'rain' && profile.rain !== false && (
                 <img
-                  src={DAY_DYNAMIC_ASSETS.rain.medium}
+                  src={DAY_DYNAMIC_ASSETS.rain.soft}
                   alt=""
                   className="absolute z-[1] select-none"
                   draggable="false"
@@ -268,12 +276,11 @@ export default function EmyDynamicDayBackground({
                     width: '82%',
                     height: profile.rainHeight,
                     objectFit: 'cover',
-                    opacity: 1,
-                    filter: 'saturate(0.68) brightness(0.84) contrast(1.22)',
+                    opacity: 0.76,
+                    pointerEvents: 'none',
                     maskImage: 'linear-gradient(180deg, transparent 0%, #000 9%, #000 88%, transparent 100%)',
                     WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 9%, #000 88%, transparent 100%)',
                     animation: reducedMotion ? 'none' : 'emy-day-rain-fall 1.45s linear infinite',
-                    willChange: reducedMotion ? undefined : 'transform',
                   }}
                 />
               )}
@@ -284,21 +291,22 @@ export default function EmyDynamicDayBackground({
 
       {rainSource && (
         <div
-          className="absolute inset-0 z-[4] overflow-hidden"
+          className="absolute inset-0 z-[3] overflow-hidden"
           style={{
-            opacity: 0.44,
+            opacity: 0.22,
             mixBlendMode: 'normal',
+            pointerEvents: 'none',
+            transform: 'translateZ(0)',
           }}
         >
           <img
             src={rainSource}
             alt=""
-            className="absolute inset-0 h-[110%] w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover"
             draggable="false"
             style={{
-              filter: 'saturate(0.68) brightness(0.76) contrast(1.14)',
+              pointerEvents: 'none',
               animation: reducedMotion ? 'none' : 'emy-day-rain-fall 1.9s linear infinite',
-              willChange: reducedMotion ? undefined : 'transform',
             }}
           />
         </div>
@@ -312,6 +320,7 @@ export default function EmyDynamicDayBackground({
         style={{
           objectPosition: baseLayerStyle.objectPosition,
           transform: baseLayerStyle.transform,
+          pointerEvents: 'none',
           maskImage: BASE_LAYER_MASK,
           WebkitMaskImage: BASE_LAYER_MASK,
           transition: reducedMotion ? 'none' : 'opacity 520ms ease, transform 520ms ease',
@@ -326,7 +335,13 @@ export default function EmyDynamicDayBackground({
       className="absolute inset-0 overflow-hidden md:hidden"
       data-emy-day-state={dayState}
       data-emy-weather-state={weatherState}
-      style={{ pointerEvents: 'none', zIndex: 0 }}
+      style={{
+        pointerEvents: 'none',
+        zIndex: 0,
+        isolation: 'isolate',
+        contain: 'paint',
+        transform: 'translateZ(0)',
+      }}
     >
       <style>
         {`

@@ -45,9 +45,9 @@ const EYE_CLOSED_LAYERS = {
 };
 const IRIS_LAYERS = new Set(['olho-principal-esq-iris.png', 'olho-principal-dir-iris.png']);
 const MOBILE_LOOK_ORIGIN = { x: 0.5, y: 0.42 };
-const MOBILE_LOOK_RANGE = { x: 0.48, y: 0.44 };
-const MOBILE_IRIS_LOOK_LIMIT = { x: 0.34, y: 0.24 };
-const MOBILE_FACE_LOOK_LIMIT = { x: 0.42, y: 0.3 };
+const MOBILE_LOOK_RANGE = { x: 0.54, y: 0.58 };
+const MOBILE_IRIS_LOOK_LIMIT = { x: 0.25, y: 0.13 };
+const MOBILE_FACE_LOOK_LIMIT = { x: 0.3, y: 0.18 };
 const MOUTH_SHAPES = {
   CLOSED: 'closed',
   OPEN: 'open',
@@ -399,9 +399,9 @@ function isPointInsideHitArea(point, rect, area) {
 }
 
 const MOBILE_BODY_REACTION_ZONES = [
-  { left: 0.36, right: 0.64, top: 0.4, bottom: 0.56 },
-  { left: 0.24, right: 0.76, top: 0.56, bottom: 0.76 },
-  { left: 0.17, right: 0.83, top: 0.76, bottom: 0.98 },
+  { left: 0.32, right: 0.68, top: 0.36, bottom: 0.55 },
+  { left: 0.2, right: 0.8, top: 0.55, bottom: 0.78 },
+  { left: 0.14, right: 0.86, top: 0.78, bottom: 0.98 },
 ];
 
 function isPointInsideMobileBodyReactionZones(point, rect) {
@@ -618,6 +618,7 @@ export default function EmyLive2DCharacter({
   onBodyInteract = null,
   externalLookTarget = null,
   onMobileEyeTrackingMove = null,
+  layoutModeOverride = null,
   className = '',
   style = {},
 }) {
@@ -667,7 +668,8 @@ export default function EmyLive2DCharacter({
   const playDragStartRef = useRef({ x: 0, y: 0 });
   const bodyInteractEnabledRef = useRef(bodyInteractEnabled);
   const onBodyInteractRef = useRef(onBodyInteract);
-  const [layoutMode, setLayoutMode] = useState(getViewportLayoutMode);
+  const [viewportLayoutMode, setViewportLayoutMode] = useState(getViewportLayoutMode);
+  const layoutMode = layoutModeOverride || viewportLayoutMode;
   const [dayState, setDayState] = useState(getActiveEmyDayState);
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
   const [playDragOffset, setPlayDragOffset] = useState({ x: 0, y: 0, active: false });
@@ -902,7 +904,7 @@ export default function EmyLive2DCharacter({
     const syncLayoutMode = () => {
       const nextMode = mediaQuery.matches ? 'mobile' : 'desktop';
 
-      setLayoutMode((currentMode) => {
+      setViewportLayoutMode((currentMode) => {
         if (currentMode === nextMode) return currentMode;
         return nextMode;
       });
@@ -1449,7 +1451,7 @@ export default function EmyLive2DCharacter({
   useEffect(() => {
     const mouseFollowEnabled = isMouseFollowEnabled(layoutMode) && !poseLookLocked;
     const clickLookEnabled = isClickLookEnabled(layoutMode) && !poseLookLocked;
-    const externalLookEnabled = layoutMode === 'mobile' && (externalLookTargetActive || !poseLookLocked);
+    const externalLookEnabled = externalLookTargetActive || (layoutMode === 'mobile' && !poseLookLocked);
 
     if (typeof window === 'undefined' || (!mouseFollowEnabled && !clickLookEnabled && !externalLookEnabled)) {
       mouseTargetRef.current = { x: 0, y: 0 };
@@ -1761,6 +1763,7 @@ export default function EmyLive2DCharacter({
         className={className}
         data-emy-no-feed-swipe="true"
         data-emy-character-look-disabled="true"
+        data-emy-live2d-character="true"
         style={{
           position: 'absolute',
           pointerEvents: 'auto',

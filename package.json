@@ -9,7 +9,11 @@
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p ./jsconfig.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "mascot:dev": "tauri dev",
+    "mascot:build": "tauri build"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.0",
@@ -51,6 +55,9 @@
     "@stripe/stripe-js": "^5.2.0",
     "@supabase/supabase-js": "^2.99.3",
     "@tanstack/react-query": "^5.84.1",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-autostart": "^2.5.1",
+    "@tauri-apps/plugin-global-shortcut": "^2.3.2",
     "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -86,6 +93,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
+    "@tauri-apps/cli": "^2.11.4",
     "@types/node": "^22.13.5",
     "@types/react": "^18.2.66",
     "@types/react-dom": "^18.2.22",

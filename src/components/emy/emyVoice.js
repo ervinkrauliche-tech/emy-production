@@ -95,7 +95,12 @@ export async function speakEmy(
       if (import.meta.env.DEV) {
         console.log('[emyVoice] audio started');
       }
-      onStart?.();
+      onStart?.({
+        audioElement: activeAudio,
+        durationMs: Number.isFinite(activeAudio?.duration)
+          ? activeAudio.duration * 1000
+          : 0,
+      });
     };
 
     const handleEnded = () => {

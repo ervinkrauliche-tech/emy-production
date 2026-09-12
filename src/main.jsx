@@ -1,7 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
-import App from '@/App.jsx'
 import '@/index.css'
 
 const isNativePlatform = Capacitor.isNativePlatform()
@@ -12,6 +11,18 @@ document.documentElement.classList.toggle('is-android', nativePlatform === 'andr
 document.body.classList.toggle('is-capacitor', isNativePlatform)
 document.body.classList.toggle('is-android', nativePlatform === 'android')
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <App />
-)
+const isDesktopMascot = new URLSearchParams(window.location.search).get('mascot') === '1'
+const root = ReactDOM.createRoot(document.getElementById('root'))
+
+if (isDesktopMascot) {
+  Promise.all([
+    import('@/desktop/DesktopMascotApp.jsx'),
+    import('@/desktop/desktopMascot.css'),
+  ]).then(([{ default: DesktopMascotApp }]) => {
+    root.render(<DesktopMascotApp />)
+  })
+} else {
+  import('@/App.jsx').then(({ default: App }) => {
+    root.render(<App />)
+  })
+}
