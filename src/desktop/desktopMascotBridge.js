@@ -25,6 +25,11 @@ function emitMascotEvent(name, detail = {}) {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
 
+function logMascotDevError(label, error) {
+  if (!import.meta.env.DEV) return;
+  console.warn(label, error?.message || error);
+}
+
 function normalizePreferences(rawPrefs = {}) {
   return {
     ...DEFAULT_PREFS,
@@ -100,6 +105,18 @@ async function loadTauriWindowApi() {
   return { ...webviewWindowApi, ...windowApi };
 }
 
+async function invokeNativeMascotCommand(command, payload = {}) {
+  if (!isTauriRuntime()) return null;
+
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke(command, payload);
+  } catch (error) {
+    logMascotDevError(`[DesktopMascot] comando nativo falhou: ${command}`, error);
+    return null;
+  }
+}
+
 async function loadAutostartApi() {
   if (!isTauriRuntime()) return null;
   return import('@tauri-apps/plugin-autostart');
@@ -140,6 +157,33 @@ async function getTauriMascotWindow() {
   return tauriApi.WebviewWindow.getByLabel(MASCOT_WINDOW_LABEL);
 }
 
+async function showNativeMascotWindow(preferences) {
+  const status = await invokeNativeMascotCommand('show_mascot_window', {
+    alwaysOnTop: Boolean(preferences.mascotAlwaysOnTop),
+  });
+
+  if (!status?.opened && !status?.visible) return false;
+
+  emitMascotEvent(MASCOT_STATUS_EVENT, {
+    mascotOpen: true,
+    native: true,
+    nativeAvailable: true,
+  });
+  return true;
+}
+
+async function hideNativeMascotWindow() {
+  const status = await invokeNativeMascotCommand('hide_mascot_window');
+  if (!status || status.opened || status.visible) return false;
+
+  emitMascotEvent(MASCOT_STATUS_EVENT, {
+    mascotOpen: false,
+    native: true,
+    nativeAvailable: true,
+  });
+  return true;
+}
+
 async function showTauriMascot(preferences) {
   const tauriApi = await loadTauriWindowApi();
   if (!tauriApi) return false;
@@ -157,8 +201,17 @@ async function showTauriMascot(preferences) {
     });
   }
 
-  await mascotWindow.setAlwaysOnTop(Boolean(preferences.mascotAlwaysOnTop)).catch(() => {});
-  await mascotWindow.show().catch(() => {});
+  await mascotWindow.setAlwaysOnTop(Boolean(preferences.mascotAlwaysOnTop)).catch((error) => {
+    logMascotDevError('[DesktopMascot] nao consegui atualizar always-on-top', error);
+  });
+
+  try {
+    await mascotWindow.show();
+  } catch (error) {
+    logMascotDevError('[DesktopMascot] nao consegui mostrar a janela', error);
+    return false;
+  }
+
   emitMascotEvent(MASCOT_STATUS_EVENT, { mascotOpen: true, native: true, nativeAvailable: true });
   return true;
 }
@@ -184,6 +237,9 @@ export async function showDesktopMascot() {
     mascotHasActivated: true,
   });
 
+  const nativeCommandShown = await showNativeMascotWindow(preferences);
+  if (nativeCommandShown) return { native: true, opened: true };
+
   const nativeShown = await showTauriMascot(preferences);
   if (nativeShown) return { native: true, opened: true };
 
@@ -192,6 +248,11 @@ export async function showDesktopMascot() {
 
 export async function hideDesktopMascot() {
   writeDesktopMascotPreferences({ mascotEnabled: false });
+
+  if (isTauriRuntime()) {
+    const nativeCommandHidden = await hideNativeMascotWindow();
+    if (nativeCommandHidden) return { native: true, opened: false };
+  }
 
   const mascotWindow = await getTauriMascotWindow();
   if (mascotWindow) {
