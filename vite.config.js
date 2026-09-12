@@ -11,6 +11,9 @@ export default defineConfig({
     },
   },
   server: {
+    watch: {
+      ignored: ['**/src-tauri/target/**'],
+    },
     proxy: {
       '/__emy_dev_agent': {
         target: 'http://127.0.0.1:8765',
