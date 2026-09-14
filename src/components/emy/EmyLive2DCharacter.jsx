@@ -1,7 +1,7 @@
 const MOBILE_EYE_LONG_PRESS_MS = 180;
 const MOBILE_EYE_LONG_PRESS_MOVE_TOLERANCE = 10;
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EMY_DAY_STATE_OVERRIDE_EVENT,
   EMY_DAY_STATE_UPDATE_MS,
@@ -10,11 +10,13 @@ import {
 } from './emyDayState';
 import { emyLive2DModel } from './emyLive2DModel';
 import EmyStateSymbol from './EmyStateSymbol';
+import { createPngPoseAssetLoader } from './emyPngPoseAssets';
 
 const MOBILE_LAYOUT_QUERY = '(max-width: 767px)';
 const EMY_PHYSICAL_REACT_EVENT = 'emy:physical-react';
 const EMY_MENU_SWIPE_PROGRESS_EVENT = 'emy-menu-swipe-progress';
 const EMY_MENU_SWIPE_SETTLE_EVENT = 'emy-menu-swipe-settle';
+const EMY_MASCOT_DRAG_EVENT = 'emy:mascot-drag';
 const FACE_TOUCH_REACTION_MS = 420;
 const BODY_TOUCH_REACTION_MS = 180;
 const BODY_TOUCH_REACTION_RESET_MS = 420;
@@ -48,6 +50,8 @@ const MOBILE_LOOK_ORIGIN = { x: 0.5, y: 0.42 };
 const MOBILE_LOOK_RANGE = { x: 0.54, y: 0.58 };
 const MOBILE_IRIS_LOOK_LIMIT = { x: 0.25, y: 0.13 };
 const MOBILE_FACE_LOOK_LIMIT = { x: 0.3, y: 0.18 };
+const MASCOT_IRIS_LOOK_LIMIT = { x: 0.38, up: 0.34, down: 0.22 };
+const MASCOT_FACE_LOOK_LIMIT = { x: 0.46, up: 0.38, down: 0.26 };
 const MOUTH_SHAPES = {
   CLOSED: 'closed',
   OPEN: 'open',
@@ -119,6 +123,7 @@ function isHairPhysicsEnabled(mode) {
   const hairPhysics = emyLive2DModel.pngRemix?.hairPhysics;
   const modes = hairPhysics?.modes || [];
 
+  if (mode === 'mascotPreview') return Boolean(hairPhysics?.mascotEnabled);
   if (!hairPhysics?.enabled) return false;
   if (!modes.length) return true;
 
@@ -196,6 +201,8 @@ function getLayerMouseFollowTransform(layer, mouseOffset, layoutMode, allowAllMo
   const modeMultiplier = Number(
     layoutMode === 'mobile'
       ? mouseFollow?.mobileMotionMultiplier ?? 1
+      : layoutMode === 'mascotPreview'
+        ? mouseFollow?.mascotPreviewMotionMultiplier ?? mouseFollow?.desktopMotionMultiplier ?? 1
       : mouseFollow?.desktopMotionMultiplier ?? 1,
   );
   const shouldApplyFollow =
@@ -206,7 +213,11 @@ function getLayerMouseFollowTransform(layer, mouseOffset, layoutMode, allowAllMo
       !mobileLayers.includes(layer)
     );
 
-  const layerFollow = shouldApplyFollow ? mouseFollow?.layers?.[layer] : null;
+  const baseLayerFollow = shouldApplyFollow ? mouseFollow?.layers?.[layer] : null;
+  const modeLayerFollow = shouldApplyFollow ? mouseFollow?.modeLayers?.[layoutMode]?.[layer] : null;
+  const layerFollow = baseLayerFollow || modeLayerFollow
+    ? { ...(baseLayerFollow || {}), ...(modeLayerFollow || {}) }
+    : null;
 
   if (!layerFollow) return undefined;
 
@@ -229,6 +240,8 @@ function getLayerIdleMotionStyle(layer, layoutMode, index) {
   const multiplier = Number(
     layoutMode === 'mobile'
       ? idleMotion.mobileMultiplier ?? 1
+      : layoutMode === 'mascotPreview'
+        ? idleMotion.mascotPreviewMultiplier ?? idleMotion.desktopMultiplier ?? 1
       : idleMotion.desktopMultiplier ?? 1,
   );
   const x = Number(layerMotion.x || 0) * multiplier;
@@ -260,8 +273,10 @@ function getLayerHairPhysicsTransform(layer, hairOffset, layoutMode) {
   const layerPhysics = hairPhysics?.layers?.[layer];
 
   if (!layerPhysics) return undefined;
+  if (layoutMode === 'mascotPreview' && !/^(cabelo|franja)-/.test(layer)) return undefined;
 
-  const lateralOffset = Number(hairOffset.x || 0);
+  const multiplier = layoutMode === 'mascotPreview' ? Number(hairPhysics.mascotMultiplier || 1) : 1;
+  const lateralOffset = Number(hairOffset.x || 0) * multiplier;
   const verticalOffset = Number(hairOffset.y || 0);
   const x = lateralOffset * Number(layerPhysics.x || 0);
   const y =
@@ -349,6 +364,15 @@ function getMobileViewportLookTarget(point) {
 }
 
 function getSafeLayerMouseOffset(layer, mouseOffset, layoutMode) {
+  if (layoutMode === 'mascotPreview') {
+    const limit = IRIS_LAYERS.has(layer) ? MASCOT_IRIS_LOOK_LIMIT : MASCOT_FACE_LOOK_LIMIT;
+
+    return {
+      x: clamp(mouseOffset.x, -limit.x, limit.x),
+      y: clamp(mouseOffset.y, -limit.up, limit.down),
+    };
+  }
+
   if (layoutMode !== 'mobile') return mouseOffset;
 
   const limit = IRIS_LAYERS.has(layer) ? MOBILE_IRIS_LOOK_LIMIT : MOBILE_FACE_LOOK_LIMIT;
@@ -691,6 +715,8 @@ export default function EmyLive2DCharacter({
   const [mouthShape, setMouthShape] = useState(MOUTH_SHAPES.CLOSED);
   const [poseLookActive, setPoseLookActive] = useState(false);
   const [characterSize, setCharacterSize] = useState({ width: 0, height: 0 });
+  const [loadedMascotPose, setLoadedMascotPose] = useState(null);
+  const loadMascotPose = useMemo(() => createPngPoseAssetLoader(), []);
   const pngRemix = emyLive2DModel.pngRemix;
   const dayStateConfig = getEmyDayStateConfig(pngRemix, dayState);
   const layout = getPngRemixLayout(layoutMode);
@@ -707,9 +733,15 @@ export default function EmyLive2DCharacter({
     playDragOffset,
   );
   const wholeBodyReactionTransform = getWholeBodyReactionTransform(bodyReaction);
-  const normalizedPoseState = normalizePoseState(poseState);
+  const requestedPoseConfig = getPngRemixPoseConfig(dayStateConfig, poseState);
+  const renderedPoseState = layoutMode === 'mascotPreview'
+    ? loadedMascotPose?.poseState || 'default'
+    : poseState;
+  const normalizedPoseState = normalizePoseState(renderedPoseState);
   const poseLookLocked = normalizedPoseState === 'thinking' || normalizedPoseState === 'idea';
-  const poseConfig = getPngRemixPoseConfig(dayStateConfig, poseState);
+  const poseConfig = layoutMode === 'mascotPreview'
+    ? loadedMascotPose?.config || getPngRemixPoseConfig(dayStateConfig, 'default')
+    : requestedPoseConfig;
   const mouthShapes = getPngRemixMouthShapes(pngRemix);
   const activeMouthShape = speaking
     ? mouthShape
@@ -722,11 +754,11 @@ export default function EmyLive2DCharacter({
     y: clamp(mouseOffset.y + poseLookOffset.y, -1, 1),
   };
   const bodyLayer = poseConfig.body;
-  const accessoryLayer = getPngRemixAccessoryLayer(pngRemix, poseState, emyMode);
+  const accessoryLayer = getPngRemixAccessoryLayer(pngRemix, renderedPoseState, emyMode);
   const pngRemixLayers = pngRemix?.enabled
     ? [
       ...(pngRemix.layers?.back || []).map((layer) => ({ layer, visible: true })),
-      { layer: bodyLayer, visible: true },
+      { layer: bodyLayer, visible: true, slot: 'body' },
       { layer: accessoryLayer, visible: true },
       ...(pngRemix.layers?.face || []).map((layer) => ({ layer, visible: true })),
       ...(pngRemix.layers?.eyesOpen || []).map((layer) => ({
@@ -748,6 +780,26 @@ export default function EmyLive2DCharacter({
     : [];
 
   useEffect(() => {
+    if (layoutMode !== 'mascotPreview') return undefined;
+    let cancelled = false;
+    const layers = [
+      requestedPoseConfig.body,
+      ...(requestedPoseConfig.frontLayers || []),
+      ...(requestedPoseConfig.overlayLayers || []),
+      getPngRemixAccessoryLayer(pngRemix, poseState, emyMode),
+    ];
+    // Keep the current body and arms together until the next pose is decoded.
+    loadMascotPose(pngRemix.basePath, layers).then((sources) => {
+      if (!cancelled) setLoadedMascotPose({ config: requestedPoseConfig, poseState, sources });
+    }).catch(() => {
+      // Retain the last complete pose if the asset server is unavailable.
+    });
+    return () => { cancelled = true; };
+  }, [layoutMode, requestedPoseConfig, pngRemix, poseState, emyMode, loadMascotPose]);
+
+  useEffect(() => () => loadMascotPose.dispose(), [loadMascotPose]);
+
+  useEffect(() => {
     bodyInteractEnabledRef.current = bodyInteractEnabled;
     onBodyInteractRef.current = onBodyInteract;
   }, [bodyInteractEnabled, onBodyInteract]);
@@ -758,6 +810,7 @@ export default function EmyLive2DCharacter({
         x: externalLookTarget.x,
         y: externalLookTarget.y,
         intensity: externalLookTarget.intensity,
+        normalized: Boolean(externalLookTarget.normalized),
       };
       return;
     }
@@ -768,6 +821,7 @@ export default function EmyLive2DCharacter({
     externalLookTarget?.x,
     externalLookTarget?.y,
     externalLookTarget?.intensity,
+    externalLookTarget?.normalized,
   ]);
 
   const notifyBodyInteract = () => {
@@ -957,12 +1011,13 @@ export default function EmyLive2DCharacter({
 
   useEffect(() => {
     if (!pngRemix?.enabled || typeof window === 'undefined') return;
+    if (layoutMode === 'mascotPreview') return;
 
     getPreloadPngRemixLayers(pngRemix).forEach((layer) => {
       const image = new Image();
       image.src = `${pngRemix.basePath}/${layer}`;
     });
-  }, [pngRemix?.enabled]);
+  }, [pngRemix?.enabled, layoutMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -1297,12 +1352,29 @@ export default function EmyLive2DCharacter({
       resetHairPhysics(swipeProgress);
     };
 
+    const handleMascotDrag = (event) => {
+      if (layoutMode !== 'mascotPreview' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const progress = clamp(Number(event.detail?.progress) || 0, -0.7, 0.7);
+      if (!event.detail?.active) {
+        resetHairPhysics(progress);
+        return;
+      }
+      if (hairPhysicsReleaseTimeoutRef.current) {
+        window.clearTimeout(hairPhysicsReleaseTimeoutRef.current);
+        hairPhysicsReleaseTimeoutRef.current = 0;
+      }
+      setHairPhysicsOffset({ x: progress, y: 0, active: true, smooth: true });
+      hairPhysicsReleaseTimeoutRef.current = window.setTimeout(() => resetHairPhysics(progress), 120);
+    };
+
     window.addEventListener(EMY_MENU_SWIPE_PROGRESS_EVENT, handleSwipeProgress);
     window.addEventListener(EMY_MENU_SWIPE_SETTLE_EVENT, handleSwipeSettle);
+    if (layoutMode === 'mascotPreview') window.addEventListener(EMY_MASCOT_DRAG_EVENT, handleMascotDrag);
 
     return () => {
       window.removeEventListener(EMY_MENU_SWIPE_PROGRESS_EVENT, handleSwipeProgress);
       window.removeEventListener(EMY_MENU_SWIPE_SETTLE_EVENT, handleSwipeSettle);
+      window.removeEventListener(EMY_MASCOT_DRAG_EVENT, handleMascotDrag);
 
       if (hairPhysicsReleaseTimeoutRef.current) {
         window.clearTimeout(hairPhysicsReleaseTimeoutRef.current);
@@ -1468,7 +1540,11 @@ export default function EmyLive2DCharacter({
 
     let rafId = 0;
     let running = true;
-    const smoothing = Number(pngRemix?.mouseFollow?.smoothing || 0.16);
+    const smoothing = Number(
+      pngRemix?.mouseFollow?.smoothingByMode?.[layoutMode] ??
+        pngRemix?.mouseFollow?.smoothing ??
+        0.16,
+    );
     const clickHoldMs = Number(pngRemix?.mouseFollow?.clickLook?.holdMs || 2100);
 
     const getPointerTarget = (event, point = getEventClientPoint(event)) => {
@@ -1480,14 +1556,19 @@ export default function EmyLive2DCharacter({
       const lookOriginConfig = pngRemix?.mouseFollow?.lookOrigin?.[layoutMode] ||
         pngRemix?.mouseFollow?.lookOrigin ||
         {};
+      const lookRangeConfig = pngRemix?.mouseFollow?.lookRange?.[layoutMode] ||
+        pngRemix?.mouseFollow?.lookRange ||
+        {};
       const originXRatio = Number(lookOriginConfig.x ?? 0.5);
       const originYRatio = Number(lookOriginConfig.y ?? 0.24);
+      const rangeXRatio = Number(lookRangeConfig.x ?? 0.45);
+      const rangeYRatio = Number(lookRangeConfig.y ?? 0.45);
       const originX = rect ? rect.left + rect.width * originXRatio : window.innerWidth / 2;
       const originY = rect ? rect.top + rect.height * originYRatio : window.innerHeight / 2;
 
       return {
-        x: clamp((point.clientX - originX) / Math.max(window.innerWidth * 0.45, 1), -1, 1),
-        y: clamp((point.clientY - originY) / Math.max(window.innerHeight * 0.45, 1), -1, 1),
+        x: clamp((point.clientX - originX) / Math.max(window.innerWidth * rangeXRatio, 1), -1, 1),
+        y: clamp((point.clientY - originY) / Math.max(window.innerHeight * rangeYRatio, 1), -1, 1),
       };
     };
 
@@ -1655,10 +1736,15 @@ export default function EmyLive2DCharacter({
       const externalPoint = externalLookTargetRef.current;
       const externalTarget = externalPoint
         ? (() => {
-          const target = getPointerTarget(null, {
-            clientX: externalPoint.x,
-            clientY: externalPoint.y,
-          });
+          const target = externalPoint.normalized
+            ? {
+                x: clamp(externalPoint.x, -1, 1),
+                y: clamp(externalPoint.y, -1, 1),
+              }
+            : getPointerTarget(null, {
+                clientX: externalPoint.x,
+                clientY: externalPoint.y,
+              });
           const intensity = Number(externalPoint.intensity ?? 1);
 
           return target
@@ -1797,7 +1883,7 @@ export default function EmyLive2DCharacter({
           }
         `}
         </style>
-        {pngRemixLayers.map(({ layer, visible }, index) => (
+        {pngRemixLayers.map(({ layer, visible, slot }, index) => (
           (() => {
             const fixedOffsetTransform = getLayerFixedOffsetTransform(layer);
             const alignmentTransform = getLayerAlignmentTransform(layer, characterSize, poseConfig);
@@ -1836,7 +1922,7 @@ export default function EmyLive2DCharacter({
 
             return (
               <span
-                key={layer}
+                key={layoutMode === 'mascotPreview' ? slot || layer : layer}
                 aria-hidden="true"
                 style={{
                   position: 'absolute',
@@ -1857,10 +1943,19 @@ export default function EmyLive2DCharacter({
               >
                 <img
                   alt=""
-                  src={`${pngRemix.basePath}/${layer}`}
+                  src={layoutMode === 'mascotPreview' && loadedMascotPose?.sources?.[layer]
+                    ? loadedMascotPose.sources[layer]
+                    : `${pngRemix.basePath}/${layer}`}
+                  data-emy-layer={layer}
                   draggable="false"
                   loading="eager"
                   decoding="sync"
+                  onError={layoutMode === 'mascotPreview'
+                    ? (event) => { event.currentTarget.style.visibility = 'hidden'; }
+                    : undefined}
+                  onLoad={layoutMode === 'mascotPreview'
+                    ? (event) => { event.currentTarget.style.visibility = ''; }
+                    : undefined}
                   style={{
                     position: 'absolute',
                     inset: 0,
@@ -1876,8 +1971,8 @@ export default function EmyLive2DCharacter({
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
                     userSelect: 'none',
-                    backfaceVisibility: 'hidden',
-                    WebkitBackfaceVisibility: 'hidden',
+                    backfaceVisibility: layoutMode === 'mascotPreview' ? undefined : 'hidden',
+                    WebkitBackfaceVisibility: layoutMode === 'mascotPreview' ? undefined : 'hidden',
                     ...idleMotionStyle,
                   }}
                 />

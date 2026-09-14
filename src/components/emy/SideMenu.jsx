@@ -2140,18 +2140,18 @@ function MascotProfilePanel({
         className="mb-2.5 flex w-full items-center justify-center gap-2 rounded-[15px] px-3 py-2.5 text-[12.5px] font-bold"
         style={{
           minHeight: 42,
-          color: !canUseMascot ? '#8E95A8' : isActive ? '#F5F7FB' : '#1B1605',
+          color: !canUseMascot ? '#8E95A8' : isActive ? '#9EF0BD' : '#DDE2EC',
           background: !canUseMascot
             ? 'rgba(255,255,255,0.030)'
             : isActive
-            ? 'rgba(255,255,255,0.045)'
-            : 'linear-gradient(135deg, #D4AF37, #F0D765)',
+            ? 'rgba(48,209,120,0.10)'
+            : 'rgba(255,255,255,0.045)',
           border: !canUseMascot
             ? '1px solid rgba(255,255,255,0.055)'
             : isActive
-            ? '1px solid rgba(255,255,255,0.075)'
-            : '1px solid rgba(255,231,139,0.32)',
-          boxShadow: canUseMascot && !isActive ? '0 12px 24px rgba(212,175,55,0.16)' : 'none',
+            ? '1px solid rgba(48,209,120,0.20)'
+            : '1px solid rgba(255,255,255,0.075)',
+          boxShadow: canUseMascot && isActive ? '0 10px 22px rgba(48,209,120,0.10)' : 'none',
           cursor: canUseMascot ? 'pointer' : 'not-allowed',
         }}
         disabled={busy === 'toggle' || !canUseMascot}
@@ -3078,16 +3078,16 @@ function DesktopMinimalRail({
           </div>
 
           {mascotCanShow && mascotPrefs.mascotHasActivated && (
-            <div className="absolute left-0 right-0 bottom-[126px] flex justify-center">
+            <div className="absolute left-0 right-0 bottom-[124px] flex justify-center">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
                 onClick={handleToggleMascot}
-                className="w-8 h-8 rounded-full flex items-center justify-center"
+                className="w-8 h-8 flex items-center justify-center"
                 style={{
-                  background: mascotIsOpen ? 'rgba(212,175,55,0.10)' : 'transparent',
-                  border: mascotIsOpen ? '1px solid rgba(212,175,55,0.18)' : 'none',
-                  color: mascotIsOpen ? '#D4AF37' : '#E8EAF0',
+                  background: 'transparent',
+                  border: 'none',
+                  color: mascotIsOpen ? '#3DDC84' : '#8E95A8',
                 }}
                 aria-label={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
                 title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
@@ -3099,7 +3099,7 @@ function DesktopMinimalRail({
             </div>
           )}
 
-          <div className="absolute left-0 right-0 bottom-7 flex justify-center">
+          <div className="absolute left-0 right-0 bottom-[40px] flex justify-center">
             <motion.button
               type="button"
               whileTap={{ scale: 0.9 }}
@@ -3256,44 +3256,113 @@ function DesktopMinimalRail({
             }}
           >
             <div
-              className="flex flex-col gap-0.5"
+              className="flex flex-col gap-1"
               style={{
                 borderTop: '1px solid rgba(255,255,255,0.035)',
-              paddingTop: 8,
+                paddingTop: 8,
               }}
             >
               {mascotCanShow && mascotPrefs.mascotHasActivated && (
-                <EmySideRow
-                  icon={mascotIsOpen ? EyeOff : Bot}
-                  title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
-                  subtitle="Mascote da Emy"
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.985 }}
                   onClick={handleToggleMascot}
-                  right={false}
-                />
+                  className="flex w-full items-center gap-2.5 px-1.5 py-2 text-left"
+                  style={{
+                    minHeight: 42,
+                    background: 'transparent',
+                    border: 'none',
+                    boxShadow: 'none',
+                    color: '#F5F7FB',
+                  }}
+                  aria-label={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+                  title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+                >
+                  <span
+                    className="flex h-7 w-7 flex-shrink-0 items-center justify-center"
+                    style={{
+                      color: mascotIsOpen ? '#3DDC84' : '#8E95A8',
+                    }}
+                  >
+                    <AnimatedSideMenuIcon>
+                      {mascotIsOpen ? <EyeOff size={15} strokeWidth={2.1} /> : <Bot size={15} strokeWidth={2.1} />}
+                    </AnimatedSideMenuIcon>
+                  </span>
+
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-bold leading-tight">
+                      Mascote
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] leading-tight" style={{ color: '#7E879A' }}>
+                      {mascotIsOpen ? 'Visível no desktop' : 'Mostrar no desktop'}
+                    </span>
+                  </span>
+
+                  <span className="flex h-[42px] w-[42px] flex-shrink-0 items-center justify-center">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{
+                        background: mascotIsOpen ? '#3DDC84' : '#737B8D',
+                        boxShadow: mascotIsOpen ? '0 0 10px rgba(48,209,120,0.34)' : 'none',
+                      }}
+                    />
+                  </span>
+                </motion.button>
               )}
 
-              <EmySideRow
-                icon={UserRound}
-                iconNode={
+              <div className="flex items-center gap-2">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => setProfileMenuOpen((open) => !open)}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5 py-2 text-left"
+                  style={{
+                    minHeight: 42,
+                    background: 'transparent',
+                    border: 'none',
+                    boxShadow: 'none',
+                    color: '#F5F7FB',
+                  }}
+                  aria-label="Perfil"
+                  title="Perfil"
+                >
                   <StableProfileAvatar
                     avatarUrl={safeAvatarUrl}
                     alt={firstName || 'Perfil'}
-                    size={22}
-                    fallbackSize={14}
+                    size={28}
+                    fallbackSize={15}
                     withFrame
                   />
-                }
-                title={firstName?.split(' ')[0] || 'Perfil'}
-                onClick={() => setProfileMenuOpen((open) => !open)}
-                right={false}
-              />
 
-              <EmySideRow
-                icon={Settings}
-                title="Configurações"
-                onClick={openSettings}
-                right={false}
-              />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12.5px] font-bold leading-tight">
+                      {firstName?.split(' ')[0] || 'Perfil'}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] leading-tight" style={{ color: '#7E879A' }}>
+                      Perfil
+                    </span>
+                  </span>
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.94 }}
+                  onClick={openSettings}
+                  className="flex h-[42px] w-[42px] flex-shrink-0 items-center justify-center"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    boxShadow: 'none',
+                    color: '#DDE2EC',
+                  }}
+                  aria-label="Configurações"
+                  title="Configurações"
+                >
+                  <AnimatedSideMenuIcon>
+                    <Settings size={17} strokeWidth={2.05} />
+                  </AnimatedSideMenuIcon>
+                </motion.button>
+              </div>
             </div>
           </div>
         </motion.div>

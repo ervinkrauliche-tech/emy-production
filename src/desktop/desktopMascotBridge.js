@@ -2,8 +2,8 @@ const MASCOT_PREFS_KEY = 'emy_desktop_mascot_preferences_v1';
 const MASCOT_PREFS_EVENT = 'emy:desktop-mascot-preferences-changed';
 const MASCOT_STATUS_EVENT = 'emy:desktop-mascot-status-changed';
 const MASCOT_WINDOW_LABEL = 'mascot';
-const MASCOT_WINDOW_SIZE = { width: 430, height: 620 };
-const MASCOT_WINDOW_MARGIN = 24;
+const MASCOT_WINDOW_SIZE = { width: 700, height: 720 };
+const MASCOT_WINDOW_MARGIN = 8;
 
 const DEFAULT_PREFS = {
   mascotEnabled: false,
@@ -130,7 +130,7 @@ async function buildMascotWindowOptions(alwaysOnTop) {
   const workPosition = workArea?.position || monitor?.position || { x: 0, y: 0 };
   const workSize = workArea?.size || monitor?.size || { width: 1366, height: 768 };
   const x = (workPosition.x + workSize.width - MASCOT_WINDOW_SIZE.width * scaleFactor - MASCOT_WINDOW_MARGIN * scaleFactor) / scaleFactor;
-  const y = (workPosition.y + workSize.height - MASCOT_WINDOW_SIZE.height * scaleFactor - MASCOT_WINDOW_MARGIN * scaleFactor) / scaleFactor;
+  const y = (workPosition.y + workSize.height - MASCOT_WINDOW_SIZE.height * scaleFactor) / scaleFactor;
 
   return {
     url: '/?mascot=1',
@@ -268,6 +268,10 @@ export async function hideDesktopMascot() {
     previewAvailable: !isTauriRuntime(),
   });
   return { native: false, opened: false };
+}
+
+export async function captureDesktopForMascot() {
+  return invokeNativeMascotCommand('capture_screen_for_mascot');
 }
 
 export async function getDesktopMascotStatus() {

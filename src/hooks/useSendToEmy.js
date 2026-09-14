@@ -2197,7 +2197,8 @@ export function createSendToEmy({
 };
 
 const isRequestStillActive = () => (
-  typeof isEmyRequestActive !== 'function' || isEmyRequestActive(requestId)
+  !extraOptions.signal?.aborted &&
+  (typeof isEmyRequestActive !== 'function' || isEmyRequestActive(requestId))
 );
     const releaseRequest = () => {
       if (typeof releaseEmyRequest === 'function') releaseEmyRequest(requestId);
@@ -2584,7 +2585,7 @@ const parseEmyResponse = (res) => {
 };
 
 const invokeEmyChat = async (nextPayload) => {
-  const res = await emyApi.functions.invoke('emyChat', nextPayload);
+  const res = await emyApi.functions.invoke('emyChat', nextPayload, { signal: extraOptions.signal });
 
   if (!isRequestStillActive()) return null;
   return parseEmyResponse(res);
@@ -2908,6 +2909,13 @@ let responseMode =
         queryClient.setQueryData(['conversations', currentUser?.id], (old = []) => [createdConversation, ...(Array.isArray(old) ? old : [])]);
         await queryClient.invalidateQueries({ queryKey: ['conversations', currentUser?.id] });
       }
+
+      return {
+        userMessage,
+        assistantMessage: emyMessage,
+        finalMessages,
+        mode: responseMode,
+      };
     } catch (err) {
       if (!isRequestStillActive()) return;
 
@@ -2926,7 +2934,13 @@ let responseMode =
 
         pendingCreditMessageRef.current = null;
         setLimitModalOpen(true);
-        return;
+        return {
+          userMessage,
+          assistantMessage: fallbackEmyMessage,
+          finalMessages,
+          mode: 'sparks',
+          fallbackUsed: true,
+        };
       }
       const errorType = classifyEmyError(err);
       logChatSendFailure({
@@ -3048,7 +3062,15 @@ let responseMode =
               mode: emyMode,
             };
 
-      setMessages([...newMessages, fallbackAssistantMessage]);
+      const finalMessages = [...newMessages, fallbackAssistantMessage];
+      setMessages(finalMessages);
+      return {
+        userMessage,
+        assistantMessage: fallbackAssistantMessage,
+        finalMessages,
+        mode: fallbackMode,
+        fallbackUsed: true,
+      };
     } finally {
       if (isRequestStillActive()) {
         setIsTyping(false);

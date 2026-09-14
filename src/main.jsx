@@ -11,7 +11,11 @@ document.documentElement.classList.toggle('is-android', nativePlatform === 'andr
 document.body.classList.toggle('is-capacitor', isNativePlatform)
 document.body.classList.toggle('is-android', nativePlatform === 'android')
 
-const isDesktopMascot = new URLSearchParams(window.location.search).get('mascot') === '1'
+const currentUrl = new URL(window.location.href)
+const isDesktopMascot =
+  currentUrl.searchParams.get('mascot') === '1' ||
+  currentUrl.pathname.endsWith('/mascot') ||
+  currentUrl.hash.includes('mascot=1')
 const root = ReactDOM.createRoot(document.getElementById('root'))
 
 if (isDesktopMascot) {

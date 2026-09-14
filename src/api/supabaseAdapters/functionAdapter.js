@@ -186,6 +186,9 @@ async function invokeEmyVoice(payload = {}, options = {}) {
     data: {
       audioBlob,
       contentType: response.headers.get('content-type') || audioBlob.type || 'audio/mpeg',
+      provider: response.headers.get('x-emy-voice-provider') || 'openai',
+      model: response.headers.get('x-emy-voice-model') || '',
+      voice: response.headers.get('x-emy-voice') || '',
     },
   };
 }

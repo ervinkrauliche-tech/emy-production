@@ -38,6 +38,21 @@ import ChatBottomOverlay from '@/components/emy/ChatBottomOverlay';
 import EmyDynamicDayBackground from '@/components/emy/EmyDynamicDayBackground';
 import EmyLive2DCharacter from '@/components/emy/EmyLive2DCharacter';
 import {
+  getDesktopMascotStatus,
+  isDesktopMascotNativeRuntime,
+  readDesktopMascotPreferences,
+  subscribeDesktopMascotPreferences,
+  subscribeDesktopMascotStatus,
+} from '@/desktop/desktopMascotBridge';
+import {
+  buildDesktopMascotPersonalization,
+  buildDesktopMascotPrompt,
+  DESKTOP_MASCOT_CANCEL_EVENT,
+  DESKTOP_MASCOT_SEND_ACK_EVENT,
+  DESKTOP_MASCOT_SEND_EVENT,
+  DESKTOP_MASCOT_SEND_RESULT_EVENT,
+} from '@/desktop/desktopMascotEvents';
+import {
   EMY_DAY_STATE_UPDATE_MS,
   EMY_DAY_STATE_OVERRIDE_EVENT,
   getActiveEmyDaySnapshot,
@@ -58,19 +73,7 @@ import {
   getMicrophoneErrorMessage,
   requestMicrophoneAccess,
 } from '@/components/emy/speechRecognition';
-import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText, Mic, MicOff, PhoneOff, CloudSun } from 'lucide-react';
-
-const EMY_SCENE_SKY_BACKGROUNDS = {
-  morning: '/emy/scenes/sky-morning.jpg',
-  afternoon: '/emy/scenes/sky-afternoon.jpg',
-  night: '/emy/scenes/sky-night.jpg',
-};
-
-const EMY_SCENE_SKY_DESKTOP_BACKGROUNDS = {
-  morning: '/emy/scenes/sky-morning-pc.png',
-  afternoon: '/emy/scenes/sky-afternoon-pc.png',
-  night: '/emy/scenes/sky-night-pc.png',
-};
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText, Mic, MicOff, PhoneOff, CloudSun } from 'lucide-react';
 
 const EMY_SCENE_ROOM_BACKGROUNDS = {
   morning: '/emy/scenes/room-morning.png',
@@ -3847,6 +3850,9 @@ export default function Home() {
     emyDayPreviewStep?.dayLabel || EMY_DAY_PREVIEW_DAY_LABELS[emyDaySnapshot.dayState];
   const emyDayPreviewWeatherLabel =
     emyDayPreviewStep?.weatherLabel || EMY_DAY_PREVIEW_WEATHER_LABELS[emyDaySnapshot.weatherState];
+  const [desktopMascotOpen, setDesktopMascotOpen] = useState(() => (
+    isDesktopMascotNativeRuntime() && readDesktopMascotPreferences().mascotEnabled
+  ));
   const [isMobileEyeTrackingActive, setIsMobileEyeTrackingActive] = useState(false);
   const buttonRefs = useRef(new Map());
   const handleMobileEyeTrackingMove = (data) => {
@@ -3875,10 +3881,34 @@ export default function Home() {
   const emySceneBackground =
     EMY_SCENE_ROOM_BACKGROUNDS[emyDayState] || emyDayStateConfig.scene || '/emy-chats-room-bg.png';
   const emyDesktopSceneBackground = emyDayStateConfig.sceneDesktop || emySceneBackground;
-  const emySceneSkyBackground =
-    EMY_SCENE_SKY_BACKGROUNDS[emyDayState] || EMY_SCENE_SKY_BACKGROUNDS.afternoon;
-  const emyDesktopSceneSkyBackground =
-    EMY_SCENE_SKY_DESKTOP_BACKGROUNDS[emyDayState] || emySceneSkyBackground;
+
+  useEffect(() => {
+    if (!isDesktopMascotNativeRuntime()) return undefined;
+
+    let mounted = true;
+    const syncMascotStatus = async () => {
+      const status = await getDesktopMascotStatus();
+      if (mounted) setDesktopMascotOpen(Boolean(status?.mascotOpen));
+    };
+
+    syncMascotStatus();
+    const unsubscribePrefs = subscribeDesktopMascotPreferences((prefs) => {
+      setDesktopMascotOpen(Boolean(prefs?.mascotEnabled));
+      syncMascotStatus();
+    });
+    const unsubscribeStatus = subscribeDesktopMascotStatus((status) => {
+      setDesktopMascotOpen(Boolean(status?.mascotOpen));
+    });
+
+    window.addEventListener('focus', syncMascotStatus);
+
+    return () => {
+      mounted = false;
+      unsubscribePrefs();
+      unsubscribeStatus();
+      window.removeEventListener('focus', syncMascotStatus);
+    };
+  }, []);
 
   useEffect(() => {
     const handleTopNavigationState = (event) => {
@@ -4022,6 +4052,7 @@ export default function Home() {
   const [voiceCallSpeaking, setVoiceCallSpeaking] = useState(false);
   const [, setVoiceCallNotice] = useState('');
   const [emyVoiceAudio, setEmyVoiceAudio] = useState(null);
+  const [sceneVoicePlan, setSceneVoicePlan] = useState(null);
   const [sceneVoiceStartedKey, setSceneVoiceStartedKey] = useState('');
   const [sceneVoiceDurationMs, setSceneVoiceDurationMs] = useState(0);
   const sceneVoiceFallbackTimeoutRef = useRef(0);
@@ -6523,6 +6554,110 @@ useEffect(() => {
 }, [messages, isTyping, isNearBottom, scrollToBottom]);
 
   const sendToEmy = createSendToEmy({ messages, setMessages, setIsTyping, setUser, setLimitModalOpen, emyMode, setEmyMode, setSparksSessionActive, setSparksInputActive, setChatInputResetKey, setPendingMemoryDetail, setActiveMode, triggerLimitHint, getDailyLimit, getLocalDateKey, isMemoryCommandText, scrollToBottom, startAutoScroll, normalizeSparkOptions, buildFrontendSparkFallbackOptions, buildConversationPayload, ensureCurrentUser, targetGender, relationshipType, currentTitle, showConversationTitleToast, setCurrentTitle, isGenericAutomaticTitle, currentConvIdState, saveMutation, queryClient, setCurrentConvId, loadedConvIdRef, pendingCreditMessageRef, refreshAdaptiveSparksSuggestions, user, sparksMemory, sparksUseMemories, emyPersonalization: emyPersonalizationPayload, getEmyRequestId, isEmyRequestActive, releaseEmyRequest });
+  const sendToEmyRef = useRef(sendToEmy);
+  const emyPersonalizationPayloadRef = useRef(emyPersonalizationPayload);
+
+  useEffect(() => {
+    sendToEmyRef.current = sendToEmy;
+  }, [sendToEmy]);
+
+  useEffect(() => {
+    emyPersonalizationPayloadRef.current = emyPersonalizationPayload;
+  }, [emyPersonalizationPayload]);
+
+  useEffect(() => {
+    if (!isDesktopMascotNativeRuntime()) return undefined;
+
+    let cancelled = false;
+    let unlistenMascotSend = null;
+    let unlistenMascotCancel = null;
+    const mascotRequests = new Map();
+
+    import('@tauri-apps/api/event').then(async ({ emit, listen }) => {
+      if (cancelled) return;
+
+      unlistenMascotCancel = await listen(DESKTOP_MASCOT_CANCEL_EVENT, (event) => {
+        const request = mascotRequests.get(event?.payload?.requestId);
+        if (!request) return;
+        request.controller.abort();
+        if (request.version !== undefined && isEmyRequestActive(request.version)) {
+          handleCancelEmyResponse();
+        }
+      });
+      if (cancelled) { unlistenMascotCancel(); return; }
+
+      unlistenMascotSend = await listen(DESKTOP_MASCOT_SEND_EVENT, async (event) => {
+        const payload = event?.payload || {};
+        const requestId = String(payload.requestId || '').trim();
+        const text = String(payload.text || '').trim();
+        const imageBase64 = String(payload.imageBase64 || '').trim();
+        const imageData = imageBase64 ? { imageBase64 } : null;
+
+        if (!requestId || (!text && !imageData)) return;
+
+        if (emyGenerationInFlightRef.current || mascotRequests.size > 0) {
+          await emit(DESKTOP_MASCOT_SEND_ACK_EVENT, { requestId, accepted: false });
+          return;
+        }
+        const request = { controller: new AbortController(), version: undefined };
+        mascotRequests.set(requestId, request);
+
+        try {
+          await emit(DESKTOP_MASCOT_SEND_ACK_EVENT, { requestId, accepted: true });
+          request.controller.signal.throwIfAborted();
+          const resultPromise = sendToEmyRef.current?.(text, imageData, {
+            overrideMode: 'mind',
+            signal: request.controller.signal,
+            payloadExtras: {
+              message: buildDesktopMascotPrompt(text, { hasScreen: Boolean(imageData) }),
+              source: 'desktop_mascot',
+              featureAction: imageData ? 'desktop_mascot_screen' : 'desktop_mascot_message',
+              desktopMascot: true,
+              desktopMascotScreen: Boolean(imageData),
+              emyPersonalization: buildDesktopMascotPersonalization(emyPersonalizationPayloadRef.current),
+            },
+          });
+          request.version = activeEmyRequestRef.current;
+          const result = await resultPromise;
+          request.controller.signal.throwIfAborted();
+          const assistantMessage =
+            result?.assistantMessage ||
+            [...(Array.isArray(result?.finalMessages) ? result.finalMessages : [])]
+              .reverse()
+              .find((message) => message?.role === 'assistant');
+          const answer = String(assistantMessage?.content || '').trim();
+
+          if (!answer) {
+            throw new Error('A Emy nao retornou uma resposta para o mascote.');
+          }
+
+          await emit(DESKTOP_MASCOT_SEND_RESULT_EVENT, {
+            requestId,
+            ok: true,
+            answer,
+            mode: result?.mode || assistantMessage?.mode || 'mind',
+            assistantMessageId: assistantMessage?.id || null,
+          });
+        } catch (error) {
+          await emit(DESKTOP_MASCOT_SEND_RESULT_EVENT, {
+            requestId,
+            ok: false,
+            error: error?.message || 'Nao consegui enviar pelo chat principal.',
+          });
+        } finally {
+          mascotRequests.delete(requestId);
+        }
+      });
+      if (cancelled) unlistenMascotSend();
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (typeof unlistenMascotSend === 'function') unlistenMascotSend();
+      if (typeof unlistenMascotCancel === 'function') unlistenMascotCancel();
+      mascotRequests.forEach((request) => request.controller.abort());
+    };
+  }, [handleCancelEmyResponse, isEmyRequestActive]);
 
   useEffect(() => {
     const key = 'emy_pending_situation_prompt';
@@ -9568,6 +9703,7 @@ useEffect(() => {
     setEmySceneVoiceSpeaking(false);
     setSceneVoiceStartedKey('');
     setSceneVoiceDurationMs(0);
+    setSceneVoicePlan(null);
     if (
       voiceCallActiveRef.current &&
       voiceCallPendingTranscriptRef.current &&
@@ -9619,6 +9755,7 @@ useEffect(() => {
   setEmyVoiceAudio(null);
   setSceneVoiceStartedKey('');
   setSceneVoiceDurationMs(0);
+  setSceneVoicePlan(null);
 
   if (shouldSpeakSceneResponse && !voiceCallResponseKey && !prefersReducedMotion()) {
     sceneVoiceFallbackTimeoutRef.current = window.setTimeout(() => {
@@ -9631,6 +9768,12 @@ useEffect(() => {
   }
 
   speakEmy(speechText, {
+    mode: activeAssistantMode || emyMode,
+    context: voiceCallResponseKey ? 'voice-call' : 'scene',
+    emotion: voiceCallResponseKey ? EMY_REACTION_EMOTIONS.AFFECTIONATE : undefined,
+    onVoicePlan: (voicePlan) => {
+      if (!cancelled) setSceneVoicePlan(voicePlan);
+    },
     onAudioReady: (audioElement) => {
       if (!cancelled) setEmyVoiceAudio(audioElement);
     },
@@ -9655,6 +9798,7 @@ useEffect(() => {
         clearSceneVoiceFallback();
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
+        setSceneVoicePlan(null);
         finishVoiceCallSpeech();
       }
     },
@@ -9664,6 +9808,7 @@ useEffect(() => {
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
+        setSceneVoicePlan(null);
         setSceneVoiceDurationMs(0);
         finishVoiceCallSpeech();
 
@@ -9679,6 +9824,7 @@ useEffect(() => {
     clearSceneVoiceFallback();
     setEmySceneVoiceSpeaking(false);
     setEmyVoiceAudio(null);
+    setSceneVoicePlan(null);
     setSceneVoiceDurationMs(0);
     if (voiceCallResponseKey) {
       voiceCallSpeakingRef.current = false;
@@ -9692,6 +9838,8 @@ useEffect(() => {
 }, [
   activeAssistantSpeechText,
   activeAssistantSequenceKey,
+  activeAssistantMode,
+  emyMode,
   isTyping,
   queueVoiceCallListening,
   sceneResponseSequence.animate,
@@ -9715,15 +9863,27 @@ const manualAfternoonPose =
   emyDayState === 'afternoon'
     ? AFTERNOON_EMY_POSES[manualAfternoonPoseIndex]?.id || 'default'
     : 'default';
+const emySceneVoiceEmotion =
+  emySceneVoiceSpeaking && sceneVoicePlan?.live2d?.emotion
+    ? sceneVoicePlan.live2d.emotion
+    : '';
+const emySceneVoicePose =
+  emySceneVoiceSpeaking && sceneVoicePlan?.live2d?.poseState
+    ? sceneVoicePlan.live2d.poseState
+    : '';
 const sceneReactionViewportWidth =
   typeof window === 'undefined'
     ? 390
     : Math.round(window.visualViewport?.width || window.innerWidth || 390);
 const emySceneReaction = resolveEmyReactionState({
-  emotion: emySceneIdeaPoseActive
+  emotion: emySceneVoiceEmotion || (emySceneIdeaPoseActive
     ? EMY_REACTION_EMOTIONS.HAPPY
-    : EMY_REACTION_EMOTIONS.NEUTRAL,
-  emotionIntensity: emySceneIdeaPoseActive ? 0.72 : 0.42,
+    : EMY_REACTION_EMOTIONS.NEUTRAL),
+  emotionIntensity: emySceneVoiceEmotion
+    ? sceneVoicePlan?.intensity || 0.5
+    : emySceneIdeaPoseActive
+      ? 0.72
+      : 0.42,
   gazeTarget: sceneReactionGazeIntent.target,
   gazeIntensity: sceneReactionGazeIntent.intensity,
   viewportWidth: sceneReactionViewportWidth,
@@ -9742,7 +9902,7 @@ const emySceneReaction = resolveEmyReactionState({
   introPose: isSparksInitialEmptyState && sceneIntroPoseActive
     ? sceneIntroMessage.pose || 'explaining'
     : '',
-  manualPose: manualAfternoonPose,
+  manualPose: emySceneVoicePose || manualAfternoonPose,
 });
 const emyScenePoseState = emySceneReaction.poseState;
 const emySceneVisualState = emySceneReaction.visualState;
@@ -10486,7 +10646,7 @@ return (
         className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{
           zIndex: 0,
-          opacity: isFullChatView ? 0 : 1,
+          opacity: isFullChatView && sceneIsMobileLayout ? 0 : 1,
           transition: 'opacity 160ms ease',
           isolation: 'isolate',
         }}
@@ -10494,6 +10654,7 @@ return (
         <EmyDynamicDayBackground
           daySnapshot={emyDaySnapshot}
           reducedMotion={sceneShouldReduceMotion}
+          variant={sceneIsMobileLayout ? 'mobile' : 'desktop'}
         />
 
         <div
@@ -10522,19 +10683,10 @@ return (
         </div>
 
         <div
-          className="absolute inset-0 hidden md:block"
-          style={{
-            backgroundImage: `url(${emyDesktopSceneSkyBackground})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center center',
-            filter: 'none',
-          }}
-        />
-
-        <div
           className="absolute left-0 top-0 hidden w-full md:block"
           style={{
             height: '200dvh',
+            zIndex: 2,
             transform: sceneHistoryStackTransform,
             transition: sceneHistoryDragging
               ? 'none'
@@ -10556,7 +10708,7 @@ return (
         </div>
       </div>
 
-      {SHOW_EMY_SCENE_CHARACTER && (
+      {SHOW_EMY_SCENE_CHARACTER && !desktopMascotOpen && (
         <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -10615,11 +10767,11 @@ return (
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            isFullChatView
+            isFullChatView && sceneIsMobileLayout
               ? 'linear-gradient(180deg, rgba(11,13,18,0.96) 0%, rgba(8,10,15,0.98) 54%, rgba(6,8,12,1) 100%), radial-gradient(ellipse at 50% 0%, rgba(122,62,255,0.055) 0%, transparent 46%)'
               : 'transparent',
           zIndex: 0,
-          opacity: isFullChatView ? 1 : 0,
+          opacity: isFullChatView && sceneIsMobileLayout ? 1 : 0,
           transition: 'background 220ms ease, opacity 160ms ease',
         }}
       />
@@ -10726,8 +10878,9 @@ return (
   style={{
     zIndex: 18,
     height: '100dvh',
-    background:
-      'linear-gradient(180deg, rgba(8,10,15,0.99) 0%, rgba(10,12,18,0.995) 100%)',
+    background: sceneIsMobileLayout
+      ? 'linear-gradient(180deg, rgba(8,10,15,0.99) 0%, rgba(10,12,18,0.995) 100%)'
+      : 'transparent',
     transform: verticalScreen === 'history' ? 'translate3d(0, 0, 0)' : 'translate3d(0, -104%, 0)',
     transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
     paddingBottom: 0,
@@ -10736,7 +10889,7 @@ return (
     touchAction: 'pan-y',
     overscrollBehavior: 'contain',
     clipPath: 'inset(0 0 0 0)',
-    boxShadow: verticalScreen === 'history' ? '0 24px 80px rgba(0,0,0,0.48)' : 'none',
+    boxShadow: verticalScreen === 'history' && sceneIsMobileLayout ? '0 24px 80px rgba(0,0,0,0.48)' : 'none',
   }}
 >
         <div
@@ -11103,7 +11256,9 @@ return (
             style={{
               top: 0,
               bottom: 0,
-              background: 'linear-gradient(180deg, rgba(5,7,15,0.06), rgba(5,7,15,0.18))',
+              background: sceneIsMobileLayout
+                ? 'linear-gradient(180deg, rgba(5,7,15,0.06), rgba(5,7,15,0.18))'
+                : 'transparent',
               opacity: sceneHistorySurfaceOpacity,
               pointerEvents: sceneHistoryExpanded ? 'auto' : 'none',
               transform: sceneHistorySurfaceTransform,
@@ -11524,10 +11679,11 @@ return (
               style={{
                 height: 'calc(var(--emy-safe-top) + 118px)',
                 opacity: sceneHistoryExpanded || sceneHistoryExiting ? 1 : 0,
-                background:
-                  'linear-gradient(180deg, rgba(5,7,15,0.14) 0%, rgba(5,7,15,0.08) 46%, rgba(5,7,15,0) 100%)',
-                backdropFilter: 'blur(8px)',
-                WebkitBackdropFilter: 'blur(8px)',
+                background: sceneIsMobileLayout
+                  ? 'linear-gradient(180deg, rgba(5,7,15,0.14) 0%, rgba(5,7,15,0.08) 46%, rgba(5,7,15,0) 100%)'
+                  : 'transparent',
+                backdropFilter: sceneIsMobileLayout ? 'blur(8px)' : 'none',
+                WebkitBackdropFilter: sceneIsMobileLayout ? 'blur(8px)' : 'none',
                 transition: 'opacity 160ms ease',
                 WebkitMaskImage:
                   'linear-gradient(180deg, #000 0%, rgba(0,0,0,0.72) 32%, rgba(0,0,0,0.24) 70%, transparent 100%)',
@@ -11540,10 +11696,11 @@ return (
               style={{
                 height: `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 76px)`,
                 opacity: sceneHistoryExpanded || sceneHistoryExiting ? 1 : 0,
-                background:
-                  'linear-gradient(180deg, rgba(5,7,15,0) 0%, rgba(5,7,15,0.10) 48%, rgba(5,7,15,0.30) 100%)',
-                backdropFilter: 'blur(6px)',
-                WebkitBackdropFilter: 'blur(6px)',
+                background: sceneIsMobileLayout
+                  ? 'linear-gradient(180deg, rgba(5,7,15,0) 0%, rgba(5,7,15,0.10) 48%, rgba(5,7,15,0.30) 100%)'
+                  : 'transparent',
+                backdropFilter: sceneIsMobileLayout ? 'blur(6px)' : 'none',
+                WebkitBackdropFilter: sceneIsMobileLayout ? 'blur(6px)' : 'none',
                 transition: 'opacity 160ms ease',
                 WebkitMaskImage:
                   'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.24) 34%, rgba(0,0,0,0.78) 100%)',
@@ -11635,6 +11792,9 @@ return (
           onTouchMove={handleSceneHistoryTouchMove}
           onTouchEnd={handleSceneHistoryTouchEnd}
           style={{
+            maxWidth: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+              ? 'min(92vw, 980px)'
+              : undefined,
             top: sceneHistoryDesktopButtonVisible
               ? 'calc(var(--emy-safe-top) + 88px)'
               : undefined,
@@ -11783,7 +11943,7 @@ return (
                           !shouldHoldSceneResponseForReveal && (
                             <div
                               className={sceneHistoryDesktopButtonVisible
-                                ? 'relative w-[78%] max-w-[600px] px-1 py-1 text-left'
+                                ? 'relative w-[92%] max-w-[860px] px-1 py-1 text-left'
                                 : 'relative w-[88%] max-w-[600px] rounded-[18px] px-3.5 py-2.5 text-left'}
                               style={{
                                 overflow: 'visible',
@@ -13012,11 +13172,12 @@ return (
         </div>
       )}
 
-      {verticalScreen === 'scene' && !sceneHistoryExpanded && !sceneHistoryExiting && sceneHistoryDesktopButtonVisible && (
+      {verticalScreen === 'scene' && !sceneHistoryExiting && sceneHistoryDesktopButtonVisible && (
         <motion.button
           type="button"
-          aria-label="Abrir histórico do chat"
-          title="Abrir histórico"
+          aria-label={sceneHistoryExpanded ? 'Voltar ao chat inferior' : 'Abrir histórico do chat'}
+          title={sceneHistoryExpanded ? 'Voltar ao chat inferior' : 'Abrir histórico'}
+          aria-expanded={sceneHistoryExpanded}
           className="absolute z-[24] flex h-10 w-10 items-center justify-center rounded-full active:scale-95"
           style={{
             left: sceneHistoryDesktopButtonVisible
@@ -13029,13 +13190,15 @@ return (
             backdropFilter: 'blur(8px)',
             WebkitBackdropFilter: 'blur(8px)',
           }}
-          whileHover={{ y: -2 }}
+          whileHover={{ y: sceneHistoryExpanded ? 2 : -2 }}
           whileTap={{ scale: 0.94 }}
-          onClick={openSceneHistory}
+          onClick={sceneHistoryExpanded ? closeSceneHistory : openSceneHistory}
           data-emy-no-feed-swipe="true"
           data-emy-character-look-disabled="true"
         >
-          <ChevronUp size={22} strokeWidth={2.5} />
+          {sceneHistoryExpanded
+            ? <ChevronDown size={22} strokeWidth={2.5} />
+            : <ChevronUp size={22} strokeWidth={2.5} />}
         </motion.button>
       )}
 

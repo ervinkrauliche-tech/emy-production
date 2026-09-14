@@ -3,7 +3,23 @@ import { createClient } from 'npm:@supabase/supabase-js@2.99.3';
 const OPENAI_SPEECH_URL = 'https://api.openai.com/v1/audio/speech';
 const OPENAI_SPEECH_MODEL = 'gpt-4o-mini-tts';
 const OPENAI_SPEECH_VOICE = 'nova';
-const MAX_SPEECH_TEXT_LENGTH = 2800;
+const MAX_SPEECH_TEXT_LENGTH = 4096;
+const MAX_SPEECH_INSTRUCTIONS_LENGTH = 900;
+const OPENAI_SPEECH_VOICES = new Set([
+  'alloy',
+  'ash',
+  'ballad',
+  'coral',
+  'echo',
+  'fable',
+  'onyx',
+  'nova',
+  'sage',
+  'shimmer',
+  'verse',
+  'marin',
+  'cedar',
+]);
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -55,6 +71,43 @@ function normalizeSpeechText(value: unknown) {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
+function normalizeSpeechVoice(value: unknown) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return OPENAI_SPEECH_VOICES.has(normalized) ? normalized : OPENAI_SPEECH_VOICE;
+}
+
+function normalizeSpeechSpeed(value: unknown) {
+  if (value == null || value === '') return null;
+
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return null;
+
+  return Math.max(0.25, Math.min(4, numericValue));
+}
+
+function normalizeSpeechInstructions(value: unknown) {
+  const instructions = normalizeSpeechText(value);
+  if (!instructions) return '';
+
+  return instructions.slice(0, MAX_SPEECH_INSTRUCTIONS_LENGTH);
+}
+
+function isVoiceDebugEnabled() {
+  const flag = String(Deno.env.get('EMY_VOICE_DEBUG') || '').trim().toLowerCase();
+  const environment = String(Deno.env.get('ENVIRONMENT') || '').trim().toLowerCase();
+
+  return ['1', 'true', 'yes', 'on'].includes(flag) || ['dev', 'development', 'local'].includes(environment);
+}
+
+function debugLog(message: string, data?: Record<string, unknown>) {
+  if (!isVoiceDebugEnabled()) return;
+  if (data) {
+    console.log(message, data);
+    return;
+  }
+  console.log(message);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -65,7 +118,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    console.log('[emy-voice] request received');
+    debugLog('[emy-voice] request received');
 
     await getAuthedUser(req);
 
@@ -83,7 +136,19 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const text = normalizeSpeechText(body?.text);
-    console.log('[emy-voice] text length:', text.length);
+    const voice = normalizeSpeechVoice(body?.voice);
+    const speed = normalizeSpeechSpeed(body?.speed);
+    const instructions = normalizeSpeechInstructions(body?.instructions);
+
+    debugLog('[emy-voice] voice request normalized', {
+      textLength: text.length,
+      voice,
+      speed,
+      hasInstructions: Boolean(instructions),
+      enhancedVoice: Boolean(body?.enhancedVoice),
+      emotion: String(body?.emotion || '').slice(0, 40),
+      voiceProfile: String(body?.voiceProfile || '').slice(0, 80),
+    });
 
     if (!text) {
       return jsonResponse({ success: false, error: 'Texto obrigatório' }, 400);
@@ -100,7 +165,22 @@ Deno.serve(async (req) => {
       );
     }
 
-    console.log('[emy-voice] calling OpenAI');
+    debugLog('[emy-voice] calling OpenAI');
+
+    const speechPayload: Record<string, unknown> = {
+      model: OPENAI_SPEECH_MODEL,
+      voice,
+      input: text,
+      response_format: 'mp3',
+    };
+
+    if (instructions) {
+      speechPayload.instructions = instructions;
+    }
+
+    if (speed != null) {
+      speechPayload.speed = speed;
+    }
 
     const openAIRes = await fetch(OPENAI_SPEECH_URL, {
       method: 'POST',
@@ -108,15 +188,10 @@ Deno.serve(async (req) => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${openAIKey}`,
       },
-      body: JSON.stringify({
-        model: OPENAI_SPEECH_MODEL,
-        voice: OPENAI_SPEECH_VOICE,
-        input: text,
-        response_format: 'mp3',
-      }),
+      body: JSON.stringify(speechPayload),
     });
 
-    console.log('[emy-voice] OpenAI status:', openAIRes.status);
+    debugLog('[emy-voice] OpenAI status', { status: openAIRes.status });
 
     if (!openAIRes.ok) {
       const errorText = await openAIRes.text().catch(() => '');
@@ -136,7 +211,7 @@ Deno.serve(async (req) => {
     }
 
     const audio = await openAIRes.arrayBuffer();
-    console.log('[emy-voice] audio bytes:', audio.byteLength);
+    debugLog('[emy-voice] audio bytes', { byteLength: audio.byteLength });
 
     return new Response(audio, {
       status: 200,
@@ -144,6 +219,9 @@ Deno.serve(async (req) => {
         ...corsHeaders,
         'Content-Type': 'audio/mpeg',
         'Cache-Control': 'no-store',
+        'X-Emy-Voice-Provider': 'openai',
+        'X-Emy-Voice-Model': OPENAI_SPEECH_MODEL,
+        'X-Emy-Voice': voice,
       },
     });
   } catch (error) {

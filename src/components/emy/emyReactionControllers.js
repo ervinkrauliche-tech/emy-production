@@ -1,11 +1,19 @@
 export const EMY_REACTION_EMOTIONS = Object.freeze({
   NEUTRAL: 'neutral',
   HAPPY: 'happy',
+  EXCITED: 'excited',
+  AFFECTIONATE: 'affectionate',
   ANGRY: 'angry',
   CONFUSED: 'confused',
   SAD: 'sad',
   SHY: 'shy',
   SURPRISED: 'surprised',
+  TEASING: 'teasing',
+  SERIOUS: 'serious',
+  SLEEPY: 'sleepy',
+  THINKING: 'thinking',
+  ANNOYED: 'annoyed',
+  WHISPER: 'whisper',
 });
 
 export const EMY_GAZE_TARGETS = Object.freeze({
@@ -29,11 +37,19 @@ export const EMY_POSE_STATES = Object.freeze({
 const VISUAL_STATE_BY_EMOTION = Object.freeze({
   [EMY_REACTION_EMOTIONS.NEUTRAL]: 'idle',
   [EMY_REACTION_EMOTIONS.HAPPY]: 'idea',
+  [EMY_REACTION_EMOTIONS.EXCITED]: 'idea',
+  [EMY_REACTION_EMOTIONS.AFFECTIONATE]: 'idea',
   [EMY_REACTION_EMOTIONS.ANGRY]: 'confused',
   [EMY_REACTION_EMOTIONS.CONFUSED]: 'confused',
   [EMY_REACTION_EMOTIONS.SAD]: 'sad',
   [EMY_REACTION_EMOTIONS.SHY]: 'idea',
   [EMY_REACTION_EMOTIONS.SURPRISED]: 'idea',
+  [EMY_REACTION_EMOTIONS.TEASING]: 'idea',
+  [EMY_REACTION_EMOTIONS.SERIOUS]: 'thinking',
+  [EMY_REACTION_EMOTIONS.SLEEPY]: 'sad',
+  [EMY_REACTION_EMOTIONS.THINKING]: 'thinking',
+  [EMY_REACTION_EMOTIONS.ANNOYED]: 'confused',
+  [EMY_REACTION_EMOTIONS.WHISPER]: 'idle',
 });
 
 const GAZE_ANCHORS = Object.freeze({
@@ -45,8 +61,28 @@ const GAZE_ANCHORS = Object.freeze({
   [EMY_GAZE_TARGETS.LEFT_MENU]: { x: 0.1, y: 0.78, active: true },
 });
 
+/** @type {Set<string>} */
 const ALLOWED_POSE_STATES = new Set(Object.values(EMY_POSE_STATES));
+/** @type {Set<string>} */
 const ALLOWED_EMOTIONS = new Set(Object.values(EMY_REACTION_EMOTIONS));
+/** @type {Set<string>} */
+const THINKING_POSE_EMOTIONS = new Set([
+  EMY_REACTION_EMOTIONS.THINKING,
+  EMY_REACTION_EMOTIONS.SERIOUS,
+  EMY_REACTION_EMOTIONS.ANNOYED,
+]);
+/** @type {Set<string>} */
+const IDEA_POSE_EMOTIONS = new Set([
+  EMY_REACTION_EMOTIONS.HAPPY,
+  EMY_REACTION_EMOTIONS.EXCITED,
+  EMY_REACTION_EMOTIONS.TEASING,
+  EMY_REACTION_EMOTIONS.SURPRISED,
+]);
+/** @type {Set<string>} */
+const EXPLAINING_POSE_EMOTIONS = new Set([
+  EMY_REACTION_EMOTIONS.AFFECTIONATE,
+  EMY_REACTION_EMOTIONS.SHY,
+]);
 
 function normalizeEmotion(emotion) {
   const normalized = String(emotion || '').trim().toLowerCase();
@@ -63,6 +99,15 @@ function normalizeGazeTarget(target) {
   return GAZE_ANCHORS[normalized] ? normalized : EMY_GAZE_TARGETS.CENTER;
 }
 
+/**
+ * @param {{
+ *   emotion?: string,
+ *   intensity?: number,
+ *   confused?: boolean,
+ *   idea?: boolean,
+ *   thinking?: boolean,
+ * }} [config]
+ */
 export function EmotionController({
   emotion = EMY_REACTION_EMOTIONS.NEUTRAL,
   intensity = 0,
@@ -86,6 +131,14 @@ export function EmotionController({
   };
 }
 
+/**
+ * @param {{
+ *   target?: string,
+ *   intensity?: number,
+ *   viewportWidth?: number,
+ *   viewportHeight?: number,
+ * }} [config]
+ */
 export function GazeController({
   target = EMY_GAZE_TARGETS.CENTER,
   intensity = 1,
@@ -104,6 +157,17 @@ export function GazeController({
   };
 }
 
+/**
+ * @param {{
+ *   mode?: string,
+ *   emotion?: string,
+ *   thinking?: boolean,
+ *   idea?: boolean,
+ *   bored?: boolean,
+ *   introPose?: string,
+ *   manualPose?: string,
+ * }} [config]
+ */
 export function PoseController({
   mode = 'sparks',
   emotion = EMY_REACTION_EMOTIONS.NEUTRAL,
@@ -113,6 +177,8 @@ export function PoseController({
   introPose = '',
   manualPose = EMY_POSE_STATES.DEFAULT,
 } = {}) {
+  const normalizedEmotion = normalizeEmotion(emotion);
+
   if (bored) return EMY_POSE_STATES.BORED;
   if (thinking) return EMY_POSE_STATES.THINKING;
   if (idea) return EMY_POSE_STATES.IDEA;
@@ -121,13 +187,44 @@ export function PoseController({
     return normalizePose(introPose);
   }
 
-  if (mode === 'insight' && emotion === EMY_REACTION_EMOTIONS.CONFUSED) {
+  if (mode === 'insight' && normalizedEmotion === EMY_REACTION_EMOTIONS.CONFUSED) {
     return EMY_POSE_STATES.THINKING;
+  }
+
+  if (THINKING_POSE_EMOTIONS.has(normalizedEmotion)) {
+    return EMY_POSE_STATES.THINKING;
+  }
+
+  if (IDEA_POSE_EMOTIONS.has(normalizedEmotion)) {
+    return EMY_POSE_STATES.IDEA;
+  }
+
+  if (EXPLAINING_POSE_EMOTIONS.has(normalizedEmotion)) {
+    return EMY_POSE_STATES.EXPLAINING;
   }
 
   return normalizePose(manualPose);
 }
 
+/**
+ * @param {{
+ *   emotion?: string,
+ *   emotionIntensity?: number,
+ *   gazeTarget?: string,
+ *   gazeIntensity?: number,
+ *   viewportWidth?: number,
+ *   viewportHeight?: number,
+ *   mode?: string,
+ *   thinking?: boolean,
+ *   visualThinking?: boolean,
+ *   poseThinking?: boolean,
+ *   confused?: boolean,
+ *   idea?: boolean,
+ *   bored?: boolean,
+ *   introPose?: string,
+ *   manualPose?: string,
+ * }} [config]
+ */
 export function resolveEmyReactionState({
   emotion,
   emotionIntensity,

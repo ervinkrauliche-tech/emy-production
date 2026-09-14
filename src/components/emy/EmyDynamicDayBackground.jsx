@@ -20,10 +20,32 @@ const DAY_DYNAMIC_ASSETS = {
       `${DAY_DYNAMIC_BASE}/turnos do dia/noite/noite3.png`,
     ],
   },
+  skyDesktop: {
+    morning: [
+      `${DAY_DYNAMIC_BASE}/turnos do dia/manhapc/manha1pc.png`,
+      `${DAY_DYNAMIC_BASE}/turnos do dia/manhapc/manha2pc.png`,
+      `${DAY_DYNAMIC_BASE}/turnos do dia/manhapc/manha3pc.png`,
+    ],
+    afternoon: [
+      `${DAY_DYNAMIC_BASE}/turnos do dia/tardepc/tarde1pc.png`,
+      `${DAY_DYNAMIC_BASE}/turnos do dia/tardepc/tarde2pc.png`,
+      `${DAY_DYNAMIC_BASE}/turnos do dia/tardepc/tarde3pc.png`,
+    ],
+    night: [
+      `${DAY_DYNAMIC_BASE}/turnos do dia/noitepc/noite1pc.png`,
+      `${DAY_DYNAMIC_BASE}/turnos do dia/noitepc/noite2pc.png`,
+      `${DAY_DYNAMIC_BASE}/turnos do dia/noitepc/noite3pc.png`,
+    ],
+  },
   base: {
     morning: `${DAY_DYNAMIC_BASE}/base/basemanha.png`,
     afternoon: `${DAY_DYNAMIC_BASE}/base/basetarde.png`,
     night: `${DAY_DYNAMIC_BASE}/base/basenoite.png`,
+  },
+  baseDesktop: {
+    morning: `${DAY_DYNAMIC_BASE}/base/basepc/basemanhapc.png`,
+    afternoon: `${DAY_DYNAMIC_BASE}/base/basepc/baasetardepc.png`,
+    night: `${DAY_DYNAMIC_BASE}/base/basepc/basenoitepc.png`,
   },
   sun: `${DAY_DYNAMIC_BASE}/sol e lua/sol.png`,
   moon: `${DAY_DYNAMIC_BASE}/sol e lua/lua.png`,
@@ -49,6 +71,11 @@ const DAY_DYNAMIC_ASSETS = {
     soft: `${DAY_DYNAMIC_BASE}/chuvas/chuva fraca.png`,
     medium: `${DAY_DYNAMIC_BASE}/chuvas/chuvamedia.png`,
     strong: `${DAY_DYNAMIC_BASE}/chuvas/chuvaforte.png`,
+  },
+  rainDesktop: {
+    soft: `${DAY_DYNAMIC_BASE}/chuvas/chuva pc/chuvafracapc.png`,
+    medium: `${DAY_DYNAMIC_BASE}/chuvas/chuva pc/chuvamediapc.png`,
+    strong: `${DAY_DYNAMIC_BASE}/chuvas/chuva pc/cchuvagrossapc.png`,
   },
 };
 
@@ -154,7 +181,9 @@ function getMoonStyle(dayState, periodProgress, reducedMotion) {
 export default function EmyDynamicDayBackground({
   daySnapshot,
   reducedMotion = false,
+  variant = 'mobile',
 }) {
+  const isDesktop = variant === 'desktop';
   const dayState = daySnapshot?.dayState || 'afternoon';
   const weatherState = daySnapshot?.weatherState || 'normal';
   const periodProgress = Number.isFinite(daySnapshot?.periodProgress)
@@ -163,12 +192,15 @@ export default function EmyDynamicDayBackground({
   const skyIndex = Number.isFinite(daySnapshot?.skyIndex)
     ? daySnapshot.skyIndex
     : 1;
-  const skySources = DAY_DYNAMIC_ASSETS.sky[dayState] || DAY_DYNAMIC_ASSETS.sky.afternoon;
-  const baseSource = DAY_DYNAMIC_ASSETS.base[dayState] || DAY_DYNAMIC_ASSETS.base.afternoon;
+  const skyGroups = isDesktop ? DAY_DYNAMIC_ASSETS.skyDesktop : DAY_DYNAMIC_ASSETS.sky;
+  const skySources = skyGroups[dayState] || skyGroups.afternoon || DAY_DYNAMIC_ASSETS.sky.afternoon;
+  const baseSources = isDesktop ? DAY_DYNAMIC_ASSETS.baseDesktop : DAY_DYNAMIC_ASSETS.base;
+  const baseSource = baseSources[dayState] || baseSources.afternoon;
   const baseLayerStyle = BASE_LAYER_STYLES[dayState] || BASE_LAYER_STYLES.afternoon;
   const cloudSources = DAY_DYNAMIC_ASSETS.clouds[weatherState] || DAY_DYNAMIC_ASSETS.clouds.normal;
   const cloudLayouts = CLOUD_LAYOUTS[weatherState] || CLOUD_LAYOUTS.normal;
-  const rainSource = weatherState === 'rain' ? DAY_DYNAMIC_ASSETS.rain.soft : '';
+  const rainSources = isDesktop ? DAY_DYNAMIC_ASSETS.rainDesktop : DAY_DYNAMIC_ASSETS.rain;
+  const rainSource = weatherState === 'rain' ? rainSources.soft : '';
   const sunStyle = useMemo(
     () => getSunStyle(dayState, periodProgress, reducedMotion),
     [dayState, periodProgress, reducedMotion]
@@ -207,10 +239,11 @@ export default function EmyDynamicDayBackground({
       <img
         src={DAY_DYNAMIC_ASSETS.sun}
         alt=""
-        className="absolute z-[2] w-[clamp(46px,13vw,72px)] select-none"
+        className="absolute z-[2] select-none"
         draggable="false"
         style={{
           ...sunStyle,
+          width: isDesktop ? 'clamp(58px, 5.8vw, 116px)' : 'clamp(46px, 13vw, 72px)',
           pointerEvents: 'none',
           filter: 'drop-shadow(0 0 18px rgba(255,214,94,0.46))',
         }}
@@ -219,10 +252,11 @@ export default function EmyDynamicDayBackground({
       <img
         src={DAY_DYNAMIC_ASSETS.moon}
         alt=""
-        className="absolute z-[2] w-[clamp(42px,12vw,66px)] select-none"
+        className="absolute z-[2] select-none"
         draggable="false"
         style={{
           ...moonStyle,
+          width: isDesktop ? 'clamp(54px, 5.4vw, 108px)' : 'clamp(42px, 12vw, 66px)',
           pointerEvents: 'none',
           filter: 'drop-shadow(0 0 16px rgba(196,213,255,0.34))',
         }}
@@ -245,7 +279,7 @@ export default function EmyDynamicDayBackground({
                 top: profile.top,
                 width: profile.width,
                 opacity: profile.opacity,
-                '--emy-cloud-scale': profile.scale,
+                '--emy-cloud-scale': isDesktop ? profile.scale * 1.45 : profile.scale,
                 animation: reducedMotion
                   ? 'none'
                   : `emy-day-cloud-drift ${profile.duration}s linear infinite`,
@@ -266,7 +300,7 @@ export default function EmyDynamicDayBackground({
 
               {weatherState === 'rain' && profile.rain !== false && (
                 <img
-                  src={DAY_DYNAMIC_ASSETS.rain.soft}
+                  src={rainSource}
                   alt=""
                   className="absolute z-[1] select-none"
                   draggable="false"
@@ -332,7 +366,9 @@ export default function EmyDynamicDayBackground({
   return (
     <div
       aria-hidden="true"
-      className="absolute inset-0 overflow-hidden md:hidden"
+      className={isDesktop
+        ? 'absolute inset-0 hidden overflow-hidden md:block'
+        : 'absolute inset-0 overflow-hidden md:hidden'}
       data-emy-day-state={dayState}
       data-emy-weather-state={weatherState}
       style={{
