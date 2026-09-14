@@ -37,3 +37,6 @@ android/local.properties
 android/app/build/
 android/.gradle/
 supabase/.temp/
+
+# Tauri/Rust build artifacts
+src-tauri/target/
