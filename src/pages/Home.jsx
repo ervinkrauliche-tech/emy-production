@@ -30,6 +30,9 @@ import {
   buildEmyPersonalizationExtras,
 } from '@/config/emyPersonalization';
 import { createSendToEmy } from '@/hooks/useSendToEmy';
+import { useEmyPerformance } from '@/hooks/useEmyPerformance';
+import { useEmyIdleCycle } from '@/hooks/useEmyIdleCycle';
+import { normalizeEmyBehavior, getEmyReadingGraceMs, resolveEmyGazeIntent } from '@/components/emy/emyBehavior';
 import { createPageUrl } from '@/utils';
 import { useAuth } from '@/lib/AuthContext';
 import { applyLocalDevPlanOverride } from '@/utils/devPlanOverride';
@@ -417,7 +420,6 @@ const SCENE_TYPEWRITER_MAX_SYNC_DELAY_MS = 180;
 const VOICE_CALL_PARTIAL_SUBMIT_MS = 1200;
 const VOICE_CALL_FINAL_SUBMIT_MS = 560;
 const EMY_RESPONSE_STUCK_TIMEOUT_MS = 45000;
-const IDLE_TO_BORED_MS = 25000; // 25s sem açao -> pose entediada + foco
 const SCENE_BODY_FOCUS_DEBOUNCE_MS = 450;
 
 const INSIGHT_HOME_ACTIONS = [
@@ -4159,7 +4161,6 @@ export default function Home() {
     return window.matchMedia(SCENE_MOBILE_LAYOUT_QUERY).matches;
   });
   const [sceneEmyFocusMode, setSceneEmyFocusMode] = useState(false);
-  const [sceneEmyBored, setSceneEmyBored] = useState(false);
   const [sceneHistoryLookTarget, setSceneHistoryLookTarget] = useState({ active: false, x: 0, y: 0 });
   const [sceneReactionGazeIntent, setSceneReactionGazeIntent] = useState({
     target: EMY_GAZE_TARGETS.CENTER,
@@ -4173,7 +4174,6 @@ export default function Home() {
   const verticalViewSwipeRef = useRef(null);
   const sceneHistoryPullRef = useRef(null);
   const sceneHistoryExitTimeoutRef = useRef(0);
-  const sceneBoredTimeoutRef = useRef(0);
   const sceneExpandedHistoryRef = useRef(null);
   const limitHintTimeoutRef = useRef(null);
   const creditWarningTimeoutRef = useRef(null);
@@ -8846,11 +8846,18 @@ const conversationTurns = syncedDisplayMessages.reduce((turns, msg, index) => {
   return turns;
 }, []);
 const activeConversationTurns = conversationTurns.slice(-1);
+const activeConversationKey = activeConversationTurns
+  .map((turn) => `${turn.user?.id || turn.userIndex}:${turn.assistant?.id || turn.assistantIndex}`)
+  .join('|');
 const latestActiveTurn = activeConversationTurns[activeConversationTurns.length - 1] || {};
 const activeUserIndex = latestActiveTurn.userIndex ?? -1;
 const activeAssistantIndex = latestActiveTurn.assistantIndex ?? -1;
 const activeUserMessage = latestActiveTurn.user || null;
 const activeAssistantMessage = latestActiveTurn.assistant || null;
+const activeAssistantBehavior = useMemo(
+  () => normalizeEmyBehavior(activeAssistantMessage?.behavior),
+  [activeAssistantMessage?.behavior],
+);
 const activeUserImageSrc = activeUserMessage?.imageUrl || activeUserMessage?.imageBase64 || '';
 const activeAssistantImageSrc = activeAssistantMessage?.imageUrl || activeAssistantMessage?.imageBase64 || '';
 const activeAssistantOptions = Array.isArray(activeAssistantMessage?.options)
@@ -8911,6 +8918,26 @@ const sceneAssistantResponseInProgress =
   isTyping ||
   shouldHoldSceneResponseForReveal ||
   (shouldRunSceneTypewriter && activeAssistantVisibleText.length < activeAssistantSpeechText.length);
+const emyScenePerformance = useEmyPerformance({
+  behavior: activeAssistantBehavior,
+  messageKey: activeAssistantSequenceKey,
+  conversationKey: activeConversationKey,
+  enabled: shouldAnimateSceneResponse && verticalScreen === 'scene' &&
+    !sceneHistoryExpanded && !sceneHistoryExiting && !isTyping &&
+    !(isDesktopMascotNativeRuntime() && ['desktop_mascot_message', 'desktop_mascot_screen'].includes(activeAssistantMessage?.featureAction)),
+  presenting: sceneAssistantResponseInProgress || emySceneSpeaking,
+  availablePoses: emyDayStateConfig.poses,
+});
+const { phase: sceneIdlePhase, reset: resetSceneIdle, lastWakeAtRef: sceneLastWakeAtRef } = useEmyIdleCycle({
+  enabled: SHOW_EMY_SCENE_CHARACTER && verticalScreen === 'scene' && !sceneHistoryExpanded && !sceneHistoryExiting,
+  busy: sceneAssistantResponseInProgress || emySceneSpeaking || keyboardOpen ||
+    isMobileEyeTrackingActive || menuOpen || voiceCallActive || Boolean(pendingContextRequest) || selectedSceneSparkIndex != null,
+  conversationKey: activeConversationKey,
+  messageKey: activeAssistantSequenceKey,
+  readingGraceMs: getEmyReadingGraceMs(activeAssistantSpeechText),
+});
+const sceneEmyBored = sceneIdlePhase === 'bored' || sceneIdlePhase === 'lazy';
+const sceneEmyLazy = sceneIdlePhase === 'lazy';
 const sceneMobileAnalyzingMediaSrc =
   sceneIsMobileLayout && activeUserImageSrc && sceneAssistantResponseInProgress
     ? activeUserImageSrc
@@ -8957,7 +8984,7 @@ const canUseSceneEmyFocus =
   verticalScreen === 'scene' &&
   !sceneHistoryExpanded &&
   !sceneHistoryExiting;
-const sceneEmyFocusActive = sceneEmyFocusMode && canUseSceneEmyFocus;
+const sceneEmyFocusActive = (sceneEmyFocusMode || sceneEmyBored) && canUseSceneEmyFocus;
 // Âncora vertical fixada: foco só altera escala + x, nunca y
 const sceneCharacterLayoutMode = sceneEmyFocusActive ? 'centered' : sceneChatLayoutMode;
 const sceneChatLayout = EMY_CHAT_LAYOUT[sceneChatLayoutMode] || EMY_CHAT_LAYOUT.centered;
@@ -9250,9 +9277,6 @@ const sceneCharacterOpacity = isFullChatView
   : 1;
 const sceneCharacterTransform =
   `translate3d(0, calc(${sceneCharacterRevealProgress * 100}dvh), 0)`;
-const activeConversationKey = activeConversationTurns
-  .map((turn) => `${turn.user?.id || turn.userIndex}:${turn.assistant?.id || turn.assistantIndex}`)
-  .join('|');
 
 const clearSceneIntroTimers = useCallback(() => {
   if (typeof window === 'undefined') return;
@@ -9389,43 +9413,9 @@ useEffect(() => {
 
 useEffect(() => {
   setSceneEmyFocusMode(false);
-  setSceneEmyBored(false);
 }, [activeConversationKey]);
 
-const canUseSceneBoredPose =
-  sceneEmyFocusActive &&
-  emyDayState === 'night' &&
-  !keyboardOpen &&
-  !isTyping &&
-  !emySceneSpeaking &&
-  !sceneHistoryExpanded &&
-  !sceneHistoryExiting;
-
-useEffect(() => {
-  if (typeof window === 'undefined') return undefined;
-
-  if (sceneBoredTimeoutRef.current) {
-    window.clearTimeout(sceneBoredTimeoutRef.current);
-    sceneBoredTimeoutRef.current = 0;
-  }
-
-  if (!canUseSceneBoredPose) {
-    setSceneEmyBored(false);
-    return undefined;
-  }
-
-  sceneBoredTimeoutRef.current = window.setTimeout(() => {
-    setSceneEmyBored(true);
-    sceneBoredTimeoutRef.current = 0;
-  }, IDLE_TO_BORED_MS);
-
-  return () => {
-    if (sceneBoredTimeoutRef.current) {
-      window.clearTimeout(sceneBoredTimeoutRef.current);
-      sceneBoredTimeoutRef.current = 0;
-    }
-  };
-}, [activeConversationKey, canUseSceneBoredPose]);
+// Inactivity is coordinated by useEmyIdleCycle, independently of voice and mode.
 
 useEffect(() => {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -9589,6 +9579,12 @@ useEffect(() => {
   setEmySceneIdeaPoseKey('');
   setSceneIdeaLeadReadyKey('');
 
+  // A directed reaction replaces the legacy idea pose, never the reveal completion.
+  if (activeAssistantBehavior) {
+    setSceneIdeaLeadReadyKey(activeAssistantSequenceKey);
+    return undefined;
+  }
+
   const ideaStartDelay = prefersReducedMotion() ? 0 : SCENE_RESPONSE_PRE_IDEA_HOLD_MS;
   const ideaLeadDelay = prefersReducedMotion() ? 0 : SCENE_IDEA_POSE_LEAD_MS;
   const ideaPoseDuration = prefersReducedMotion() ? 0 : SCENE_IDEA_POSE_DURATION_MS;
@@ -9638,7 +9634,7 @@ useEffect(() => {
       sceneIdeaLeadTimeoutRef.current = 0;
     }
   };
-}, [activeAssistantSequenceKey, sceneResponseSequence.animate]);
+}, [activeAssistantSequenceKey, sceneResponseSequence.animate, activeAssistantBehavior]);
 
 useEffect(() => {
   if (!activeAssistantSequenceKey || !sceneResponseSequence.animate || shouldHoldSceneResponseForReveal) {
@@ -9770,7 +9766,7 @@ useEffect(() => {
   speakEmy(speechText, {
     mode: activeAssistantMode || emyMode,
     context: voiceCallResponseKey ? 'voice-call' : 'scene',
-    emotion: voiceCallResponseKey ? EMY_REACTION_EMOTIONS.AFFECTIONATE : undefined,
+    emotion: activeAssistantBehavior?.emotion || (voiceCallResponseKey ? EMY_REACTION_EMOTIONS.AFFECTIONATE : undefined),
     onVoicePlan: (voicePlan) => {
       if (!cancelled) setSceneVoicePlan(voicePlan);
     },
@@ -9839,6 +9835,7 @@ useEffect(() => {
   activeAssistantSpeechText,
   activeAssistantSequenceKey,
   activeAssistantMode,
+  activeAssistantBehavior,
   emyMode,
   isTyping,
   queueVoiceCallListening,
@@ -9875,30 +9872,40 @@ const sceneReactionViewportWidth =
   typeof window === 'undefined'
     ? 390
     : Math.round(window.visualViewport?.width || window.innerWidth || 390);
+const emyDirectedEmotion = sceneEmyLazy ? EMY_REACTION_EMOTIONS.SLEEPY
+  : sceneEmyBored ? EMY_REACTION_EMOTIONS.ANNOYED
+    : emyScenePerformance?.emotion || (activeAssistantBehavior ? EMY_REACTION_EMOTIONS.NEUTRAL : emySceneVoiceEmotion);
 const emySceneReaction = resolveEmyReactionState({
-  emotion: emySceneVoiceEmotion || (emySceneIdeaPoseActive
+  emotion: emyDirectedEmotion || (emySceneIdeaPoseActive
     ? EMY_REACTION_EMOTIONS.HAPPY
     : EMY_REACTION_EMOTIONS.NEUTRAL),
-  emotionIntensity: emySceneVoiceEmotion
+  emotionIntensity: emyScenePerformance?.intensity ?? (emySceneVoiceEmotion
     ? sceneVoicePlan?.intensity || 0.5
     : emySceneIdeaPoseActive
       ? 0.72
-      : 0.42,
-  gazeTarget: sceneReactionGazeIntent.target,
-  gazeIntensity: sceneReactionGazeIntent.intensity,
+      : 0.42),
+  gazeTarget: resolveEmyGazeIntent({
+    performance: emyScenePerformance,
+    uiTarget: sceneReactionGazeIntent.target,
+    manualTracking: isMobileEyeTrackingActive,
+    resting: sceneEmyBored,
+  }),
+  gazeIntensity: sceneReactionGazeIntent.target !== EMY_GAZE_TARGETS.CENTER
+    ? sceneReactionGazeIntent.intensity : emyScenePerformance?.intensity ?? 0.6,
   viewportWidth: sceneReactionViewportWidth,
   viewportHeight: visibleViewportHeight,
   mode: activeAssistantMode || emyMode,
   visualThinking:
     emySceneThinking ||
     shouldHoldSceneResponseForVoice ||
-    (activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
+    (!activeAssistantBehavior && activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
   poseThinking:
     emySceneThinking ||
-    (activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
+    (!activeAssistantBehavior && activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
   confused: emySceneConfused,
-  idea: emySceneIdeaPoseActive,
-  bored: sceneEmyBored,
+  idea: emySceneIdeaPoseActive && !activeAssistantBehavior,
+  bored: sceneEmyBored && canUseSceneEmyFocus && Boolean(emyDayStateConfig.poses?.bored),
+  behaviorPose: sceneEmyBored ? 'default' : emyScenePerformance?.pose || '',
   introPose: isSparksInitialEmptyState && sceneIntroPoseActive
     ? sceneIntroMessage.pose || 'explaining'
     : '',
@@ -9933,14 +9940,13 @@ const handleSceneEmyBodyInteract = useCallback(() => {
   if (now - lastSceneBodyFocusClickRef.current < SCENE_BODY_FOCUS_DEBOUNCE_MS) return;
 
   lastSceneBodyFocusClickRef.current = now;
-  if (sceneEmyBored) {
-    setSceneEmyBored(false);
-  }
+  const wakingFromIdle = sceneEmyBored || now - sceneLastWakeAtRef.current < 700;
+  resetSceneIdle();
 
   sceneBodyInteractionLookBlockUntilRef.current = Date.now() + 1100;
   triggerSceneGaze(EMY_GAZE_TARGETS.CENTER, { holdMs: 0, intensity: 0 });
-  setSceneEmyFocusMode((currentFocusMode) => !currentFocusMode);
-}, [canUseSceneEmyFocus, sceneEmyBored, triggerSceneGaze]);
+  setSceneEmyFocusMode((currentFocusMode) => wakingFromIdle ? false : !currentFocusMode);
+}, [canUseSceneEmyFocus, sceneEmyBored, triggerSceneGaze, resetSceneIdle, sceneLastWakeAtRef]);
 
 const handleSceneBodyPointerDownCapture = useCallback((event) => {
   if (!canUseSceneEmyFocus || !sceneIsMobileLayout || verticalScreen !== 'scene') return;

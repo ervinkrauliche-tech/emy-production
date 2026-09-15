@@ -230,7 +230,7 @@ function getLayerMouseFollowTransform(layer, mouseOffset, layoutMode, allowAllMo
   return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
 }
 
-function getLayerIdleMotionStyle(layer, layoutMode, index) {
+function getLayerIdleMotionStyle(layer, layoutMode, index, resting = false) {
   if (!isIdleMotionEnabled(layoutMode)) return {};
   const idleMotion = emyLive2DModel.pngRemix?.idleMotion;
   const layerMotion = idleMotion?.layers?.[layer];
@@ -244,10 +244,11 @@ function getLayerIdleMotionStyle(layer, layoutMode, index) {
         ? idleMotion.mascotPreviewMultiplier ?? idleMotion.desktopMultiplier ?? 1
       : idleMotion.desktopMultiplier ?? 1,
   );
-  const x = Number(layerMotion.x || 0) * multiplier;
-  const y = Number(layerMotion.y || 0) * multiplier;
-  const rotate = Number(layerMotion.rotate || 0) * multiplier;
-  const duration = Number(idleMotion.duration || 4.8);
+  const motionScale = resting ? 0.45 : 1;
+  const x = Number(layerMotion.x || 0) * multiplier * motionScale;
+  const y = Number(layerMotion.y || 0) * multiplier * motionScale;
+  const rotate = Number(layerMotion.rotate || 0) * multiplier * motionScale;
+  const duration = Number(idleMotion.duration || 4.8) * (resting ? 1.6 : 1);
   const delay = ((index % 5) * -0.37).toFixed(2);
 
   if (!x && !y && !rotate) return {};
@@ -581,6 +582,8 @@ function getPngRemixMouthShapes(pngRemix) {
 
 function getIdleMouthShape(normalizedPoseState, visualState) {
   const normalizedVisualState = String(visualState || '').trim().toLowerCase();
+  if (['teasing', 'annoyed'].includes(normalizedVisualState)) return MOUTH_SHAPES.TWIST;
+  if (['serious', 'sleepy'].includes(normalizedVisualState)) return MOUTH_SHAPES.CLOSED;
 
   if (normalizedVisualState === 'confused') return MOUTH_SHAPES.TWIST;
   if (normalizedVisualState === 'sad') return MOUTH_SHAPES.SAD;
@@ -1850,6 +1853,8 @@ export default function EmyLive2DCharacter({
         data-emy-no-feed-swipe="true"
         data-emy-character-look-disabled="true"
         data-emy-live2d-character="true"
+        data-emy-pose={normalizedPoseState}
+        data-emy-visual-state={visualState}
         style={{
           position: 'absolute',
           pointerEvents: 'auto',
@@ -1908,7 +1913,7 @@ export default function EmyLive2DCharacter({
               hairPhysicsOffset,
               layoutMode,
             );
-            const idleMotionStyle = getLayerIdleMotionStyle(layer, layoutMode, index);
+            const idleMotionStyle = getLayerIdleMotionStyle(layer, layoutMode, index, visualState === 'sleepy');
             const layerMouseTransform = layoutMode === 'mobile' && playDragOffset.active
               ? undefined
               : mouseFollowTransform;

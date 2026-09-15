@@ -1,4 +1,5 @@
 import { emyApi } from '@/api/emyBackendClient';
+import { normalizeEmyBehavior, normalizeEmySparksIntro } from '@/components/emy/emyBehavior';
 
 import { createEmyRequestId } from '@/utils/emyRequestId';
 import { sanitizeOptionTags } from '@/utils/sparkFallbackOptions';
@@ -2839,17 +2840,20 @@ let responseMode =
               ),
             })
           : '';
+      const validatedAssistantIntro = responseMode === 'sparks' && normalizedOptions.length > 0
+        ? normalizeEmySparksIntro(cleanAssistantIntro)
+        : cleanAssistantIntro;
       const safeContent = looksLikeRawEmyJson(rawAssistantContent)
         ? RAW_EMY_JSON_FALLBACK
-        : shouldUseTopicGuidanceIntro
+        : shouldUseTopicGuidanceIntro && !validatedAssistantIntro
           ? buildSparksTopicGuidanceIntro(userText)
         : insightPayload
           ? insightPayload.content
         : normalizedOptions.length === 0 && isOptionsHeaderText(cleanAssistantIntro)
           ? 'Me conta um pouco mais para eu te ajudar melhor.'
-          : sparksAssistantIntro || cleanAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
+          : validatedAssistantIntro || sparksAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
       const assistantMessageId = createLocalMessageId('assistant');
-      const emyMessage = { id: assistantMessageId, sourceUserMessageId: userMessage.id, role: 'assistant', content: safeContent, conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', insightContextState: insightPayload?.contextState || '', insightHasContext: Boolean(insightPayload?.hasContext), insightResponseCategory: insightPayload?.category || '', concreteInsightContext: payloadExtras.concreteInsightContext || '', originalUserMessage: responseMode === 'insight' ? payloadExtras.originalUserMessage || userText : userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
+      const emyMessage = { id: assistantMessageId, sourceUserMessageId: userMessage.id, role: 'assistant', content: safeContent, behavior: looksLikeRawEmyJson(rawAssistantContent) ? null : normalizeEmyBehavior(data?.behavior), conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', insightContextState: insightPayload?.contextState || '', insightHasContext: Boolean(insightPayload?.hasContext), insightResponseCategory: insightPayload?.category || '', concreteInsightContext: payloadExtras.concreteInsightContext || '', originalUserMessage: responseMode === 'insight' ? payloadExtras.originalUserMessage || userText : userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
       const finalMessages = [...newMessages, emyMessage];
       const isMemoryCommand = Boolean(data?.memoryCommand);
       const isAdaptiveDetailQuestion = Boolean(data?.adaptiveSparks && data?.memoryNeedsDetail && data?.pendingMemoryDetail);

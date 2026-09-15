@@ -1,0 +1,20 @@
+{
+  "extends": "./jsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "maxNodeModuleJsDepth": 0
+  },
+  "include": [
+    "supabase/functions/_shared/emyBehavior.ts",
+    "supabase/functions/emy-chat/emyPersonality.ts",
+    "src/components/emy/emyBehavior.js",
+    "src/components/emy/emyReactionControllers.js",
+    "src/hooks/useEmyPerformance.js",
+    "src/hooks/useEmyIdleCycle.js",
+    "src/components/emy/emyBehavior.test.js",
+    "src/components/emy/emyModePersonality.test.js"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

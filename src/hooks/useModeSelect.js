@@ -1,5 +1,6 @@
 ﻿import { useCallback } from 'react';
 import { emyApi } from '@/api/emyBackendClient';
+import { normalizeEmyBehavior } from '@/components/emy/emyBehavior';
 
 const PROMPT_MAP = {
   puxar_assunto: 'Me dê ideias para puxar assunto com ela.',
@@ -52,7 +53,7 @@ export function useModeSelect({
         const res = await emyApi.functions.invoke('emyChat', { userId: currentUser.id, message: `Analise este screenshot de conversa: ${file_url}`, mode: 'insight', targetGender, plan: currentUser?.plan || 'free', usingCredits: false });
         const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
         await waitForMinimumVisualDelay(responseVisualStartedAt, 900);
-        const emyMessage = { role: 'assistant', content: data?.message || data?.reply || '', conversationTitle: data?.conversationTitle || data?.title || 'Análise do print', options: [], timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: 'insight', memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, ownerUserId: currentUser.id };
+        const emyMessage = { role: 'assistant', content: data?.message || data?.reply || '', behavior: normalizeEmyBehavior(data?.behavior), conversationTitle: data?.conversationTitle || data?.title || 'Análise do print', options: [], timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: 'insight', memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, ownerUserId: currentUser.id };
         const finalMessages = [...newMessages, emyMessage];
         setMessages(finalMessages);
         startAutoScroll();

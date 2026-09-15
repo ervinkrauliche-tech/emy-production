@@ -44,11 +44,11 @@ const VISUAL_STATE_BY_EMOTION = Object.freeze({
   [EMY_REACTION_EMOTIONS.SAD]: 'sad',
   [EMY_REACTION_EMOTIONS.SHY]: 'idea',
   [EMY_REACTION_EMOTIONS.SURPRISED]: 'idea',
-  [EMY_REACTION_EMOTIONS.TEASING]: 'idea',
-  [EMY_REACTION_EMOTIONS.SERIOUS]: 'thinking',
-  [EMY_REACTION_EMOTIONS.SLEEPY]: 'sad',
+  [EMY_REACTION_EMOTIONS.TEASING]: 'teasing',
+  [EMY_REACTION_EMOTIONS.SERIOUS]: 'serious',
+  [EMY_REACTION_EMOTIONS.SLEEPY]: 'sleepy',
   [EMY_REACTION_EMOTIONS.THINKING]: 'thinking',
-  [EMY_REACTION_EMOTIONS.ANNOYED]: 'confused',
+  [EMY_REACTION_EMOTIONS.ANNOYED]: 'annoyed',
   [EMY_REACTION_EMOTIONS.WHISPER]: 'idle',
 });
 
@@ -146,6 +146,9 @@ export function GazeController({
   viewportHeight = 720,
 } = {}) {
   const normalizedTarget = normalizeGazeTarget(target);
+  if (normalizedTarget === EMY_GAZE_TARGETS.USER) {
+    return { target: normalizedTarget, active: true, normalized: true, x: 0, y: 0, intensity: 1 };
+  }
   const anchor = GAZE_ANCHORS[normalizedTarget] || GAZE_ANCHORS[EMY_GAZE_TARGETS.CENTER];
 
   return {
@@ -165,6 +168,7 @@ export function GazeController({
  *   idea?: boolean,
  *   bored?: boolean,
  *   introPose?: string,
+ *   behaviorPose?: string,
  *   manualPose?: string,
  * }} [config]
  */
@@ -175,12 +179,14 @@ export function PoseController({
   idea = false,
   bored = false,
   introPose = '',
+  behaviorPose = '',
   manualPose = EMY_POSE_STATES.DEFAULT,
 } = {}) {
   const normalizedEmotion = normalizeEmotion(emotion);
 
   if (bored) return EMY_POSE_STATES.BORED;
   if (thinking) return EMY_POSE_STATES.THINKING;
+  if (ALLOWED_POSE_STATES.has(behaviorPose)) return normalizePose(behaviorPose);
   if (idea) return EMY_POSE_STATES.IDEA;
 
   if (introPose) {
@@ -222,6 +228,7 @@ export function PoseController({
  *   idea?: boolean,
  *   bored?: boolean,
  *   introPose?: string,
+ *   behaviorPose?: string,
  *   manualPose?: string,
  * }} [config]
  */
@@ -240,6 +247,7 @@ export function resolveEmyReactionState({
   idea,
   bored,
   introPose,
+  behaviorPose,
   manualPose,
 } = {}) {
   const emotionState = EmotionController({
@@ -262,6 +270,7 @@ export function resolveEmyReactionState({
     idea,
     bored,
     introPose,
+    behaviorPose,
     manualPose,
   });
 

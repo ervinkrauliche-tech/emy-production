@@ -1,4 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.99.3';
+import { normalizeEmyBehavior, normalizeEmySparksIntro } from '../_shared/emyBehavior.ts';
+import { EMY_PERSONALITY_PROMPT } from './emyPersonality.ts';
 
 const OPENAI_MODEL = 'gpt-4o-mini';
 const OPENAI_CHAT_COMPLETIONS_URL = 'https://api.openai.com/v1/chat/completions';
@@ -1731,6 +1733,8 @@ function hasSparksMemoryContext(body: JsonRecord = {}) {
 }
 
 function buildSparksAssistantIntro(body: JsonRecord = {}, rawMessage = '') {
+  const naturalIntro = normalizeEmySparksIntro(rawMessage);
+  if (naturalIntro) return naturalIntro;
   const intent = normalizeSearchText([
     rawMessage,
     getTextField(body, ['message', 'prompt', 'userText', 'input']),
@@ -3170,6 +3174,7 @@ function buildSystemPrompt(body: JsonRecord, memoryTexts: string[]) {
 
   return [
     'Voce e a Emy, uma amiga de IA criada para estar presente na vida do usuario.',
+    EMY_PERSONALITY_PROMPT,
     'A Emy conhece o usuario ao longo do tempo, entende seu jeito, gostos, situacoes, relacoes e contexto, usando memoria apenas quando permitido e util.',
     'Sua missao central e entender o usuario, ajudar o usuario a entender pessoas e situacoes, conversar sobre o que esta acontecendo, pensar junto quando ele estiver confuso, analisar comportamentos/conversas quando necessario e ajudar o usuario a se comunicar melhor.',
     'Relacionamentos amorosos continuam sendo especialidade importante, incluindo paquera, ficante, namoro, casamento, crush, ex, flerte, ciume, reciprocidade, mensagens, encontros, conflitos e reconciliacao.',
@@ -3356,6 +3361,7 @@ function normalizeOpenAIResult(
   return {
     ...modelData,
     success: modelData.success !== false,
+    behavior: normalizeEmyBehavior(modelData.behavior),
     message: finalMessage,
     reply: finalMessage,
     resolvedMode,
