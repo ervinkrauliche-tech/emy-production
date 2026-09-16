@@ -206,6 +206,10 @@ export const emyLive2DModel = {
           },
           waving: {
             body: 'manha-pose-tchau.png',
+            alignment: {
+              x: 0,
+              y: 8,
+            },
             frontLayers: ['manha-braco-tchau.png'],
           },
         },
@@ -263,7 +267,7 @@ export const emyLive2DModel = {
             body: 'tarde-pose-tchau.png',
             alignment: {
               x: 0,
-              y: -30,
+              y: -20,
             },
             frontLayers: ['tarde-braco-tchau.png'],
           },
@@ -316,6 +320,10 @@ export const emyLive2DModel = {
           },
           waving: {
             body: 'noite-pose-tchau.png',
+            alignment: {
+              x: 0,
+              y: 8,
+            },
             frontLayers: ['noite-braco-tchau.png'],
           },
           bored: {
