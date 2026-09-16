@@ -1,0 +1,16 @@
+{
+  "extends": "./jsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "checkJs": false,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": [
+    "supabase/functions/_shared/emyMemory.ts",
+    "supabase/functions/_shared/emyMemoryStore.ts",
+    "supabase/functions/_shared/emySkills.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}
