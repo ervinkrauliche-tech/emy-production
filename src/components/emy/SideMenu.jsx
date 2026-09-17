@@ -191,7 +191,7 @@ function getConversationProfileMeta(conv) {
 
   const relationLabel = relationLabels[relationship] || '';
 
-  return [targetLabel, relationLabel].filter(Boolean).join(' Â· ');
+  return [targetLabel, relationLabel].filter(Boolean).join(' · ');
 }
 
 
@@ -296,7 +296,7 @@ async function callMemoryApi(payload) {
     try {
       data = JSON.parse(data);
     } catch {
-      throw new Error(data || 'Resposta invÃ¡lida do servidor');
+      throw new Error(data || 'Resposta inválida do servidor');
     }
   }
 
@@ -310,7 +310,7 @@ async function callMemoryApi(payload) {
         data.details?.message ||
         data.details ||
         data.error ||
-        'Erro ao salvar memÃ³ria'
+        'Erro ao salvar memória'
     );
   }
 
@@ -324,19 +324,19 @@ function getEvolutionPlanCopy(plan = 'free') {
     return {
       badge: 'Deluxe',
       label: 'Emy evoluindo',
-      title: 'MemÃ³ria estratÃ©gica',
-      subtitle: 'A Emy acompanha contexto, pessoas e estratÃ©gia.',
-      modalTitle: 'Sua Emy estÃ¡ evoluindo no modo Deluxe',
+      title: 'Memória estratégica',
+      subtitle: 'A Emy acompanha contexto, pessoas e estratégia.',
+      modalTitle: 'Sua Emy está evoluindo no modo Deluxe',
       modalText:
-        'No Deluxe, a Emy pode ficar mais precisa com o tempo, entendendo contexto, preferÃªncias e padrÃµes das suas conversas.',
+        'No Deluxe, a Emy pode ficar mais precisa com o tempo, entendendo contexto, preferências e padrões das suas conversas.',
       bullets: [
         'Lembra pessoas importantes e contextos recentes',
-        'Entende melhor o estÃ¡gio da relaÃ§Ã£o',
-        'Ajusta o tom conforme sua estratÃ©gia',
+        'Entende melhor o estágio da relação',
+        'Ajusta o tom conforme sua estratégia',
         'Cria respostas mais precisas e personalizadas',
       ],
       footer:
-        'A memÃ³ria Deluxe foi pensada para deixar a Emy mais estratÃ©gica, humana e personalizada.',
+        'A memória Deluxe foi pensada para deixar a Emy mais estratégica, humana e personalizada.',
     };
   }
 
@@ -345,34 +345,34 @@ function getEvolutionPlanCopy(plan = 'free') {
       badge: 'Premium',
       label: 'Emy evoluindo',
       title: 'Aprendendo seu estilo',
-      subtitle: 'A Emy percebe o tipo de resposta que vocÃª prefere.',
-      modalTitle: 'Sua Emy estÃ¡ aprendendo seu estilo',
+      subtitle: 'A Emy percebe o tipo de resposta que você prefere.',
+      modalTitle: 'Sua Emy está aprendendo seu estilo',
       modalText:
-        'No Premium, a Emy usa suas escolhas para entender melhor seu tom, seu jeito de conversar e o tipo de mensagem que combina com vocÃª.',
+        'No Premium, a Emy usa suas escolhas para entender melhor seu tom, seu jeito de conversar e o tipo de mensagem que combina com você.',
       bullets: [
         'Aprende seu tom preferido',
-        'Percebe mensagens que vocÃª mais escolhe',
+        'Percebe mensagens que você mais escolhe',
         'Ajusta respostas para ficarem mais naturais',
-        'Melhora sugestÃµes no modo Sparks',
+        'Melhora sugestões no modo Sparks',
       ],
       footer:
-        'Quanto mais vocÃª usa, mais a Emy entende o estilo de resposta que parece seu.',
+        'Quanto mais você usa, mais a Emy entende o estilo de resposta que parece seu.',
     };
   }
 
   return {
     badge: 'Free',
     label: 'Emy evoluindo',
-    title: 'MemÃ³ria bÃ¡sica',
+    title: 'Memória básica',
     subtitle: 'A Emy lembra o essencial para te responder melhor.',
-    modalTitle: 'Sua Emy tem memÃ³ria bÃ¡sica',
+    modalTitle: 'Sua Emy tem memória básica',
     modalText:
-      'No plano grÃ¡tis, a Emy guarda apenas informaÃ§Ãµes simples para manter a experiÃªncia leve e funcional.',
+      'No plano grátis, a Emy guarda apenas informações simples para manter a experiência leve e funcional.',
     bullets: [
       'Lembra o modo atual da Emy',
-      'Usa o gÃªnero alvo escolhido',
-      'MantÃ©m preferÃªncias simples de conversa',
-      'EvoluÃ§Ã£o limitada no plano grÃ¡tis',
+      'Usa o gênero alvo escolhido',
+      'Mantém preferências simples de conversa',
+      'Evolução limitada no plano grátis',
     ],
     footer:
       'Para uma Emy que aprende seu estilo com mais profundidade, use Premium ou Deluxe.',
@@ -427,7 +427,7 @@ function EmyEvolutionCard({ onOpen, plan = 'free' }) {
               className="text-[9px] font-bold uppercase tracking-[0.16em]"
               style={{ color: '#777F92' }}
             >
-              MemÃ³ria da Emy
+              Memória da Emy
             </span>
 
             <span
@@ -452,7 +452,7 @@ function EmyEvolutionCard({ onOpen, plan = 'free' }) {
             className="text-[13.5px] font-bold leading-tight truncate"
             style={{ color: '#FFFFFF', letterSpacing: '-0.01em' }}
           >
-            O que ela lembra sobre vocÃª
+            O que ela lembra sobre você
           </h3>
         </div>
 
@@ -528,7 +528,7 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
 
         setMemories(Array.isArray(data.memories) ? data.memories : []);
       } catch (err) {
-        logDevError('[EmyMemory] erro ao carregar memÃ³rias', err);
+        logDevError('[EmyMemory] erro ao carregar memórias', err);
         setMemories([]);
       }
     };
@@ -550,10 +550,10 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
     if (memoryLimitReached) {
       alert(
         plan === 'free'
-          ? 'VocÃª atingiu o limite de 3 memÃ³rias do plano Free.'
+          ? 'Você atingiu o limite de 3 memórias do plano Free.'
           : plan === 'premium'
-          ? 'VocÃª atingiu o limite de 15 memÃ³rias do plano Premium.'
-          : 'VocÃª atingiu o limite de 50 memÃ³rias do plano Deluxe.'
+          ? 'Você atingiu o limite de 15 memórias do plano Premium.'
+          : 'Você atingiu o limite de 50 memórias do plano Deluxe.'
       );
       return;
     }
@@ -579,8 +579,8 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
         })
       );
     } catch (err) {
-      logDevError('[EmyMemory] erro ao adicionar memÃ³ria', err);
-      alert(err?.message || 'NÃ£o consegui salvar essa memÃ³ria agora.');
+      logDevError('[EmyMemory] erro ao adicionar memória', err);
+      alert(err?.message || 'Não consegui salvar essa memória agora.');
     }
   };
 
@@ -619,8 +619,8 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
         })
       );
     } catch (err) {
-      logDevError('[EmyMemory] erro ao editar memÃ³ria', err);
-      alert(err?.message || 'NÃ£o consegui editar essa memÃ³ria agora.');
+      logDevError('[EmyMemory] erro ao editar memória', err);
+      alert(err?.message || 'Não consegui editar essa memória agora.');
     }
   };
 
@@ -643,8 +643,8 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
         })
       );
     } catch (err) {
-      logDevError('[EmyMemory] erro ao remover memÃ³ria', err);
-      alert(err?.message || 'NÃ£o consegui remover essa memÃ³ria agora.');
+      logDevError('[EmyMemory] erro ao remover memória', err);
+      alert(err?.message || 'Não consegui remover essa memória agora.');
     }
   };
 
@@ -706,7 +706,7 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
                       className="text-[10px] font-bold uppercase tracking-[0.18em]"
                       style={{ color: '#FFFFFF' }}
                     >
-                      MemÃ³ria da Emy
+                      Memória da Emy
                     </span>
 
                     <span
@@ -736,7 +736,7 @@ function EmyEvolutionModal({ isOpen, onClose, plan = 'free', user = null }) {
                     className="text-[12px] leading-relaxed mt-1"
                     style={{ color: '#FFFFFF' }}
                   >
-                    PreferÃªncias, pessoas e detalhes que ajudam a Emy a responder melhor.
+                    Preferências, pessoas e detalhes que ajudam a Emy a responder melhor.
                   </p>
                 </div>
 
@@ -766,10 +766,10 @@ aria-label="Fechar painel"
                 <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold" style={{ color: '#FFFFFF' }}>
-                    MemÃ³rias salvas
+                    Memórias salvas
                   </p>
                   <p className="text-[10.5px] mt-0.5" style={{ color: '#8E95A8' }}>
-                    VocÃª pode editar ou apagar quando quiser.
+                    Você pode editar ou apagar quando quiser.
                   </p>
                 </div>
 
@@ -845,7 +845,7 @@ aria-label="Fechar painel"
                     {!memoryLimitReached && memoryCount === 0 && 'Adicionar primeira mem\u00F3ria'}
                     {(memoryLimitReached || memoryCount !== 0) && (
                       <>
-                    {memoryLimitReached ? 'Limite de memÃ³rias atingido' : 'Nova memÃ³ria'}
+                    {memoryLimitReached ? 'Limite de memórias atingido' : 'Nova memória'}
                       </>
                     )}
                   </span>
@@ -888,10 +888,10 @@ aria-label="Fechar painel"
                     style={{ color: '#C9B56B' }}
                   >
                     {plan === 'free'
-                      ? 'VocÃª atingiu o limite de 3 memÃ³rias do plano Free. Remova uma memÃ³ria ou evolua para Premium.'
+                      ? 'Você atingiu o limite de 3 memórias do plano Free. Remova uma memória ou evolua para Premium.'
                       : plan === 'premium'
-                      ? 'VocÃª atingiu o limite de 15 memÃ³rias do plano Premium. Remova uma memÃ³ria ou evolua para Deluxe.'
-                      : 'VocÃª atingiu o limite de 50 memÃ³rias do plano Deluxe. Remova uma memÃ³ria antiga para adicionar outra.'}
+                      ? 'Você atingiu o limite de 15 memórias do plano Premium. Remova uma memória ou evolua para Deluxe.'
+                      : 'Você atingiu o limite de 50 memórias do plano Deluxe. Remova uma memória antiga para adicionar outra.'}
                   </p>
                 </div>
               )}
@@ -944,7 +944,7 @@ aria-label="Fechar painel"
                       className="text-[11px] mt-2"
                       style={{ color: '#8E95A8' }}
                     >
-                      Salve apenas detalhes Ãºteis para prÃ³ximas respostas.
+                      Salve apenas detalhes úteis para próximas respostas.
                     </p>
 
                     <div className="flex gap-2 mt-3">
@@ -1006,14 +1006,14 @@ aria-label="Fechar painel"
                       className="text-[13.5px] font-bold"
                       style={{ color: '#D7DAE3' }}
                     >
-                      Nenhuma memÃ³ria ainda
+                      Nenhuma memória ainda
                     </p>
 
                     <p
                       className="text-[12px] mt-1 leading-relaxed"
                       style={{ color: '#8E95A8' }}
                     >
-                      Adicione preferÃªncias, gostos ou detalhes importantes para a Emy lembrar.
+                      Adicione preferências, gostos ou detalhes importantes para a Emy lembrar.
                     </p>
                     <div className="mt-4 flex flex-col gap-2">
                       {emptyMemoryExamples.map((example, exampleIndex) => (
@@ -1131,7 +1131,7 @@ aria-label="Fechar painel"
                                 : 'rgba(141,147,165,0.74)',
                           }}
                         >
-                          â‹¯
+                          ⋯
                         </button>
 
                         <AnimatePresence>
@@ -1182,7 +1182,7 @@ aria-label="Fechar painel"
                 className="text-[11px] mt-4 leading-relaxed"
                 style={{ color: '#9CA3B4' }}
               >
-                A Emy usa memÃ³rias com cuidado e apenas quando isso deixar a resposta mais Ãºtil.
+                A Emy usa memórias com cuidado e apenas quando isso deixar a resposta mais útil.
               </p>
 
             </motion.div>
@@ -1266,7 +1266,7 @@ function CurrentPlanMiniCard({
               style={{ color: isDeluxe ? '#D4AF37' : isPremium ? '#A78BFA' : '#8E95A8' }}
             />
             <span className="text-[11.5px]" style={{ color: 'rgba(245,247,251,0.72)' }}>
-              {Number(credits || 0)} crÃ©ditos disponÃ­veis
+              {Number(credits || 0)} créditos disponíveis
             </span>
           </div>
         </div>
@@ -1297,7 +1297,7 @@ function CurrentPlanMiniCard({
       </div>
 
       <p className="mt-2 text-[10.5px] font-medium" style={{ color: 'rgba(160,165,180,0.58)' }}>
-        Toque para ver planos e crÃ©ditos
+        Toque para ver planos e créditos
       </p>
     </button>
   );
@@ -1466,7 +1466,7 @@ function DesktopCollapsedRail({ onOpen, onNewChat, onOpenSettings }) {
     },
     {
       icon: Brain,
-      label: 'MemÃ³ria da Emy',
+      label: 'Memória da Emy',
       onClick: openMenu,
       top: 136,
     },
@@ -1518,7 +1518,7 @@ function DesktopCollapsedRail({ onOpen, onNewChat, onOpenSettings }) {
       <div className="absolute left-0 right-0 bottom-6 flex justify-center">
         <DesktopCollapsedRailButton
   icon={Settings}
-  label="ConfiguraÃ§Ãµes"
+  label="Configurações"
   onClick={() => onOpenSettings?.()}
 />
       </div>
@@ -1596,7 +1596,7 @@ function DesktopExpandedRailMenu({
     },
     {
       icon: Brain,
-      label: 'MemÃ³ria da Emy',
+      label: 'Memória da Emy',
       onClick: () => setEvolutionOpen(true),
       top: 136,
     },
@@ -1663,7 +1663,7 @@ function DesktopExpandedRailMenu({
         <div className="absolute left-0 right-0 bottom-6 flex justify-center">
           <DesktopCollapsedRailButton
             icon={Settings}
-            label="ConfiguraÃ§Ãµes"
+            label="Configurações"
             onClick={openSettings}
           />
         </div>
@@ -1731,7 +1731,7 @@ function DesktopExpandedRailMenu({
                 style={{ color: '#B8961F' }}
               />
               <span className="text-[11.5px]" style={{ color: '#FFFFFF' }}>
-                {Number(credits || 0)} crÃ©ditos
+                {Number(credits || 0)} créditos
               </span>
             </div>
           </div>
@@ -1781,7 +1781,7 @@ function DesktopExpandedRailMenu({
                 className="text-[10px] font-bold uppercase tracking-[0.16em]"
                 style={{ color: '#8E95A8' }}
               >
-                MemÃ³ria da Emy
+                Memória da Emy
               </span>
 
               <span
@@ -1806,7 +1806,7 @@ function DesktopExpandedRailMenu({
               className="mt-0.5 text-[12.8px] font-bold leading-tight truncate"
               style={{ color: '#FFFFFF' }}
             >
-              O que ela lembra sobre vocÃª
+              O que ela lembra sobre você
             </p>
           </div>
 
@@ -1900,7 +1900,7 @@ function DesktopExpandedRailMenu({
                 className="block no-underline"
               >
                 <p className="px-1 py-2 text-[12px]" style={{ color: '#4A5060' }}>
-                  Ver todas â†’
+                  Ver todas →
                 </p>
               </Link>
             )}
@@ -2199,7 +2199,7 @@ function MascotProfilePanel({
         <MascotToggleRow
           icon={Bot}
           title="Ativar mascote"
-          subtitle={isActive ? 'VisÃ­vel agora' : 'Janela flutuante'}
+          subtitle={isActive ? 'Visível agora' : 'Janela flutuante'}
           checked={isActive}
           onChange={() => run('enabled', onToggleMascot)}
           disabled={busy === 'enabled' || !canUseMascot}
@@ -2207,7 +2207,7 @@ function MascotProfilePanel({
         <MascotToggleRow
           icon={Pin}
           title="Sempre no topo"
-          subtitle="MantÃ©m acima das janelas"
+          subtitle="Mantém acima das janelas"
           checked={Boolean(mascotPrefs?.mascotAlwaysOnTop)}
           onChange={(next) => run('alwaysOnTop', () => onSetAlwaysOnTop?.(next))}
           disabled={busy === 'alwaysOnTop' || !nativeAvailable}
@@ -2215,7 +2215,7 @@ function MascotProfilePanel({
         <MascotToggleRow
           icon={Zap}
           title="Iniciar com o Windows"
-          subtitle="Usa integraÃ§Ã£o do desktop"
+          subtitle="Usa integração do desktop"
           checked={Boolean(mascotPrefs?.startMascotWithWindows)}
           onChange={(next) => run('startup', () => onSetStartWithWindows?.(next))}
           disabled={busy === 'startup' || !nativeAvailable}
@@ -2261,8 +2261,8 @@ function MobileProfileQuickMenu({
 
   const items = [
     { icon: PlanIcon, label: 'Plano', onClick: onPlan, color: planAccent || '#D4AF37' },
-    { icon: Sparkles, label: 'PersonalizaÃ§Ã£o', onClick: onPersonalization, color: '#A78BFA' },
-    { icon: Settings, label: 'ConfiguraÃ§Ãµes', onClick: onSettings, color: '#E8EAF0' },
+    { icon: Sparkles, label: 'Personalização', onClick: onPersonalization, color: '#A78BFA' },
+    { icon: Settings, label: 'Configurações', onClick: onSettings, color: '#E8EAF0' },
     ...(isDesktopPlacement
       ? [{ icon: Bot, label: 'Mascote da Emy', onClick: () => setActivePanel('mascot'), color: '#D4AF37', dividerBefore: true }]
       : []),
@@ -2480,10 +2480,10 @@ function MobileCleanMenu({
   const isPremium = normalizedPlan === 'premium';
   const PlanIcon = isDeluxe ? Crown : isPremium ? Zap : Star;
   const planStatusText = isDeluxe
-    ? `Ilimitado â€¢ ${Number(credits || 0)} crÃ©ditos pagos`
+    ? `Ilimitado • ${Number(credits || 0)} créditos pagos`
     : isPremium
-    ? `200/dia â€¢ ${Number(credits || 0)} crÃ©ditos pagos`
-    : `DiÃ¡rio grÃ¡tis â€¢ ${Number(credits || 0)} crÃ©ditos pagos`;
+    ? `200/dia • ${Number(credits || 0)} créditos pagos`
+    : `Diário grátis • ${Number(credits || 0)} créditos pagos`;
   const openProfile = () => {
     setProfileMenuOpen(false);
     setAccountOpen(true);
@@ -2549,8 +2549,8 @@ function MobileCleanMenu({
         <div className="flex flex-col gap-0.5">
           <EmySideRow
             icon={Brain}
-            title="MemÃ³ria da Emy"
-            subtitle="O que ela lembra sobre vocÃª"
+            title="Memória da Emy"
+            subtitle="O que ela lembra sobre você"
             onClick={() => setEvolutionOpen(true)}
             strong
           />
@@ -2632,7 +2632,7 @@ function MobileCleanMenu({
                 className="px-1 py-3 text-left text-[12px]"
                 style={{ color: '#737B8D' }}
               >
-                Ver todas â†’
+                Ver todas →
               </button>
             )}
           </div>
@@ -2735,8 +2735,8 @@ function MobileCleanMenu({
               color: '#E8EAF0',
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.030)',
             }}
-            aria-label="ConfiguraÃ§Ãµes"
-            title="ConfiguraÃ§Ãµes"
+            aria-label="Configurações"
+            title="Configurações"
           >
             <Settings size={17} strokeWidth={2} />
           </button>
@@ -2841,10 +2841,10 @@ function DesktopMinimalRail({
   const isPremium = normalizedPlan === 'premium';
   const PlanIcon = isDeluxe ? Crown : isPremium ? Zap : Star;
   const planStatusText = isDeluxe
-    ? `Ilimitado â€¢ ${Number(credits || 0)} crÃ©ditos pagos`
+    ? `Ilimitado • ${Number(credits || 0)} créditos pagos`
     : isPremium
-    ? `200/dia â€¢ ${Number(credits || 0)} crÃ©ditos pagos`
-    : `DiÃ¡rio grÃ¡tis â€¢ ${Number(credits || 0)} crÃ©ditos pagos`;
+    ? `200/dia • ${Number(credits || 0)} créditos pagos`
+    : `Diário grátis • ${Number(credits || 0)} créditos pagos`;
 
   const safeAvatarUrl = avatarUrl || user?.avatar_url || '';
 
@@ -2905,8 +2905,8 @@ function DesktopMinimalRail({
   const mainItems = [
     {
       icon: Brain,
-      title: 'MemÃ³ria da Emy',
-      subtitle: 'O que ela lembra sobre vocÃª',
+      title: 'Memória da Emy',
+      subtitle: 'O que ela lembra sobre você',
       onClick: () => setEvolutionOpen(true),
       strong: true,
       right: true,
@@ -2942,8 +2942,8 @@ function DesktopMinimalRail({
     },
   ];
 
-  // PosiÃ§Ãµes sincronizadas entre o menu desktop fechado e aberto.
-  // A ideia Ã©: ao expandir, os Ã­cones nÃ£o â€œsobemâ€ nem â€œcrescemâ€; o conteÃºdo sÃ³ nasce para a direita.
+  // Posições sincronizadas entre o menu desktop fechado e aberto.
+  // A ideia é: ao expandir, os ícones não “sobem” nem “crescem”; o conteúdo só nasce para a direita.
   const desktopRailTops = {
     menu: 34,
     memory: 91,
@@ -2962,7 +2962,7 @@ function DesktopMinimalRail({
     },
     {
       icon: Brain,
-      label: 'MemÃ³ria da Emy',
+      label: 'Memória da Emy',
       onClick: () => setEvolutionOpen(true),
       top: desktopRailTops.memory,
     },
@@ -3132,8 +3132,8 @@ function DesktopMinimalRail({
               onClick={openSettings}
               className="w-8 h-8 flex items-center justify-center"
               style={{ background: 'transparent', border: 'none', color: '#E8EAF0' }}
-              aria-label="ConfiguraÃ§Ãµes"
-              title="ConfiguraÃ§Ãµes"
+              aria-label="Configurações"
+              title="Configurações"
             >
               <AnimatedSideMenuIcon>
                 <Settings size={16} strokeWidth={2.05} style={{ opacity: 0.82 }} />
@@ -3267,7 +3267,7 @@ function DesktopMinimalRail({
                     className="px-1 py-3 text-left text-[12px]"
                     style={{ color: '#737B8D' }}
                   >
-                    Ver todas â†’
+                    Ver todas →
                   </button>
                 )}
               </div>
@@ -3321,7 +3321,7 @@ function DesktopMinimalRail({
                       {mascotNativeAvailable ? 'Mascote' : 'Instalar Emy'}
                     </span>
                     <span className="mt-0.5 block truncate text-[10px] leading-tight" style={{ color: '#7E879A' }}>
-                      {mascotIsOpen ? 'VisÃ­vel no desktop' : 'Mostrar no desktop'}
+                      {mascotIsOpen ? 'Visível no desktop' : 'Mostrar no desktop'}
                     </span>
                   </span>
 
@@ -3381,8 +3381,8 @@ function DesktopMinimalRail({
                     boxShadow: 'none',
                     color: '#DDE2EC',
                   }}
-                  aria-label="ConfiguraÃ§Ãµes"
-                  title="ConfiguraÃ§Ãµes"
+                  aria-label="Configurações"
+                  title="Configurações"
                 >
                   <AnimatedSideMenuIcon>
                     <Settings size={17} strokeWidth={2.05} />
@@ -3442,9 +3442,9 @@ export default function SideMenu({
       const screenWidth = Number(window.screen?.width || 0);
 
       // Importante:
-      // antes o cÃ¡lculo usava a largura do #root, e em alguns celulares/WebViews
+      // antes o cálculo usava a largura do #root, e em alguns celulares/WebViews
       // isso fazia o menu desktop aparecer como uma barra preta de 72px.
-      // Agora desktop sÃ³ liga quando a largura real da janela tambÃ©m Ã© grande.
+      // Agora desktop só liga quando a largura real da janela também é grande.
       const realWidth = visualWidth || innerWidth || screenWidth;
 
       setIsDesktop(realWidth >= 768 && !isNativeMobileShell());
@@ -3646,7 +3646,7 @@ const isConversationArchived = (conv) => {
       });
     } catch (err) {
       logDevError('[SideMenu] erro ao apagar conversa', err);
-      alert('NÃ£o consegui apagar essa conversa agora.');
+      alert('Não consegui apagar essa conversa agora.');
     }
   };
 
@@ -3662,7 +3662,7 @@ const isConversationArchived = (conv) => {
           archived_at: new Date().toISOString(),
         });
       } catch (updateErr) {
-        logDevError('[SideMenu] nÃ£o consegui marcar conversa arquivada no servidor', updateErr, 'warn');
+        logDevError('[SideMenu] não consegui marcar conversa arquivada no servidor', updateErr, 'warn');
       }
 
       try {
@@ -3691,7 +3691,7 @@ const isConversationArchived = (conv) => {
       }
     } catch (err) {
       logDevError('[SideMenu] erro ao arquivar conversa', err);
-      alert('NÃ£o consegui arquivar essa conversa agora.');
+      alert('Não consegui arquivar essa conversa agora.');
     }
   };
 
@@ -3775,7 +3775,7 @@ const isConversationArchived = (conv) => {
       : '#8E95A8';
   const isFreePlan = plan === 'free';
 
-  // LÃ“GICA CORRETA:
+  // LÓGICA CORRETA:
   // messagesToday = mensagens usadas hoje
   // O contador deve crescer: 0/10, 1/10, 2/10 ... 10/10
   const safeDailyLimit = Number.isFinite(Number(dailyLimit))
@@ -3909,17 +3909,17 @@ const isConversationArchived = (conv) => {
               }}
             >
               {[
-                { emoji: 'âœï¸', label: 'Editar nome', action: 'edit' },
-                { emoji: 'ðŸŽ¨', label: 'Mudar cor', action: 'color' },
-                { emoji: 'ðŸŽ­', label: 'Trocar Ã­cone', action: 'icon' },
+                { emoji: '✏️', label: 'Editar nome', action: 'edit' },
+                { emoji: '🎨', label: 'Mudar cor', action: 'color' },
+                { emoji: '🎭', label: 'Trocar ícone', action: 'icon' },
                 {
-                  emoji: 'ðŸšª',
+                  emoji: '🚪',
                   label: 'Fechar projeto',
                   action: 'close',
                   danger: false,
                 },
                 {
-                  emoji: 'ðŸ—‘ï¸',
+                  emoji: '🗑️',
                   label: 'Excluir projeto',
                   action: 'delete',
                   danger: true,
