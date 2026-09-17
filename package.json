@@ -13,7 +13,8 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "mascot:dev": "tauri dev",
-    "mascot:build": "tauri build"
+    "mascot:build": "tauri build",
+    "build:desktop": "node scripts/buildDesktopFrontend.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.0",
