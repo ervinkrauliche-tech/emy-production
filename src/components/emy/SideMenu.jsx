@@ -60,7 +60,7 @@ import {
 
 const EMY_DESKTOP_INSTALL_URL = String(
   import.meta.env?.VITE_EMY_DESKTOP_DOWNLOAD_URL ||
-  'https://qkupduukzqfiqqwwphlh.supabase.co/storage/v1/object/public/emy-downloads/windows/Emy-Setup-0.1.0.exe?download=Emy-Setup-0.1.0.exe'
+  'https://qkupduukzqfiqqwwphlh.supabase.co/storage/v1/object/public/emy-downloads/windows/Emy-Setup-0.1.1.exe?download=Emy-Setup-0.1.1.exe'
 ).trim();
 
 function openEmyDesktopInstaller() {
