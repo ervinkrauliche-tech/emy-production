@@ -1,7 +1,11 @@
-export const DESKTOP_MASCOT_SEND_EVENT = 'emy:desktop-mascot-send';
+﻿export const DESKTOP_MASCOT_SEND_EVENT = 'emy:desktop-mascot-send';
 export const DESKTOP_MASCOT_SEND_ACK_EVENT = 'emy:desktop-mascot-send-ack';
 export const DESKTOP_MASCOT_SEND_RESULT_EVENT = 'emy:desktop-mascot-send-result';
 export const DESKTOP_MASCOT_CANCEL_EVENT = 'emy:desktop-mascot-cancel';
+export const DESKTOP_MASCOT_VOICE_PREVIEW_EVENT = 'emy:desktop-mascot-voice-preview';
+export const DESKTOP_MASCOT_ASSISTANT_REVEAL_EVENT = 'emy:desktop-mascot-assistant-reveal';
+export const DESKTOP_MASCOT_LIVE_TURN_EVENT = 'emy:desktop-mascot-live-turn';
+export const DESKTOP_MASCOT_PUSH_ASSISTANT_EVENT = 'emy:desktop-mascot-push-assistant';
 
 function waitForMascotEvent(api, eventName, requestId, timeoutMs, signal) {
   let settle;
@@ -50,11 +54,21 @@ export async function sendQuestionThroughMainApp(api, text, imageData, { request
     const ack = await ackWait.promise;
     signal.throwIfAborted();
     if (!ack) return null;
-    if (!ack.accepted) throw new Error('A Emy ja esta respondendo no chat principal.');
+    if (!ack.accepted) {
+      throw Object.assign(new Error('A Emy ja esta respondendo no chat principal.'), { code: 'main_chat_busy' });
+    }
 
     const result = await resultWait.promise;
     signal.throwIfAborted();
-    if (!result?.ok) throw new Error(result?.error || 'A janela principal nao respondeu.');
+    if (!result) {
+      throw Object.assign(new Error('A janela principal nao respondeu.'), { code: 'main_chat_timeout' });
+    }
+    if (!result.ok) {
+      throw Object.assign(new Error(result.error || 'A janela principal nao respondeu.'), {
+        code: result.errorCode || 'main_chat_failed',
+        status: Number.isInteger(result.status) ? result.status : undefined,
+      });
+    }
     return result;
   } finally {
     abortWait();
@@ -63,12 +77,15 @@ export async function sendQuestionThroughMainApp(api, text, imageData, { request
 }
 
 export const DESKTOP_MASCOT_COMPACT_REPLY_INSTRUCTION =
-  'Instrucao do Modo Mascote desktop: responda curto, em ate 2 frases ou cerca de 420 caracteres. Se precisar desenvolver mais, convide o usuario a continuar pelo chat principal.';
+  'Instrucao do Modo Mascote desktop: responda em ate 2 frases curtas e no maximo 260 caracteres. Se precisar desenvolver mais, convide o usuario a continuar pelo chat principal.';
 
 export function buildDesktopMascotPrompt(text = '', { hasScreen = false } = {}) {
   return [
     String(text || '').trim(),
-    hasScreen ? 'A captura atual da tela do usuario foi anexada como imagem.' : '',
+    'Voce e a Emy, a IA do aplicativo. A voz e apenas uma forma de interagir; nunca se descreva como "so uma voz" ou "apenas uma voz".',
+    hasScreen
+      ? 'CAPACIDADE VISUAL ATIVA NESTE TURNO: uma captura REAL e atual do monitor do usuario esta anexada como imagem nesta mesma mensagem. Voce recebeu essa imagem e pode analisa-la. Descreva ou responda usando o que estiver realmente visivel. Nao diga que nao consegue ver a tela, que nao recebeu imagem ou que nao tem acesso visual enquanto esta captura estiver anexada. Nao invente alem do que a imagem mostra.'
+      : '',
     DESKTOP_MASCOT_COMPACT_REPLY_INSTRUCTION,
   ].filter(Boolean).join('\n\n');
 }
@@ -80,3 +97,4 @@ export function buildDesktopMascotPersonalization(personalization = {}) {
     avoidLongTexts: true,
   };
 }
+

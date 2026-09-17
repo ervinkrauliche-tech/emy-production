@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import {
   DESKTOP_MASCOT_SEND_ACK_EVENT,
   DESKTOP_MASCOT_SEND_RESULT_EVENT,
+  buildDesktopMascotPrompt,
   sendQuestionThroughMainApp,
 } from './desktopMascotEvents.js';
+
+test('screen prompt keeps Emy identity and explicitly enables vision', () => {
+  const prompt = buildDesktopMascotPrompt('Olha meu PC', { hasScreen: true });
+  assert.match(prompt, /Voce e a Emy, a IA do aplicativo/i);
+  assert.match(prompt, /CAPACIDADE VISUAL ATIVA NESTE TURNO/i);
+  assert.match(prompt, /captura REAL e atual/i);
+  assert.doesNotMatch(prompt, /voce e so uma voz|voce e apenas uma voz/i);
+});
 
 function mockEvents(onSend) {
   const listeners = new Map();
