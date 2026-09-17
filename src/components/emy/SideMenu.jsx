@@ -60,12 +60,12 @@ import {
 
 const EMY_DESKTOP_INSTALL_URL = String(
   import.meta.env?.VITE_EMY_DESKTOP_DOWNLOAD_URL ||
-  'https://github.com/ervinkrauliche-tech/emy-production/releases/latest'
+  'https://qkupduukzqfiqqwwphlh.supabase.co/storage/v1/object/public/emy-downloads/windows/Emy-Setup-0.1.0.exe'
 ).trim();
 
 function openEmyDesktopInstaller() {
   if (typeof window === 'undefined' || !EMY_DESKTOP_INSTALL_URL) return;
-  window.open(EMY_DESKTOP_INSTALL_URL, '_blank', 'noopener,noreferrer');
+  window.location.assign(EMY_DESKTOP_INSTALL_URL);
 }
 
 
