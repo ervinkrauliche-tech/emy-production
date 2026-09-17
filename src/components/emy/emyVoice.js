@@ -173,6 +173,25 @@ export function stopEmySpeech() {
   cleanupActiveAudio();
 }
 
+export function speakEmyQuickAck(text, { onStart, onEnd, onError } = {}) {
+  const phrase = String(text || '').trim();
+  if (!phrase) return false;
+
+  void speakEmy(phrase, {
+    mode: 'mind',
+    context: 'mascot',
+    allowNativeFallback: false,
+    onStart,
+    onEnd,
+    onError,
+  }).catch((error) => {
+    onError?.(error);
+    onEnd?.();
+  });
+
+  return true;
+}
+
 /**
  * @param {string} text
  * @param {{
@@ -207,7 +226,7 @@ export async function speakEmy(
     emotion,
     mode,
     context,
-    allowNativeFallback = true,
+    allowNativeFallback = false,
   } = {},
 ) {
   const voicePlan = createEmySpeechPlan(text, {

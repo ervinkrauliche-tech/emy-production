@@ -4,6 +4,9 @@ export const EMY_VOICE_SETTINGS_KEY = 'emy_voice_settings_v1';
 export const EMY_VOICE_SETTINGS_CHANGED_EVENT = 'emy:voice-settings-changed';
 export const MAX_HUMANIZED_SPEECH_LENGTH = 2200;
 export const MAX_LEGACY_SPEECH_LENGTH = 2800;
+export const EMY_CANONICAL_PROVIDER_VOICE = 'marin';
+
+const EMY_CANONICAL_DELIVERY_CONTEXTS = new Set(['mascot', 'voice-call', 'scene']);
 
 export const EMY_VOICE_EMOTIONS = Object.freeze({
   NEUTRAL: 'neutral',
@@ -24,25 +27,25 @@ export const EMY_VOICE_PROFILES = Object.freeze({
   'emy-natural': Object.freeze({
     id: 'emy-natural',
     label: 'Natural',
-    providerVoice: 'nova',
+    providerVoice: EMY_CANONICAL_PROVIDER_VOICE,
     instruction: 'Use uma voz natural, proxima e conversada, como a Emy falando ao vivo.',
   }),
   'emy-soft': Object.freeze({
     id: 'emy-soft',
     label: 'Suave',
-    providerVoice: 'shimmer',
+    providerVoice: EMY_CANONICAL_PROVIDER_VOICE,
     instruction: 'Use uma voz mais baixa, macia e acolhedora, ainda mantendo a identidade da Emy.',
   }),
   'emy-energetic': Object.freeze({
     id: 'emy-energetic',
     label: 'Animada',
-    providerVoice: 'coral',
+    providerVoice: EMY_CANONICAL_PROVIDER_VOICE,
     instruction: 'Use uma voz um pouco mais viva e sorridente, sem ficar infantil ou exagerada.',
   }),
   'emy-mature': Object.freeze({
     id: 'emy-mature',
     label: 'Madura',
-    providerVoice: 'sage',
+    providerVoice: EMY_CANONICAL_PROVIDER_VOICE,
     instruction: 'Use uma voz um pouco mais calma, segura e madura, sem perder proximidade.',
   }),
 });
@@ -257,9 +260,10 @@ function normalizeExpressivenessSetting(value) {
   return 'normal';
 }
 
-export function normalizeVoiceProfileId(value) {
-  const normalized = String(value || '').trim().toLowerCase();
-  return EMY_VOICE_PROFILES[normalized] ? normalized : DEFAULT_EMY_VOICE_SETTINGS.voiceProfile;
+export function normalizeVoiceProfileId(_value) {
+  // Emy now has one canonical timbre on every surface. Keep legacy profile IDs
+  // readable in stored settings, but always resolve playback to the natural Marin voice.
+  return DEFAULT_EMY_VOICE_SETTINGS.voiceProfile;
 }
 
 export function normalizeVoiceSettings(value = {}) {
@@ -516,6 +520,10 @@ function limitSpeechLength(value = '', maxLength = MAX_HUMANIZED_SPEECH_LENGTH, 
 
 export function humanizeSpeechText(value = '', options = {}) {
   const sanitized = sanitizeSpeechText(value);
+  const deliveryContext = String(options.context || '').trim().toLowerCase();
+  if (EMY_CANONICAL_DELIVERY_CONTEXTS.has(deliveryContext)) {
+    return limitSpeechLength(applyPronunciationDictionary(sanitized), options.maxLength || MAX_HUMANIZED_SPEECH_LENGTH);
+  }
   const reduced = reduceAiSlop(sanitized);
   const emotion = inferVoiceEmotion(reduced || sanitized, options);
   const cadenced = addNaturalCadence(reduced || sanitized, emotion);
@@ -585,6 +593,10 @@ function buildTtsInstructions({ emotion, profile, pauseStyle, expressiveness }) 
 
   return [
     'Fale em portugues brasileiro como a Emy, de forma humana, proxima e conversada.',
+    'Identidade vocal: voz feminina jovem-adulta, macia, clara e acolhedora, com brilho leve e sem soar infantil.',
+    'Fale perto, como numa conversa intima, nunca como locutora nem como assistente generica.',
+    'Use uma cadencia natural e um pouco suave, com finais de frase relaxados, micro-pausas organicas e pequenas variacoes de ritmo.',
+    'Evite diccao excessivamente perfeita, leitura formal ou interpretacao teatral.',
     profile.instruction,
     config.instruction,
     expressiveLine,
@@ -705,7 +717,7 @@ export function createEmySpeechPlan(text = '', options = {}) {
         intensity: 0.4,
         voiceProfile: 'emy-natural',
         voiceProfileLabel: EMY_VOICE_PROFILES['emy-natural'].label,
-        voice: EMY_VOICE_PROFILES['emy-natural'].providerVoice,
+        voice: EMY_CANONICAL_PROVIDER_VOICE,
         instructions: '',
         live2d: {
           emotion: EMY_VOICE_EMOTIONS.NEUTRAL,

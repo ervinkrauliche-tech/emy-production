@@ -2,24 +2,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2.99.3';
 
 const OPENAI_SPEECH_URL = 'https://api.openai.com/v1/audio/speech';
 const OPENAI_SPEECH_MODEL = 'gpt-4o-mini-tts';
-const OPENAI_SPEECH_VOICE = 'nova';
+const OPENAI_SPEECH_VOICE = 'marin';
 const MAX_SPEECH_TEXT_LENGTH = 4096;
 const MAX_SPEECH_INSTRUCTIONS_LENGTH = 900;
-const OPENAI_SPEECH_VOICES = new Set([
-  'alloy',
-  'ash',
-  'ballad',
-  'coral',
-  'echo',
-  'fable',
-  'onyx',
-  'nova',
-  'sage',
-  'shimmer',
-  'verse',
-  'marin',
-  'cedar',
-]);
+const EMY_CANONICAL_PROVIDER_VOICE = OPENAI_SPEECH_VOICE;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -71,9 +57,9 @@ function normalizeSpeechText(value: unknown) {
   return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
-function normalizeSpeechVoice(value: unknown) {
-  const normalized = String(value || '').trim().toLowerCase();
-  return OPENAI_SPEECH_VOICES.has(normalized) ? normalized : OPENAI_SPEECH_VOICE;
+function normalizeSpeechVoice(_value: unknown) {
+  // One Emy voice across mobile, desktop, scene playback and mascot playback.
+  return EMY_CANONICAL_PROVIDER_VOICE;
 }
 
 function normalizeSpeechSpeed(value: unknown) {
