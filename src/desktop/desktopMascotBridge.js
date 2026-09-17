@@ -2,7 +2,7 @@ const MASCOT_PREFS_KEY = 'emy_desktop_mascot_preferences_v1';
 const MASCOT_PREFS_EVENT = 'emy:desktop-mascot-preferences-changed';
 const MASCOT_STATUS_EVENT = 'emy:desktop-mascot-status-changed';
 const MASCOT_WINDOW_LABEL = 'mascot';
-const MASCOT_WINDOW_SIZE = { width: 700, height: 720 };
+const MASCOT_WINDOW_SIZE = { width: 700, height: 900 };
 const MASCOT_WINDOW_MARGIN = 8;
 
 const DEFAULT_PREFS = {
@@ -269,8 +269,21 @@ export async function hideDesktopMascot() {
   return { native: false, opened: false };
 }
 
+export async function captureCurrentScreenForEmy() {
+  if (!isTauriRuntime()) {
+    throw Object.assign(new Error('screen_capture_requires_desktop_app'), { code: 'screen_capture_requires_desktop_app' });
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  try {
+    return await invoke('capture_current_screen_for_emy');
+  } catch (error) {
+    const reason = String(error?.message || error || 'screen_capture_failed');
+    throw Object.assign(new Error(reason), { code: 'screen_capture_failed', technicalMessage: reason });
+  }
+}
+
 export async function captureDesktopForMascot() {
-  return invokeNativeMascotCommand('capture_screen_for_mascot');
+  return captureCurrentScreenForEmy();
 }
 
 export async function getDesktopMascotStatus() {
