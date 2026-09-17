@@ -1,3 +1,4 @@
+import { MemoryPolicyControls } from './MemoryKnowledgePanel';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -18,8 +19,34 @@ import {
   UserRound,
   Heart,
   Sparkles,
+  PhoneCall,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useIsMobile } from '../../hooks/use-mobile';
+import { emyApi } from '@/api/emyBackendClient';
+import { getMicrophoneErrorMessage } from './speechRecognition';
+import {
+  createRecordedMascotRecognition,
+  mascotAudioBlobToBase64,
+} from '@/desktop/mascotRecordedRecognition';
+
+async function transcribeChatInputRecording(blob, mimeType) {
+  const audioBase64 = await mascotAudioBlobToBase64(blob);
+  const { data } = await emyApi.functions.invoke('emy-transcribe', { audioBase64, mimeType });
+  const text = String(data?.text || '').trim();
+  if (!text) throw new Error(data?.error || 'transcription_empty');
+  return text;
+}
+
+const MOBILE_BREAKPOINT = 768;
+const CHAT_MENU_BUBBLE_BACKGROUND = 'linear-gradient(180deg, rgba(20,23,31,0.985), rgba(9,11,16,0.985))';
+const CHAT_MENU_BUBBLE_BORDER = '1px solid rgba(255,255,255,0.075)';
+const CHAT_MENU_BUBBLE_SHADOW = '0 18px 44px rgba(0,0,0,0.50), 0 0 22px rgba(122,62,255,0.055)';
+
+function getIsMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth < MOBILE_BREAKPOINT;
+}
 
 const ACTION_ITEMS = [
   { id: 'attach', label: 'Digitar' },
@@ -109,11 +136,18 @@ const IDEAS_SHORTCUTS = [
 
 const isIdeasMode = (mode) => mode === 'ideas';
 
-function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
+function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef, onStartVoiceCall = null }) {
   const [actionsOpen, setActionsOpen] = useState(false);
   const [activeShortcut, setActiveShortcut] = useState(null);
   const [imageSubOpen, setImageSubOpen] = useState(false);
   const containerRef = useRef(null);
+  const isMobile = useIsMobile() || getIsMobileViewport();
+  const actionItems = [
+    ...ACTION_ITEMS,
+    ...(isMobile && typeof onStartVoiceCall === 'function'
+      ? [{ id: 'voice_call', label: 'Conversa por voz' }]
+      : []),
+  ];
 
   useEffect(() => {
     if (!disabled) setActiveShortcut(null);
@@ -159,6 +193,14 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
       setTimeout(() => {
         window.dispatchEvent(new CustomEvent('emy:start-mic'));
       }, 180);
+      return;
+    }
+
+    if (id === 'voice_call') {
+      setActionsOpen(false);
+      setImageSubOpen(false);
+      onStartVoiceCall?.();
+      return;
     }
   };
 
@@ -195,7 +237,7 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
                   '0 8px 28px rgba(0,0,0,0.55), 0 0 16px rgba(122,62,255,0.07)',
               }}
             >
-              {ACTION_ITEMS.map((item) => (
+              {actionItems.map((item) => (
                 <motion.button
                   key={item.id}
                   whileTap={{ scale: 0.92 }}
@@ -220,6 +262,13 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
                     <Mic
                       size={20}
                       style={{ color: '#A78BFA', opacity: 0.9 }}
+                    />
+                  )}
+
+                  {item.id === 'voice_call' && (
+                    <PhoneCall
+                      size={20}
+                      style={{ color: '#C4B5FD', opacity: 0.95 }}
                     />
                   )}
 
@@ -250,23 +299,25 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef }) {
       </AnimatePresence>
 
       <div className="flex items-center gap-3">
-        <motion.button
-          whileTap={{ scale: 0.88 }}
-          onClick={() => setActionsOpen((v) => !v)}
-          disabled={disabled}
-          animate={
-            actionsOpen
-              ? { backgroundColor: 'rgba(122,62,255,0.12)', rotate: 45 }
-              : { backgroundColor: 'rgba(255,255,255,0.07)', rotate: 0 }
-          }
-          transition={{ duration: 0.2 }}
-          className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center"
-        >
-          <Plus
-            className="w-[17px] h-[17px]"
-            style={{ color: actionsOpen ? '#A78BFA' : '#7A8192' }}
-          />
-        </motion.button>
+        <div className="flex-none">
+                    <motion.button
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => setActionsOpen((v) => !v)}
+                      disabled={disabled}
+                      animate={
+                        actionsOpen
+                          ? { backgroundColor: 'rgba(122,62,255,0.12)', rotate: 45 }
+                          : { backgroundColor: 'rgba(255,255,255,0.07)', rotate: 0 }
+                      }
+                      transition={{ duration: 0.2 }}
+                      className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center"
+                    >
+                      <Plus
+                        className="w-[17px] h-[17px]"
+                        style={{ color: actionsOpen ? '#A78BFA' : '#7A8192' }}
+                      />
+                    </motion.button>
+                  </div>
 
         <div className="flex-1 overflow-x-auto hide-scrollbar">
           <div className="flex gap-2 pr-1">
@@ -757,7 +808,7 @@ function SparksMemorySelector({
   const [editingText, setEditingText] = useState('');
   const [busyAction, setBusyAction] = useState('');
   const [errorText, setErrorText] = useState('');
-  const memoryStore = memories || [];
+  const memoryStore = /** @type {Partial<ReturnType<typeof import('../../hooks/useEmyMemories').useEmyMemories>>} */ (memories || []);
   const createMemoryAction = memoryStore.createMemory || memoryStore.create;
   const updateMemoryAction = memoryStore.updateMemory || memoryStore.update;
   const deleteMemoryAction = memoryStore.deleteMemory || memoryStore.remove;
@@ -827,9 +878,8 @@ function SparksMemorySelector({
     if (!text) return;
 
     runMemoryAction('add', async () => {
-      const created = createMemoryAction
-        ? await createMemoryAction(text, { source: 'sparks_memory_modal', memoryType: 'manual' })
-        : { id: text, label: text, text };
+      if (!createMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      const created = await createMemoryAction(text, { kind: 'fact' });
 
       selectMemory(normalizeSparksMemoryItem(created) || { id: text, label: text, text });
       setNewMemoryText('');
@@ -842,9 +892,8 @@ function SparksMemorySelector({
     if (!text || isActiveMemorySaved) return;
 
     runMemoryAction('save-active', async () => {
-      const created = createMemoryAction
-        ? await createMemoryAction(text, { source: 'sparks_memory_modal', memoryType: 'manual' })
-        : { id: text, label: text, text };
+      if (!createMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      const created = await createMemoryAction(text, { kind: 'fact' });
 
       selectMemory(normalizeSparksMemoryItem(created) || { id: text, label: text, text });
     });
@@ -868,9 +917,8 @@ function SparksMemorySelector({
     if (!text) return;
 
     runMemoryAction(`edit-${memory.id}`, async () => {
-      const updated = updateMemoryAction
-        ? await updateMemoryAction(memory.id, text)
-        : { ...memory, label: text, text };
+      if (!updateMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      const updated = await updateMemoryAction(memory.id, text);
       const normalized = normalizeSparksMemoryItem(updated) || { ...memory, label: text, text };
       const oldKey = String(memory.text || memory.label || '').toLowerCase();
 
@@ -889,9 +937,8 @@ function SparksMemorySelector({
     }
 
     runMemoryAction(`delete-${memory.id}`, async () => {
-      if (deleteMemoryAction) {
-        await deleteMemoryAction(memory.id);
-      }
+      if (!deleteMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      await deleteMemoryAction(memory.id);
 
       const memoryKey = String(memory.text || memory.label || '').toLowerCase();
       if (selectedKey === memoryKey || String(selected?.id || '') === String(memory.id)) {
@@ -990,6 +1037,8 @@ function SparksMemorySelector({
           <div style={{ height: 1, background: 'rgba(255,255,255,0.055)' }} />
 
           <div className="px-4 pt-4 pb-2">
+            <div className="mb-4"><MemoryPolicyControls userId={memoryStore.ownerUserId} /></div>
+            {memoryStore.error && <p role="alert" className="mb-3 text-xs text-rose-300">{memoryStore.error.message}</p>}
             <div className="flex flex-col gap-4">
               <section className="flex flex-col gap-2">
                 <p className="text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
@@ -1588,6 +1637,7 @@ function SparksBar({
   onRelationshipTypeChange,
   onEditActions,
   onOpenText,
+  onStartVoiceCall = null,
 }) {
   const [textOpen, setTextOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -1598,6 +1648,7 @@ function SparksBar({
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef(null);
+  const isMobile = useIsMobile() || getIsMobileViewport();
 
   const targetOption = getTargetOption(targetGender);
   const relationshipOption = getRelationshipOption(relationshipType);
@@ -1733,7 +1784,7 @@ function SparksBar({
       .slice(0, 4);
   }, [allQuickActions, visibleQuickIds]);
 
-  const isActive = textOpen || panelOpen || memoryOpen || quickEditorOpen || targetOpen;
+  const isActive = textOpen || memoryOpen || quickEditorOpen || targetOpen;
 
   useEffect(() => {
     onActiveChange?.(isActive);
@@ -1756,9 +1807,7 @@ function SparksBar({
   }, []);
 
   useEffect(() => {
-    if (textOpen) {
-      setTimeout(() => textareaRef.current?.focus(), 80);
-    } else {
+    if (!textOpen) {
       setText('');
       setFocused(false);
     }
@@ -1778,6 +1827,10 @@ function SparksBar({
   }, [text]);
 
   const hasText = text.trim().length > 0;
+  const sparksInputExpanded = focused || hasText;
+  const sparksInputWidth = sparksInputExpanded
+    ? '100%'
+    : 'min(175px, calc(100% - 48px))';
 
   const closeAll = () => {
     setPanelOpen(false);
@@ -1792,8 +1845,7 @@ function SparksBar({
     setPanelOpen(false);
     setMemoryOpen(false);
     setTargetOpen(false);
-    setTextOpen(false);
-    onOpenText?.();
+    setTextOpen(true);
   };
 
   const handleAttach = (id) => {
@@ -1852,7 +1904,42 @@ function SparksBar({
     onSend?.(action.prompt);
   };
 
-  const showQuickChips = !hideQuickActions && !panelOpen;
+  const toggleSparksPanel = () => {
+    closeMobileNavigationMenu();
+    setPanelOpen((value) => !value);
+    setMemoryOpen(false);
+    setTargetOpen(false);
+  };
+
+  const showShortcutChips = () => {
+    setPanelOpen(false);
+    setTextOpen(false);
+    setMemoryOpen(false);
+    setTargetOpen(false);
+    setFocused(false);
+  };
+
+  const showQuickControls = !hideQuickActions;
+  const compactQuickActions = showQuickControls ? visibleQuickActions.slice(0, 3) : [];
+  const sparksAttachActions = [
+    { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: showShortcutChips, tone: 'purple' },
+    ...(isMobile && typeof onStartVoiceCall === 'function'
+      ? [
+          {
+            id: 'voice_call',
+            label: 'Conversa por voz',
+            icon: PhoneCall,
+            onClick: () => {
+              closeAll();
+              onStartVoiceCall();
+            },
+            tone: 'purple',
+          },
+        ]
+      : []),
+    { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
+    { id: 'memory', label: 'Memória', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
+  ];
 
   return (
     <div className="w-full" style={{ paddingBottom: 0 }}>
@@ -1866,147 +1953,78 @@ function SparksBar({
       </AnimatePresence>
 
       <div className="relative">
-      <AnimatePresence initial={false} mode="wait">
+      <AnimatePresence initial={false}>
         {!textOpen && (
           <motion.div
             key="sparks-closed"
             initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: panelOpen ? -8 : 0 }}
+            animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
             <div
-              className="mx-auto flex w-full max-w-[520px] items-start gap-2 px-5 sm:px-6 lg:max-w-[560px] lg:px-6"
+              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
               style={{
-                paddingTop: 8,
                 minHeight: 44,
               }}
             >
-              <motion.button
-                whileTap={{ scale: 0.88 }}
-                onClick={() => {
-                  closeMobileNavigationMenu();
-                  setPanelOpen((value) => !value);
-                  setMemoryOpen(false);
-                  setTargetOpen(false);
-                }}
-                disabled={disabled}
-                className="flex-shrink-0 w-[40px] h-[40px] rounded-full flex items-center justify-center"
-                style={{
-                  marginTop: 0,
-                  background:
-                    'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                  border: '1px solid rgba(255,255,255,0.095)',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
-                  boxShadow:
-                    '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                  opacity: disabled ? 0.68 : 1,
-                }}
-                aria-label={panelOpen ? 'Fechar ações' : 'Abrir ações'}
-              >
-                {panelOpen ? (
-                  <X
-                    className="w-[15px] h-[15px]"
-                    strokeWidth={2.35}
-                    style={{ color: disabled ? '#4B5563' : '#F5F7FB' }}
-                  />
-                ) : (
-                  <Plus
-                    className="w-[16px] h-[16px]"
-                    style={{ color: disabled ? '#4B5563' : '#A0A6B0' }}
-                  />
-                )}
-              </motion.button>
-
-              {showQuickChips && (
-                <motion.button
-                  whileTap={{ scale: 0.88 }}
-                  onClick={openTextInput}
-                  disabled={disabled}
-                  className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
-                  style={{
-                    background: 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))',
-                    border: '1px solid rgba(212,175,55,0.24)',
-                    boxShadow: '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)',
-                    opacity: disabled ? 0.55 : 1,
-                  }}
-                  aria-label="Digitar mensagem"
-                  title="Digitar mensagem"
+              {showQuickControls && (
+                <motion.div
+                  key="sparks-compact-shortcuts"
+                  animate={{ opacity: disabled ? 0.7 : 1, x: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex min-w-0 flex-1 items-center gap-1.5"
                 >
-                  <Pencil size={17} strokeWidth={2.2} style={{ color: '#D4AF37' }} />
-                </motion.button>
-              )}
-
-              {showQuickChips && (
-                <div
-                  style={{
-                    marginTop: 6,
-                    width: '1px',
-                    height: '26px',
-                    background:
-                      'linear-gradient(180deg, transparent, rgba(212,175,55,0.55), transparent)',
-                    flexShrink: 0,
-                  }}
-                />
-              )}
-
-              {showQuickChips ? (
-                <div className="flex-1 min-w-0">
-                  <div
-                    className="overflow-x-auto hide-scrollbar"
-                    style={{
-                      WebkitMaskImage:
-                        'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
-                      maskImage:
-                        'linear-gradient(90deg, black 0%, black 88%, transparent 100%)',
-                    }}
-                  >
-                  <div className="flex items-center gap-2 pr-4">
-                    {visibleQuickActions.map((action, index) => (
+                  {compactQuickActions.map((action, index) => (
                       <motion.button
                         key={action.id}
-                        initial={{ opacity: 0, x: 8 }}
                         animate={{ opacity: disabled ? 0.7 : 1, x: 0 }}
-                        transition={{ delay: index * 0.04, duration: 0.2 }}
+                        transition={{ delay: index * 0.035, duration: 0.2 }}
                         whileTap={!disabled ? { scale: 0.88 } : {}}
                         disabled={disabled}
                         onClick={() => handleQuickAction(action)}
-                        className="flex items-center gap-2 px-3.5 rounded-full whitespace-nowrap flex-shrink-0 text-[12.5px] font-bold"
+                        className="flex min-w-0 flex-1 items-center justify-center rounded-full px-2 text-[11.5px] font-bold"
                         style={{
-                          height: 40,
-                          background:
-                            hasSparksMemory
-                              ? 'linear-gradient(180deg, rgba(42,34,22,0.82), rgba(18,20,28,0.74))'
-                              : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                          border: hasSparksMemory
-                            ? '1px solid rgba(212,175,55,0.20)'
-                            : '1px solid rgba(255,255,255,0.095)',
+                          height: 44,
+                          background: 'rgba(17,19,26,0.90)',
+                          border: '1px solid rgba(160,165,180,0.095)',
                           color: '#F1F2F6',
-                          boxShadow:
-                            hasSparksMemory
-                              ? '0 8px 22px rgba(0,0,0,0.24), 0 0 15px rgba(212,175,55,0.07), inset 0 1px 0 rgba(255,255,255,0.045)'
-                              : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045)',
-                          backdropFilter: 'blur(18px)',
-                          WebkitBackdropFilter: 'blur(18px)',
+                          boxShadow: '0 2px 16px rgba(0,0,0,0.26)',
+                          backdropFilter: 'blur(20px)',
+                          WebkitBackdropFilter: 'blur(20px)',
                         }}
                       >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                          style={{
-                            backgroundColor: '#D4AF37',
-                            boxShadow: '0 0 8px rgba(212,175,55,0.45)',
-                          }}
-                        />
-                        <span>{action.label}</span>
+                        <span className="min-w-0 truncate">{action.label}</span>
                       </motion.button>
-                    ))}
-                  </div>
-                  </div>
-                </div>
-              ) : (
+                  ))}
+                </motion.div>
+              )}
+
+              <motion.button
+                whileTap={{ scale: 0.88 }}
+                onClick={openTextInput}
+                disabled={disabled}
+                className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
+                initial={{ width: 40, borderRadius: 999 }}
+                animate={{ width: 40, borderRadius: 999, opacity: disabled ? 0.55 : 1 }}
+                exit={{ width: 40, borderRadius: 999 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  background: 'rgba(17,19,26,0.90)',
+                  border: '1px solid rgba(160,165,180,0.095)',
+                  boxShadow: '0 2px 16px rgba(0,0,0,0.26)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                }}
+                aria-label="Digitar mensagem"
+                title="Digitar mensagem"
+              >
+                <Pencil size={17} strokeWidth={2.2} style={{ color: '#F5F7FB' }} />
+              </motion.button>
+
+              {false && (
                 <motion.div
-                  className="flex min-h-[40px] flex-1 items-center gap-2 rounded-full px-3"
+                  className="hidden min-h-[40px] flex-1 items-center gap-2 rounded-full px-3"
                   style={{
                     background: 'rgba(17,19,26,0.88)',
                     border: '1px solid rgba(160,165,180,0.095)',
@@ -2096,69 +2114,76 @@ function SparksBar({
           </motion.div>
         )}
 
-        {!textOpen && panelOpen && (
+        <motion.button
+          whileTap={{ scale: 0.88 }}
+          onClick={toggleSparksPanel}
+          disabled={disabled}
+          className="absolute bottom-0 right-3 z-40 flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
+          style={{
+            background: panelOpen ? 'transparent' : CHAT_MENU_BUBBLE_BACKGROUND,
+            border: panelOpen ? '1px solid transparent' : CHAT_MENU_BUBBLE_BORDER,
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            boxShadow: panelOpen ? 'none' : CHAT_MENU_BUBBLE_SHADOW,
+            opacity: disabled ? 0.68 : 1,
+            pointerEvents: panelOpen ? 'none' : 'auto',
+            WebkitTapHighlightColor: 'transparent',
+          }}
+          aria-label={panelOpen ? 'Fechar ações' : 'Abrir ações'}
+        >
+          {!panelOpen && (
+            <Plus
+              className="w-[18px] h-[18px]"
+              strokeWidth={2.45}
+              style={{ color: disabled ? '#4B5563' : '#FFFFFF' }}
+            />
+          )}
+        </motion.button>
+
+        {panelOpen && (
           <motion.div
             key="sparks-actions-panel"
-            initial={{ opacity: 0, y: 10, filter: 'blur(3px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
-            transition={{ duration: 0.20, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-full left-0 z-50 mb-2 w-[88px] px-5 sm:w-[96px] sm:px-6"
+            initial={{ opacity: 0, y: 10, scaleY: 0.78 }}
+            animate={{ opacity: 1, y: 0, scaleY: 1 }}
+            exit={{ opacity: 0, y: 10, scaleY: 0.78 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute bottom-0 right-3 z-50 w-[40px]"
+            style={{ transformOrigin: 'right bottom' }}
           >
             <div
-              className="rounded-[22px] px-2.5 py-2"
+              className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
               style={{
-                background: 'rgba(10,12,18,0.28)',
-                border: '1px solid rgba(255,255,255,0.055)',
-                boxShadow: '0 10px 26px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.03)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)',
+                background: CHAT_MENU_BUBBLE_BACKGROUND,
+                border: CHAT_MENU_BUBBLE_BORDER,
+                boxShadow: CHAT_MENU_BUBBLE_SHADOW,
+                backdropFilter: 'blur(18px)',
+                WebkitBackdropFilter: 'blur(18px)',
               }}
             >
-              <div className="flex flex-col items-center gap-2">
-                {[
-                  {
-                    id: 'type',
-                    label: 'Digitar',
-                    icon: Pencil,
-                    onClick: openTextInput,
-                    tone: 'gold',
-                  },
-                  { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: handleEditActions, tone: 'purple' },
-                  { id: 'attach', label: 'Anexar', icon: FolderOpen, onClick: () => handleAttach('files') },
-                  { id: 'memory', label: 'Memória', icon: Brain, onClick: () => setMemoryOpen(true), tone: hasSparksMemory ? 'gold' : undefined },
-                ].map((item, index) => {
+                {sparksAttachActions.map((item, index) => {
                   const Icon = item.icon;
 
                   return (
                     <motion.button
                       key={item.id}
-                      initial={{ opacity: 0, y: 5 }}
+                      initial={{ opacity: 0, y: 10, scale: 0.88 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: index * 0.035, duration: 0.18 }}
-                      whileTap={{ scale: 0.94 }}
-                      onClick={item.onClick}
+                      transition={{
+                        delay: 0.08 + index * 0.045,
+                        duration: 0.2,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      onClick={() => {
+                        setPanelOpen(false);
+                        item.onClick();
+                      }}
                       disabled={disabled}
-                      className="h-9 w-9 min-w-0 rounded-full flex items-center justify-center sm:h-10 sm:w-10"
+                      className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
                       style={{
-                        background: item.tone === 'gold'
-                          ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
-                          : item.tone === 'purple'
-                          ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
-                          : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                        border: item.tone === 'gold'
-                          ? '1px solid rgba(212,175,55,0.20)'
-                          : item.tone === 'purple'
-                          ? '1px solid rgba(167,139,250,0.16)'
-                          : '1px solid rgba(255,255,255,0.095)',
-                        boxShadow: item.tone === 'gold'
-                          ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
-                          : item.tone === 'purple'
-                          ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.08)'
-                          : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
+                        background: 'transparent',
+                        color: '#F1F2F6',
                         opacity: disabled ? 0.45 : 1,
-                        backdropFilter: 'blur(18px)',
-                        WebkitBackdropFilter: 'blur(18px)',
+                        WebkitTapHighlightColor: 'transparent',
                       }}
                       aria-label={item.label}
                       title={item.label}
@@ -2177,7 +2202,33 @@ function SparksBar({
                     </motion.button>
                   );
                 })}
-              </div>
+
+                <motion.button
+                  type="button"
+                  key="close-sparks-actions-panel"
+                  initial={{ opacity: 0, y: 10, scale: 0.88 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{
+                    delay: 0.08 + sparksAttachActions.length * 0.045,
+                    duration: 0.2,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  onClick={() => setPanelOpen(false)}
+              className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
+                  style={{
+                    background: 'transparent',
+                    color: '#C4B5FD',
+                    WebkitTapHighlightColor: 'transparent',
+                  }}
+                  aria-label="Recolher ações"
+                  title="Recolher ações"
+                >
+                  <Plus
+                    className="h-[20px] w-[20px]"
+                    strokeWidth={2.45}
+                    style={{ color: '#C4B5FD', transform: 'rotate(45deg)' }}
+                  />
+                </motion.button>
             </div>
           </motion.div>
         )}
@@ -2185,23 +2236,40 @@ function SparksBar({
         {textOpen && (
           <motion.div
             key="sparks-text-open"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mx-auto w-full max-w-[520px] px-5 pt-2 sm:px-6 lg:px-9">
+            <div
+              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
+              style={{
+                minHeight: 44,
+              }}
+            >
               <motion.div
+                initial={{ width: 44, opacity: 0.94 }}
                 animate={
                   focused
                     ? {
+                        width: sparksInputWidth,
+                        opacity: 1,
                         boxShadow:
                           '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)',
                       }
-                    : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
+                    : {
+                        width: sparksInputWidth,
+                        opacity: 1,
+                        boxShadow: '0 2px 16px rgba(0,0,0,0.26)',
+                      }
                 }
-                transition={{ duration: 0.22 }}
-                className="flex items-center gap-2 rounded-[24px] px-2.5 min-h-[40px] relative z-30"
+                exit={{ width: 44, opacity: 0.94 }}
+                transition={{
+                  width: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+                  opacity: { duration: 0.16 },
+                  boxShadow: { duration: 0.22 },
+                }}
+                className="relative z-30 flex min-h-[44px] min-w-0 items-center gap-2 rounded-[24px] px-2.5"
                 style={{
                   background: 'rgba(17,19,26,0.90)',
                   backdropFilter: 'blur(20px)',
@@ -2214,22 +2282,6 @@ function SparksBar({
                   paddingBottom: 6,
                 }}
               >
-                <div className="flex items-center justify-center flex-shrink-0">
-                  <motion.button
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => {
-                      setTextOpen(false);
-                      setPanelOpen(true);
-                    }}
-                    disabled={disabled}
-                    className="w-[28px] h-[28px] rounded-full flex items-center justify-center"
-                    style={{ background: 'transparent' }}
-                    aria-label="Abrir ações"
-                  >
-                    <Plus className="w-[19px] h-[19px]" strokeWidth={2.45} style={{ color: '#FFFFFF' }} />
-                  </motion.button>
-                </div>
-
                 <textarea
                   ref={textareaRef}
                   value={text}
@@ -2243,7 +2295,7 @@ function SparksBar({
                     setFocused(true);
                   }}
                   onBlur={() => setFocused(false)}
-                  placeholder="Conte o contexto para a Emy..."
+                  placeholder="Digite aqui..."
                   rows={1}
                   disabled={disabled}
                   className="flex-1 bg-transparent text-white text-[14px] placeholder:text-[#737B8D] resize-none outline-none self-center"
@@ -2282,19 +2334,19 @@ function SparksBar({
                       </motion.button>
                     ) : (
                       <motion.button
-                        key="close"
+                        key="mic"
                         initial={{ opacity: 0, scale: 0.6 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.6 }}
                         transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                         whileTap={{ scale: 0.82 }}
-                        onClick={closeAll}
+                        onClick={handleMic}
                         disabled={disabled}
                         className="w-[28px] h-[28px] rounded-full flex items-center justify-center flex-shrink-0"
                         style={{ background: 'transparent' }}
-                        aria-label="Fechar digitação"
+                        aria-label="Usar microfone"
                       >
-                        <X className="w-[14px] h-[14px]" strokeWidth={2.45} style={{ color: '#F5F7FB' }} />
+                        <Mic className="w-[18px] h-[18px]" strokeWidth={2.45} style={{ color: '#FFFFFF' }} />
                       </motion.button>
                     )}
                   </AnimatePresence>
@@ -2464,88 +2516,178 @@ const ATTACH_OPTIONS = [
 
 function AttachPanel({
   onSelect,
+  onClose,
   includeSparksHome = false,
   includeCamera = false,
+  includeVoiceCall = false,
   hasSparksMemory = false,
 }) {
+  const isMobile = useIsMobile() || getIsMobileViewport();
   const options = [
     { id: 'memory', icon: Brain, label: 'Memória' },
     ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
     ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
+    ...(isMobile && includeVoiceCall ? [{ id: 'voice_call', icon: PhoneCall, label: 'Conversa por voz' }] : []),
   ];
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 8, scale: 0.94 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 6, scale: 0.96 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0"
+      initial={isMobile ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 8, scale: 0.94 }}
+      animate={isMobile ? { opacity: 1, y: 0, scaleY: 1 } : { opacity: 1, x: 0, scale: 1 }}
+      exit={isMobile ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
+      transition={{ duration: isMobile ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className={isMobile
+        ? 'absolute bottom-0 right-0 z-40 w-auto flex-shrink-0'
+        : 'absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0'
+      }
       style={{
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
+        transformOrigin: isMobile ? 'right bottom' : 'left bottom',
       }}
     >
-      <div className="flex flex-row items-center gap-2">
-        {options.map((opt, i) => {
-          const isMemory = opt.id === 'memory';
-          const isSparksHome = opt.id === 'sparks_home';
-          const isAccent = isMemory || isSparksHome;
+      {isMobile ? (
+        <div
+          className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
+          style={{
+            background: CHAT_MENU_BUBBLE_BACKGROUND,
+            border: CHAT_MENU_BUBBLE_BORDER,
+            boxShadow: CHAT_MENU_BUBBLE_SHADOW,
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+          }}
+        >
+          {options.map((opt, i) => {
+            const isMemory = opt.id === 'memory';
+            const isSparksHome = opt.id === 'sparks_home';
+            const isVoiceCall = opt.id === 'voice_call';
+            const isAccent = isMemory || isSparksHome || isVoiceCall;
 
-          return (
-            <motion.button
-              key={opt.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                delay: i * 0.035,
-                duration: 0.18,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              whileTap={{ scale: 0.94 }}
-              onClick={() => onSelect(opt.id)}
-              className="h-11 w-11 flex flex-shrink-0 items-center justify-center rounded-full"
-              style={{
-                background: isAccent
-                  ? hasSparksMemory
-                    ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
-                    : isSparksHome
-                    ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
-                    : 'linear-gradient(180deg, rgba(29,32,43,0.82), rgba(17,19,28,0.72))'
-                  : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
-                border: isAccent
-                  ? hasSparksMemory
-                    ? '1px solid rgba(212,175,55,0.22)'
-                    : isSparksHome
-                    ? '1px solid rgba(167,139,250,0.16)'
-                    : '1px solid rgba(255,255,255,0.095)'
-                  : '1px solid rgba(255,255,255,0.095)',
-                boxShadow: isAccent && hasSparksMemory
-                  ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
-                  : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
-                backdropFilter: 'blur(18px)',
-                WebkitBackdropFilter: 'blur(18px)',
-              }}
-              aria-label={opt.label}
-              title={opt.label}
-            >
-              <opt.icon
-                size={18}
-                strokeWidth={2.1}
-                style={{
-                  color: isAccent && hasSparksMemory
-                    ? '#D4AF37'
-                    : isSparksHome
-                    ? '#C4B5FD'
-                    : '#A0A6B0',
+            return (
+              <motion.button
+                key={opt.id}
+                initial={{ opacity: 0, y: 10, scale: 0.88 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{
+                  delay: 0.08 + i * 0.045,
+                  duration: 0.2,
+                  ease: [0.22, 1, 0.36, 1],
                 }}
-              />
-            </motion.button>
-          );
-        })}
-      </div>
+                onClick={() => onSelect(opt.id)}
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
+                style={{
+                  background: 'transparent',
+                  color: '#F1F2F6',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+                aria-label={opt.label}
+                title={opt.label}
+              >
+                <opt.icon
+                  size={20}
+                  strokeWidth={2.1}
+                  className="flex-shrink-0"
+                  style={{
+                    color: isAccent && hasSparksMemory
+                      ? '#D4AF37'
+                      : isSparksHome || isVoiceCall
+                      ? '#C4B5FD'
+                      : '#A0A6B0',
+                  }}
+                />
+              </motion.button>
+            );
+          })}
+          <motion.button
+            type="button"
+            key="close-attach-panel"
+            initial={{ opacity: 0, y: 10, scale: 0.88 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{
+              delay: 0.08 + options.length * 0.045,
+              duration: 0.2,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            onClick={onClose}
+            className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
+            style={{
+              background: 'transparent',
+              color: '#C4B5FD',
+              WebkitTapHighlightColor: 'transparent',
+            }}
+            aria-label="Recolher atalhos"
+            title="Recolher atalhos"
+          >
+            <Plus
+              className="h-[20px] w-[20px]"
+              strokeWidth={2.45}
+              style={{ color: '#C4B5FD', transform: 'rotate(45deg)' }}
+            />
+          </motion.button>
+        </div>
+      ) : (
+        <div className="flex flex-row items-center gap-2">
+          {options.map((opt, i) => {
+            const isMemory = opt.id === 'memory';
+            const isSparksHome = opt.id === 'sparks_home';
+            const isVoiceCall = opt.id === 'voice_call';
+            const isAccent = isMemory || isSparksHome || isVoiceCall;
+
+            return (
+              <motion.button
+                key={opt.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  delay: i * 0.035,
+                  duration: 0.18,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => onSelect(opt.id)}
+                className="h-11 w-11 flex flex-shrink-0 items-center justify-center rounded-full"
+                style={{
+                  background: isAccent
+                    ? hasSparksMemory
+                      ? 'linear-gradient(180deg, rgba(44,38,24,0.82), rgba(18,20,28,0.72))'
+                      : isSparksHome
+                      ? 'linear-gradient(180deg, rgba(42,34,62,0.82), rgba(18,20,28,0.72))'
+                      : 'linear-gradient(180deg, rgba(29,32,43,0.82), rgba(17,19,28,0.72))'
+                    : 'linear-gradient(180deg, rgba(29,32,43,0.78), rgba(17,19,28,0.70))',
+                  border: isAccent
+                    ? hasSparksMemory
+                      ? '1px solid rgba(212,175,55,0.22)'
+                      : isSparksHome
+                      ? '1px solid rgba(167,139,250,0.16)'
+                      : '1px solid rgba(255,255,255,0.095)'
+                    : '1px solid rgba(255,255,255,0.095)',
+                  boxShadow: isAccent && hasSparksMemory
+                    ? '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(212,175,55,0.08)'
+                    : '0 8px 22px rgba(0,0,0,0.24), 0 0 14px rgba(122,62,255,0.045), inset 0 1px 0 rgba(255,255,255,0.045)',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                }}
+                aria-label={opt.label}
+                title={opt.label}
+              >
+                <opt.icon
+                  size={18}
+                  strokeWidth={2.1}
+                  style={{
+                    color: isAccent && hasSparksMemory
+                      ? '#D4AF37'
+                      : isSparksHome || isVoiceCall
+                      ? '#C4B5FD'
+                      : '#A0A6B0',
+                  }}
+                />
+              </motion.button>
+            );
+          })}
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -2639,8 +2781,11 @@ function NormalBar({
   pendingContextLabel = '',
   pendingContextPlaceholder = 'Digite o contexto para a Emy usar',
   onCancelPendingContext,
+  restoreSparksOnCancelContext = true,
   isResponding = false,
   onCancelResponse,
+  onStartVoiceCall = null,
+  hideTextInput = false,
 }) {
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
@@ -2648,14 +2793,19 @@ function NormalBar({
   const [micNotice, setMicNotice] = useState('');
   const [micNoticeTone, setMicNoticeTone] = useState('error');
   const [attachOpen, setAttachOpen] = useState(false);
+  const [attachInputExpandedLock, setAttachInputExpandedLock] = useState(false);
   const [targetOpen, setTargetOpen] = useState(false);
   const [relationshipOpen, setRelationshipOpen] = useState(false);
+  const [textareaHeight, setTextareaHeight] = useState(22);
 
   const textareaRef = useRef(null);
   const recognitionRef = useRef(null);
   const transcriptRef = useRef('');
   const speechBaseTextRef = useRef('');
   const cancelSpeechRef = useRef(false);
+  const pendingContextWasActiveRef = useRef(false);
+  const voiceCallLongPressTimerRef = useRef(0);
+  const voiceCallLongPressTriggeredRef = useRef(false);
 
   const adjustTextareaHeight = () => {
     const el = textareaRef.current;
@@ -2665,6 +2815,7 @@ function NormalBar({
     const nextHeight = Math.min(el.scrollHeight, maxHeight);
     el.style.height = `${nextHeight}px`;
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    setTextareaHeight(nextHeight);
     requestAnimationFrame(() => {
       el.scrollTop = el.scrollHeight;
       window.dispatchEvent(new CustomEvent('emy:input-resized'));
@@ -2678,6 +2829,7 @@ function NormalBar({
     el.style.height = '22px';
     el.style.overflowY = 'hidden';
     el.scrollTop = 0;
+    setTextareaHeight(22);
 
     requestAnimationFrame(() => {
       window.dispatchEvent(new CustomEvent('emy:input-resized'));
@@ -2702,12 +2854,22 @@ function NormalBar({
   }, [autoFocus]);
 
   useEffect(() => {
-    if (!pendingContextMode) return;
+    if (!pendingContextMode) {
+      pendingContextWasActiveRef.current = false;
+      return;
+    }
 
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setFocused(true);
     onClearImage?.();
 
+    if (!pendingContextWasActiveRef.current) {
+      setText('');
+      resetTextareaHeight();
+    }
+
+    pendingContextWasActiveRef.current = true;
     setTimeout(() => textareaRef.current?.focus(), 80);
   }, [pendingContextMode, onClearImage]);
 
@@ -2716,6 +2878,7 @@ function NormalBar({
 
     setTimeout(() => {
       closeMobileNavigationMenu();
+      setAttachInputExpandedLock(Boolean(text.trim() || attachedImage || pendingContextMode));
       setAttachOpen(true);
       textareaRef.current?.blur();
     }, 120);
@@ -2728,6 +2891,7 @@ function NormalBar({
       if (!event.detail?.expanded) return;
 
       setAttachOpen(false);
+      setAttachInputExpandedLock(false);
       setTargetOpen(false);
       setRelationshipOpen(false);
       textareaRef.current?.blur();
@@ -2742,6 +2906,11 @@ function NormalBar({
       try {
         recognitionRef.current?.stop();
       } catch {}
+
+      if (voiceCallLongPressTimerRef.current) {
+        window.clearTimeout(voiceCallLongPressTimerRef.current);
+        voiceCallLongPressTimerRef.current = 0;
+      }
     };
   }, []);
 
@@ -2749,6 +2918,7 @@ function NormalBar({
     closeMobileNavigationMenu();
     setFocused(true);
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
   };
 
   const showMicNotice = (message, tone = 'error') => {
@@ -2773,116 +2943,17 @@ function NormalBar({
     textareaRef.current?.blur();
   };
 
-  const getSpeechRecognition = () =>
-    window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  const isLocalSpeechHost = () => {
-    if (typeof window === 'undefined') return false;
-
-    return ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
-  };
-
-  const isNativeAppShell = () => {
-    if (typeof document === 'undefined') return false;
-
-    return document.documentElement.classList.contains('is-capacitor');
-  };
-
-  const canUseBrowserMicrophone = () => {
-    if (typeof window === 'undefined') return true;
-
-    return window.isSecureContext || isLocalSpeechHost() || isNativeAppShell();
-  };
-
-  const getMicrophoneErrorMessage = (errorName = '') => {
-    const normalized = String(errorName || '').toLowerCase();
-
-    if (normalized.includes('insecurecontext')) {
-      return 'O microfone do navegador precisa de HTTPS ou do app Android. Use o microfone do teclado ou abra pelo app.';
-    }
-
-    if (
-      normalized.includes('notallowed') ||
-      normalized.includes('permission') ||
-      normalized.includes('security') ||
-      normalized.includes('service-not-allowed')
-    ) {
-      return 'Permissão de microfone bloqueada. Libere o microfone nas configurações do navegador/app.';
-    }
-
-    if (
-      normalized.includes('notfound') ||
-      normalized.includes('devicesnotfound') ||
-      normalized.includes('audio-capture')
-    ) {
-      return 'Não encontrei um microfone disponível neste dispositivo.';
-    }
-
-    if (normalized.includes('notreadable') || normalized.includes('trackstarterror')) {
-      return 'Não consegui acessar o microfone. Feche outros apps usando áudio e tente de novo.';
-    }
-
-    if (normalized.includes('no-speech')) {
-      return 'Não consegui ouvir sua fala. Tente falar mais perto do microfone.';
-    }
-
-    if (normalized.includes('network')) {
-      return 'Reconhecimento de voz falhou por conexão. Tente novamente.';
-    }
-
-    return 'Não consegui usar o microfone agora. Tente novamente.';
-  };
-
-  const requestMicrophoneAccess = async () => {
-    if (!canUseBrowserMicrophone()) {
-      throw new DOMException('insecure microphone context', 'InsecureContextError');
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      return true;
-    }
-
-    try {
-      if (navigator.permissions?.query) {
-        const permission = await navigator.permissions.query({ name: 'microphone' });
-        if (permission?.state === 'denied') {
-          throw new DOMException('microphone denied', 'NotAllowedError');
-        }
-      }
-    } catch (err) {
-      if (err?.name === 'NotAllowedError') throw err;
-    }
-
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    stream.getTracks().forEach((track) => track.stop());
-    return true;
-  };
-
   const startRecording = async () => {
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setMicNotice('');
     blurTextInput();
-    const SpeechRecognition = getSpeechRecognition();
-
-    if (!SpeechRecognition) {
-      showMicNotice(
-        'Reconhecimento de voz indisponível neste dispositivo. Você pode digitar o contexto.'
-      );
-      focusTextInput();
-      clearMicNoticeSoon();
-      return;
-    }
+    const recognition = createRecordedMascotRecognition({
+      transcribe: transcribeChatInputRecording,
+      transcribeOnManualStop: true,
+    });
 
     try {
-      await requestMicrophoneAccess();
-
-      const recognition = new SpeechRecognition();
-
-      recognition.lang = 'pt-BR';
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-
       transcriptRef.current = '';
       speechBaseTextRef.current = text.trim();
       cancelSpeechRef.current = false;
@@ -2930,7 +3001,7 @@ function NormalBar({
         focusTextInput();
       };
 
-      recognition.start();
+      await recognition.start();
     } catch (err) {
       setRecording(false);
       showMicNotice(getMicrophoneErrorMessage(err?.name || err?.message));
@@ -2958,10 +3029,47 @@ function NormalBar({
     setRecording(false);
   };
 
+  const clearVoiceCallLongPress = () => {
+    if (!voiceCallLongPressTimerRef.current) return;
+
+    window.clearTimeout(voiceCallLongPressTimerRef.current);
+    voiceCallLongPressTimerRef.current = 0;
+  };
+
+  const handleMicPointerDown = (event) => {
+    if (
+      !isMobile ||
+      !onStartVoiceCall ||
+      disabled ||
+      uploadingAudio ||
+      recording ||
+      event.pointerType === 'mouse'
+    ) {
+      return;
+    }
+
+    voiceCallLongPressTriggeredRef.current = false;
+    clearVoiceCallLongPress();
+    voiceCallLongPressTimerRef.current = window.setTimeout(() => {
+      voiceCallLongPressTimerRef.current = 0;
+      voiceCallLongPressTriggeredRef.current = true;
+      setAttachOpen(false);
+      setAttachInputExpandedLock(false);
+      blurTextInput();
+      onStartVoiceCall();
+    }, 540);
+  };
+
   const handleMicClick = () => {
     if (disabled || uploadingAudio) return;
 
+    if (voiceCallLongPressTriggeredRef.current) {
+      voiceCallLongPressTriggeredRef.current = false;
+      return;
+    }
+
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
 
     if (recording) stopRecording();
     else startRecording();
@@ -2972,6 +3080,7 @@ function NormalBar({
       if (disabled || uploadingAudio || recording) return;
 
       setAttachOpen(false);
+      setAttachInputExpandedLock(false);
 
       setTimeout(() => {
         startRecording();
@@ -2987,6 +3096,7 @@ function NormalBar({
 
   const handleAttachSelect = (id) => {
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
 
     if (id === 'media') {
       setTimeout(() => fileRef.current?.click(), 80);
@@ -3013,13 +3123,45 @@ function NormalBar({
       return;
     }
 
+    if (id === 'voice_call') {
+      setFocused(false);
+      textareaRef.current?.blur();
+      onStartVoiceCall?.();
+      return;
+    }
+
     if (id === 'sparks_home') {
       handleBackToSparks();
     }
   };
 
-  const hasText = text.trim().length > 0 || !!attachedImage;
+  const hasTypedText = text.trim().length > 0;
+  const hasText = hasTypedText || !!attachedImage;
   const sendBlocked = disabled || isResponding;
+  const isMobile = useIsMobile() || getIsMobileViewport();
+  const inputExpanded = !hideTextInput && (autoFocus || focused || hasText || attachedImage || pendingContextMode || attachInputExpandedLock);
+  const inputFocusVisual = focused || attachInputExpandedLock;
+  const multilineInputActive = !hideTextInput && isMobile && hasTypedText && textareaHeight > 30;
+  const mobileInputWidth = inputExpanded
+    ? 'calc(100% - 48px)'
+    : 'min(175px, calc(100% - 48px))';
+  const sendButtonClassName = 'flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center';
+  const sendButtonStyle = {
+    background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
+    boxShadow: '0 0 14px rgba(167,139,250,0.18)',
+    alignSelf: 'center',
+    opacity: sendBlocked ? 0.55 : 1,
+  };
+
+  const toggleAttachOpen = () => {
+    closeMobileNavigationMenu();
+    setAttachOpen((current) => {
+      const next = !current;
+      setAttachInputExpandedLock(next ? inputExpanded : false);
+      return next;
+    });
+    textareaRef.current?.blur();
+  };
 
   const handleSend = () => {
     if (!hasText || sendBlocked) return;
@@ -3028,6 +3170,12 @@ function NormalBar({
     setText('');
     resetTextareaHeight();
     onClearImage?.();
+
+    if (isMobile) {
+      setFocused(false);
+      setAttachInputExpandedLock(false);
+      textareaRef.current?.blur();
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -3045,6 +3193,7 @@ function NormalBar({
     setText('');
     resetTextareaHeight();
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setFocused(false);
     onClearImage?.();
     onBackToSparks?.();
@@ -3054,20 +3203,19 @@ function NormalBar({
     setText('');
     resetTextareaHeight();
     setAttachOpen(false);
+    setAttachInputExpandedLock(false);
     setFocused(false);
     onClearImage?.();
     onCancelPendingContext?.();
-    onBackToSparks?.();
+    if (restoreSparksOnCancelContext) {
+      onBackToSparks?.();
+    }
   };
 
   return (
     <div className="relative w-full">
       <div
-        className={`mx-auto pt-2 ${
-          isSparksSession
-            ? 'w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]'
-            : 'w-[calc(100%-112px)] max-w-[360px] px-0 sm:w-[calc(100%-170px)] sm:max-w-[390px]'
-        }`}
+        className="ml-[58px] mr-3 w-auto max-w-none px-0 pt-2 sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
           background: 'transparent',
@@ -3161,34 +3309,48 @@ function NormalBar({
           )}
         </AnimatePresence>
 
-        <div className="relative flex items-center gap-2">
+        <div className={`relative flex justify-end gap-2 md:justify-start ${multilineInputActive ? 'items-stretch' : 'items-center'}`}>
           <AnimatePresence initial={false}>
             {attachOpen && (
               <AttachPanel
                 onSelect={handleAttachSelect}
+                onClose={() => {
+                  setAttachOpen(false);
+                  setAttachInputExpandedLock(false);
+                }}
                 includeSparksHome={isSparksSession}
                 includeCamera={!isSparksSession}
+                includeVoiceCall={!hideTextInput && isMobile && typeof onStartVoiceCall === 'function'}
                 hasSparksMemory={hasSparksMemory}
               />
             )}
           </AnimatePresence>
 
+          {!hideTextInput && (
           <motion.div
-            animate={
-              focused
-                ? {
-                    boxShadow:
-                      '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)',
-                  }
-                : { boxShadow: '0 2px 16px rgba(0,0,0,0.26)' }
-            }
-            transition={{ duration: 0.22 }}
-            className="flex min-h-[40px] flex-1 min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30"
+            animate={{
+              ...(isMobile ? { width: mobileInputWidth } : {}),
+              scale: isMobile && inputFocusVisual ? 1.018 : isMobile && inputExpanded ? 1.006 : 1,
+              y: isMobile && inputFocusVisual ? -1 : 0,
+              boxShadow: inputFocusVisual
+                ? '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)'
+                : '0 2px 16px rgba(0,0,0,0.26)',
+            }}
+            transition={{
+              width: { duration: 0.34, ease: [0.16, 1, 0.3, 1] },
+              height: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
+              scale: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
+              y: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
+              boxShadow: { duration: 0.22 },
+            }}
+            className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30 md:flex-1"
             style={{
+              minHeight: multilineInputActive ? 76 : 40,
               background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
-              border: focused
+              transformOrigin: 'right center',
+              border: inputFocusVisual
                 ? '1px solid rgba(160,165,180,0.16)'
                 : attachOpen
                 ? '1px solid rgba(160,165,180,0.15)'
@@ -3196,6 +3358,7 @@ function NormalBar({
               alignItems: 'center',
               paddingTop: 6,
               paddingBottom: 6,
+              transition: 'min-height 180ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           >
           <motion.button
@@ -3206,14 +3369,12 @@ function NormalBar({
                 return;
               }
 
-              closeMobileNavigationMenu();
-              setAttachOpen((v) => !v);
-              textareaRef.current?.blur();
+              toggleAttachOpen();
             }}
             disabled={false}
             animate={attachOpen || pendingContextMode ? { rotate: pendingContextMode ? 0 : 45, backgroundColor: 'rgba(122,62,255,0.12)' } : { rotate: 0, backgroundColor: 'transparent' }}
             transition={{ duration: 0.22 }}
-            className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
+            className="hidden flex-shrink-0 w-[28px] h-[28px] rounded-full md:flex items-center justify-center self-center"
             aria-label={pendingContextMode ? 'Cancelar contexto' : 'Anexar'}
           >
             {pendingContextMode ? (
@@ -3257,14 +3418,16 @@ function NormalBar({
               paddingBottom: 0,
               display: 'block',
               transform: 'translateY(-0.5px)',
+              transition: 'height 180ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
             disabled={disabled}
           />
 
           <AnimatePresence mode="wait" initial={false}>
-            {hasText ? (
+            {hasText && !multilineInputActive ? (
               <motion.button
                 key="send"
+                layoutId={isMobile ? 'emy-chat-send-button' : undefined}
                 initial={{ opacity: 0, scale: 0.6, rotate: -20 }}
                 animate={{ opacity: 1, scale: 1, rotate: 0 }}
                 exit={{ opacity: 0, scale: 0.6, rotate: 20 }}
@@ -3272,20 +3435,15 @@ function NormalBar({
                 whileTap={{ scale: 0.82 }}
                 onClick={handleSend}
                 disabled={sendBlocked}
-                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center"
-                style={{
-                  background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
-                  boxShadow: '0 0 14px rgba(167,139,250,0.18)',
-                  alignSelf: 'center',
-                  opacity: sendBlocked ? 0.55 : 1,
-                }}
+                className={sendButtonClassName}
+                style={sendButtonStyle}
               >
                 <Send
                   className="w-[12px] h-[12px] text-white"
                   style={{ marginLeft: 1 }}
                 />
               </motion.button>
-            ) : false ? (
+            ) : !hasText && false ? (
               <motion.button
                 type="button"
                 key="memory-btn"
@@ -3307,7 +3465,7 @@ function NormalBar({
                   style={{ color: hasSparksMemory ? '#D4AF37' : memoryOpen ? '#A78BFA' : '#7A62FF' }}
                 />
               </motion.button>
-            ) : (
+            ) : !hasText ? (
               <motion.button
                 key="mic"
                 initial={{ opacity: 0, scale: 0.6 }}
@@ -3315,6 +3473,10 @@ function NormalBar({
                 exit={{ opacity: 0, scale: 0.6 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 whileTap={{ scale: 0.82 }}
+                onPointerDown={handleMicPointerDown}
+                onPointerUp={clearVoiceCallLongPress}
+                onPointerCancel={clearVoiceCallLongPress}
+                onPointerLeave={clearVoiceCallLongPress}
                 onClick={handleMicClick}
                 disabled={disabled || uploadingAudio}
                 className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center relative self-center"
@@ -3327,6 +3489,8 @@ function NormalBar({
                     : 'none',
                   opacity: uploadingAudio ? 0.5 : 1,
                 }}
+                aria-label={isMobile && onStartVoiceCall ? 'Usar microfone. Segure para chamada de voz' : 'Usar microfone'}
+                title={isMobile && onStartVoiceCall ? 'Segure para chamada de voz' : 'Usar microfone'}
               >
                 {recording && (
                   <motion.div
@@ -3377,9 +3541,10 @@ function NormalBar({
                   )}
                 </AnimatePresence>
               </motion.button>
-            )}
+            ) : null}
           </AnimatePresence>
           </motion.div>
+          )}
 
           <AnimatePresence initial={false}>
             {isResponding ? (
@@ -3408,52 +3573,148 @@ function NormalBar({
                   style={{ color: '#FCA5A5', fill: '#FCA5A5' }}
                 />
               </motion.button>
-            ) : false && isSparksSession ? (
-              <motion.button
-                type="button"
-                key="memory-state"
-                initial={{ opacity: 0, x: 14, scale: 0.82 }}
+            ) : multilineInputActive ? (
+              <motion.div
+                key="mobile-multiline-actions"
+                initial={{ opacity: 0, x: 14, scale: 0.92 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 14, scale: 0.82 }}
+                exit={{ opacity: 0, x: 14, scale: 0.92 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                whileTap={{ scale: 0.9 }}
-                onClick={onToggleMemory}
-                disabled={disabled}
-                className="relative z-30 flex-shrink-0 w-[40px] h-[40px] rounded-[20px] flex items-center justify-center"
-                style={{
-                  background: hasSparksMemory
-                    ? 'linear-gradient(180deg, rgba(44,38,24,0.92), rgba(18,20,28,0.88))'
-                    : 'linear-gradient(180deg, rgba(29,32,43,0.86), rgba(17,19,28,0.82))',
-                  border: hasSparksMemory
-                    ? '1px solid rgba(212,175,55,0.26)'
-                    : '1px solid rgba(255,255,255,0.095)',
-                  boxShadow: hasSparksMemory
-                    ? '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(212,175,55,0.12)'
-                    : '0 8px 22px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.045)',
-                  color: hasSparksMemory ? '#D4AF37' : '#A0A6B0',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
-                  opacity: disabled ? 0.6 : 1,
-                }}
-                aria-label={hasSparksMemory ? 'Memória ativa' : 'Ativar memória'}
-                title={hasSparksMemory ? 'Memória ativa' : 'Ativar memória'}
+                className="relative z-30 flex w-[40px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch md:hidden"
               >
-                <Brain
-                  className="w-[16px] h-[16px]"
-                  strokeWidth={2.2}
-                  style={{ color: hasSparksMemory ? '#D4AF37' : '#A0A6B0' }}
-                />
-                {hasSparksMemory && (
-                  <span
-                    className="absolute bottom-[8px] right-[8px] h-1.5 w-1.5 rounded-full"
-                    style={{
-                      background: '#D4AF37',
-                      boxShadow: '0 0 8px rgba(212,175,55,0.75)',
-                    }}
+                <div className="relative h-[40px] w-[40px] flex-shrink-0">
+                  <AnimatePresence initial={false}>
+                    {(!attachOpen || pendingContextMode) && (
+                      <motion.button
+                        type="button"
+                        key="mobile-multiline-attach-toggle"
+                        initial={{ opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.96 }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                        onClick={() => {
+                          if (pendingContextMode) {
+                            handleCancelPendingContext();
+                            return;
+                          }
+
+                          toggleAttachOpen();
+                        }}
+                        className="absolute inset-0 flex items-center justify-center rounded-full focus:outline-none"
+                        style={{
+                          background: pendingContextMode
+                            ? 'transparent'
+                            : CHAT_MENU_BUBBLE_BACKGROUND,
+                          border: pendingContextMode
+                            ? '1px solid transparent'
+                            : CHAT_MENU_BUBBLE_BORDER,
+                          boxShadow: pendingContextMode
+                            ? 'none'
+                            : CHAT_MENU_BUBBLE_SHADOW,
+                          color: '#F5F7FB',
+                          backdropFilter: 'blur(18px)',
+                          WebkitBackdropFilter: 'blur(18px)',
+                          WebkitTapHighlightColor: 'transparent',
+                          outline: 'none',
+                        }}
+                        aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+                      >
+                        <motion.span
+                          animate={{ rotate: pendingContextMode ? 45 : 0 }}
+                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                          className="flex items-center justify-center"
+                        >
+                          <Plus
+                            className="h-[18px] w-[18px]"
+                            strokeWidth={2.45}
+                            style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
+                          />
+                        </motion.span>
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                <motion.button
+                  type="button"
+                  key="mobile-send-outside"
+                  layoutId="emy-chat-send-button"
+                  initial={{ opacity: 0, y: 8, scale: 0.82 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.82 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={handleSend}
+                  disabled={sendBlocked}
+                  className={`${sendButtonClassName} focus:outline-none`}
+                  style={sendButtonStyle}
+                  aria-label="Enviar mensagem"
+                >
+                  <Send
+                    className="h-[12px] w-[12px] text-white"
+                    style={{ marginLeft: 1 }}
                   />
-                )}
-              </motion.button>
-            ) : null}
+                </motion.button>
+              </motion.div>
+            ) : (
+              <div
+                key="mobile-attach-slot"
+                className="relative z-30 h-[40px] w-[40px] flex-shrink-0 md:hidden"
+              >
+                <AnimatePresence initial={false}>
+                  {(!attachOpen || pendingContextMode) && (
+                    <motion.button
+                      type="button"
+                      key="mobile-attach-toggle"
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      onClick={() => {
+                        if (pendingContextMode) {
+                          handleCancelPendingContext();
+                          return;
+                        }
+
+                        toggleAttachOpen();
+                      }}
+                      disabled={false}
+                      className="absolute inset-0 flex items-center justify-center rounded-full focus:outline-none"
+                      style={{
+                        background: pendingContextMode
+                          ? 'transparent'
+                          : CHAT_MENU_BUBBLE_BACKGROUND,
+                        border: pendingContextMode
+                          ? '1px solid transparent'
+                          : CHAT_MENU_BUBBLE_BORDER,
+                        boxShadow: pendingContextMode
+                          ? 'none'
+                          : CHAT_MENU_BUBBLE_SHADOW,
+                        color: '#F5F7FB',
+                        backdropFilter: 'blur(18px)',
+                        WebkitBackdropFilter: 'blur(18px)',
+                        WebkitTapHighlightColor: 'transparent',
+                        outline: 'none',
+                        opacity: 1,
+                      }}
+                      aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+                    >
+                      <motion.span
+                        animate={{ rotate: pendingContextMode ? 45 : 0 }}
+                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex items-center justify-center"
+                      >
+                        <Plus
+                          className="h-[18px] w-[18px]"
+                          strokeWidth={2.45}
+                          style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
+                        />
+                      </motion.span>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
           </AnimatePresence>
         </div>
 
@@ -3499,8 +3760,10 @@ export default function ChatInput({
   sparksUseMemories = true,
   onToggleSparksMemories,
   hasSparksMemory = false,
-  onOpenSparksMemory,
+  onOpenSparksMemory = null,
   sparksMemory = '',
+  selectedMemoryId = null,
+  memoryOwnerId = null,
   onSparksMemoryChange,
   onFeatureAction,
   memories = [],
@@ -3512,15 +3775,25 @@ export default function ChatInput({
   pendingContextLabel = '',
   pendingContextPlaceholder = 'Digite o contexto para a Emy usar',
   onCancelPendingContext,
+  restoreSparksOnCancelContext = true,
+  onStartVoiceCall = null,
+  voiceCallActive = false,
 }) {
   const fileRef = useRef(null);
   const cameraRef = useRef(null);
+  const isMobile = useIsMobile() || getIsMobileViewport();
+  const voiceCallCompactBar = isMobile && voiceCallActive;
 
   const [forceText, setForceText] = useState(false);
+  const [shouldAutoFocusText, setShouldAutoFocusText] = useState(false);
   const [attachedImage, setAttachedImage] = useState(null);
   const [attachOpenKey, setAttachOpenKey] = useState(0);
   const [sparksMemoryOpen, setSparksMemoryOpen] = useState(false);
   const [selectedSparksMemory, setSelectedSparksMemory] = useState(null);
+  useEffect(() => {
+    const selected = (Array.isArray(memories) ? memories : []).find((item) => item.id === selectedMemoryId);
+    setSelectedSparksMemory(selected || null);
+  }, [selectedMemoryId, memoryOwnerId, memories]);
   const [showSparksActions, setShowSparksActions] = useState(false);
 
   useEffect(() => {
@@ -3547,22 +3820,37 @@ export default function ChatInput({
   if (!forceOpenTextKey) return;
 
   setForceText(true);
+  setShouldAutoFocusText(true);
   setAttachedImage(null);
   setAttachOpenKey(0);
   onSparksInputChange?.(true);
 }, [forceOpenTextKey, onSparksInputChange]);
 
   useEffect(() => {
+    if (!pendingContextMode) return;
+
+    closeMobileNavigationMenu();
+    setShowSparksActions(false);
+    setForceText(true);
+    setShouldAutoFocusText(true);
+    setAttachedImage(null);
+    setAttachOpenKey(0);
+    onSparksInputChange?.(true);
+  }, [pendingContextMode, onSparksInputChange]);
+
+  useEffect(() => {
   if (!activeMode) return;
 
   if (!isIdeasMode(activeMode)) {
     setForceText(false);
+    setShouldAutoFocusText(false);
   }
 }, [activeMode]);
 
   useEffect(() => {
     if (emyMode !== 'sparks') {
       setForceText(false);
+      setShouldAutoFocusText(false);
       setAttachedImage(null);
       setShowSparksActions(false);
     }
@@ -3578,9 +3866,9 @@ export default function ChatInput({
     }
   }, [forceText, emyMode, onSparksInputChange]);
 
-  const ideas = isIdeasMode(activeMode) && !forceText;
+  const ideas = !pendingContextMode && isIdeasMode(activeMode) && !forceText;
   const isSparksCollapsed =
-    emyMode === 'sparks' && showSparksActions && !forceText && !ideas;
+    !pendingContextMode && emyMode === 'sparks' && showSparksActions && !forceText && !ideas;
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -3589,7 +3877,19 @@ export default function ChatInput({
 
     setAttachedImage(file);
     setForceText(true);
+    setShouldAutoFocusText(true);
     e.target.value = '';
+  };
+
+  const handleDropImage = (event) => {
+    event.preventDefault();
+    const file = Array.from(event.dataTransfer?.files || []).find((item) =>
+      String(item?.type || '').startsWith('image/')
+    );
+    if (!file) return;
+    setAttachedImage(file);
+    setForceText(true);
+    setShouldAutoFocusText(true);
   };
 
   const handleSendWithImage = (text, imageFile) => {
@@ -3609,6 +3909,7 @@ export default function ChatInput({
 
   const handleBackToSparks = () => {
     setForceText(false);
+    setShouldAutoFocusText(false);
     setAttachedImage(null);
     setShowSparksActions(true);
     onSparksInputChange?.(false);
@@ -3617,6 +3918,8 @@ export default function ChatInput({
   return (
     <div
       className="relative z-30 w-full"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={handleDropImage}
       style={{
         background: 'transparent',
       }}
@@ -3639,7 +3942,7 @@ export default function ChatInput({
       />
 
       <AnimatePresence mode="wait" initial={false}>
-        {!isResponding && ideas ? (
+        {!voiceCallCompactBar && !isResponding && ideas ? (
           <motion.div
             key="ideas-bar"
             initial={{ opacity: 0, y: 20 }}
@@ -3653,13 +3956,15 @@ export default function ChatInput({
                 closeMobileNavigationMenu();
                 setShowSparksActions(false);
                 setForceText(true);
+                setShouldAutoFocusText(false);
               }}
               disabled={disabled}
               fileRef={fileRef}
               cameraRef={cameraRef}
+              onStartVoiceCall={onStartVoiceCall}
             />
           </motion.div>
-        ) : !isResponding && isSparksCollapsed ? (
+        ) : !voiceCallCompactBar && !isResponding && isSparksCollapsed ? (
           <motion.div
             key="sparks-bar"
             initial={{ opacity: 0, y: 20 }}
@@ -3685,13 +3990,15 @@ export default function ChatInput({
   onSelectMemory={(mem) => {
     setSelectedSparksMemory(mem);
     // Propaga o texto da memória selecionada para cima
-    onSparksMemoryChange?.(mem?.text || mem?.label || '');
+    onSparksMemoryChange?.(mem?.text || mem?.label || '', mem);
   }}
   onEditActions={() => onFeatureAction?.('edit_sparks_actions')}
+  onStartVoiceCall={onStartVoiceCall}
               onOpenText={() => {
                 closeMobileNavigationMenu();
                 setShowSparksActions(false);
                 setForceText(true);
+                setShouldAutoFocusText(false);
                 onSparksInputChange?.(true);
               }}
 />
@@ -3710,11 +4017,10 @@ export default function ChatInput({
               disabledPlaceholder={disabledPlaceholder}
               fileRef={fileRef}
               cameraRef={cameraRef}
-              autoFocus={forceText}
+              autoFocus={shouldAutoFocusText}
               initialAttachOpenKey={attachOpenKey}
               emyMode={emyMode}
               isSparksSession={emyMode === 'sparks'}
-              onExitSparks={onExitSparks}
               onBackToSparks={handleBackToSparks}
               attachedImage={attachedImage}
               onClearImage={() => setAttachedImage(null)}
@@ -3730,8 +4036,11 @@ export default function ChatInput({
               pendingContextLabel={pendingContextLabel}
               pendingContextPlaceholder={pendingContextPlaceholder}
               onCancelPendingContext={onCancelPendingContext}
+              restoreSparksOnCancelContext={restoreSparksOnCancelContext}
               isResponding={isResponding}
               onCancelResponse={onCancelResponse}
+              onStartVoiceCall={onStartVoiceCall}
+              hideTextInput={voiceCallCompactBar}
             />
 
             <AnimatePresence>
@@ -3747,7 +4056,7 @@ export default function ChatInput({
                   }
                   onSelect={(mem) => {
                     setSelectedSparksMemory(mem);
-                    onSparksMemoryChange?.(mem?.text || mem?.label || '');
+                    onSparksMemoryChange?.(mem?.text || mem?.label || '', mem);
                   }}
                   onClose={() => setSparksMemoryOpen(false)}
                 />

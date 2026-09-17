@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { emyApi } from '@/api/emyBackendClient';
 import { createPageUrl } from '@/utils';
 import { useEmyMemories } from '@/hooks/useEmyMemories';
+import MemoryKnowledgePanel, { MemoryFields } from '@/components/emy/MemoryKnowledgePanel';
 
 function getMemoryLimitByPlan(plan = 'free') {
   const normalized = String(plan || 'free').toLowerCase();
@@ -53,27 +54,7 @@ async function callMemoryApi(payload) {
   return data;
 }
 
-function normalizeMemoryText(value = '') {
-  let text = String(value || '')
-    .trim()
-    .replace(/\s+/g, ' ');
-
-  if (!text) return '';
-
-  text = text
-    .replace(/\bstar\s*wars\b/gi, 'Star Wars')
-    .replace(/\bstarwars\b/gi, 'Star Wars')
-    .replace(/\bemy\b/gi, 'Emy')
-    .replace(/\s+([,.!?])/g, '$1');
-
-  text = text.charAt(0).toUpperCase() + text.slice(1);
-
-  if (!/[.!?]$/.test(text)) {
-    text += '.';
-  }
-
-  return text;
-}
+function normalizeMemoryText(value = '') { return String(value || '').trim(); }
 
 function PlanBadge({ plan = 'free' }) {
   const label = String(plan || 'free').toLowerCase();
@@ -161,6 +142,12 @@ export default function Memories() {
   const [editingMemory, setEditingMemory] = useState(null);
   const [editingText, setEditingText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState(() => {
+    const requested = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
+    return ['soul', 'profile', 'memories', 'skills', 'learning', 'archived'].includes(requested) ? requested : 'memories';
+  });
+  const [newFields, setNewFields] = useState({ kind: 'fact', modes: ['sparks', 'mind', 'insight'], scope: 'user', scope_id: '' });
+  const showMemoryList = ['profile', 'memories', 'archived'].includes(tab);
 
   useEffect(() => {
     emyApi.auth.me().then(setUser).catch(() => {});
@@ -169,16 +156,14 @@ export default function Memories() {
   const memoriesHook = useEmyMemories(user?.id);
 
   const memoryList = useMemo(() => {
-    if (Array.isArray(memoriesHook)) return memoriesHook;
+    if (tab === 'archived') return memoriesHook.archivedMemories || [];
+    if (Array.isArray(memoriesHook)) return memoriesHook.filter((item) => tab === 'profile' ? item.kind === 'preference' : item.kind !== 'preference');
     if (Array.isArray(memoriesHook?.memories)) return memoriesHook.memories;
     return [];
-  }, [memoriesHook]);
+  }, [memoriesHook, tab]);
 
   const refreshMemories = () => {
-    if (typeof memoriesHook?.reload === 'function') memoriesHook.reload();
-    if (typeof memoriesHook?.load === 'function') memoriesHook.load();
-
-    window.dispatchEvent(new CustomEvent('emy:memories-updated'));
+    window.dispatchEvent(new CustomEvent('emy:memories-updated', { detail: { userId: user?.id } }));
   };
 
   const filteredMemories = useMemo(() => {
@@ -194,15 +179,15 @@ export default function Memories() {
   }, [memoryList, query]);
 
   const memoryLimit = Number(
-    memoriesHook?.memoryLimit || getMemoryLimitByPlan(user?.plan || 'free')
+    getMemoryLimitByPlan(user?.plan || 'free')
   );
-  const memoryCount = Number(memoriesHook?.memoryCount || memoryList.length || 0);
+  const memoryCount = Number(memoriesHook.memoryCount ?? 0);
   const memoryLimitReached = memoryLimit > 0 && memoryCount >= memoryLimit;
   const counterText = memoryLimit > 0 ? `${memoryCount}/${memoryLimit}` : String(memoryCount);
   const plan = String(user?.plan || 'free').toLowerCase();
 
   const canCreate =
-    String(newMemory || '').trim().length >= 3 && !saving && !memoryLimitReached;
+    String(newMemory || '').trim().length >= 3 && String(newMemory || '').length <= 1600 && !saving && !memoryLimitReached && tab !== 'archived';
 
   const handleCreate = async () => {
     if (!canCreate) return;
@@ -213,9 +198,9 @@ export default function Memories() {
       const cleanText = normalizeMemoryText(newMemory);
 
       if (typeof memoriesHook?.create === 'function') {
-        await memoriesHook.create(cleanText);
+        await memoriesHook.create(cleanText, newFields);
       } else if (typeof memoriesHook?.createMemory === 'function') {
-        await memoriesHook.createMemory(cleanText);
+        await memoriesHook.createMemory(cleanText, newFields);
       } else {
         await callMemoryApi({
           action: 'create',
@@ -248,9 +233,9 @@ export default function Memories() {
 
     try {
       if (typeof memoriesHook?.update === 'function') {
-        await memoriesHook.update(editingMemory.id, cleanText);
+        await memoriesHook.update(editingMemory.id, { ...editingMemory, content: cleanText });
       } else if (typeof memoriesHook?.updateMemory === 'function') {
-        await memoriesHook.updateMemory(editingMemory.id, cleanText);
+        await memoriesHook.updateMemory(editingMemory.id, { ...editingMemory, content: cleanText });
       } else {
         await callMemoryApi({
           action: 'update',
@@ -271,10 +256,19 @@ export default function Memories() {
     }
   };
 
+  const handleStatus = async (memory) => {
+    try {
+      if (memory.status === 'archived') {
+        if (memoryLimitReached) throw new Error('O limite de memórias ativas foi atingido.');
+        await memoriesHook.update(memory.id, { status: 'active' });
+      } else await memoriesHook.deactivate(memory.id);
+    } catch (error) { alert(error.message || 'Não foi possível mudar o estado da memória.'); }
+  };
+
   const handleDelete = async (memory) => {
     if (!memory?.id) return;
 
-    const ok = window.confirm('Apagar esta memória da Emy?');
+    const ok = window.confirm('Excluir definitivamente esta memória e seus aprendizados vinculados? A conversa original não será apagada. Para apenas pausar, use Desativar.');
     if (!ok) return;
 
     try {
@@ -347,6 +341,9 @@ aria-label="Voltar"
       </div>
 
       <div className="relative z-10 flex-1 overflow-y-auto hide-scrollbar px-4 pb-8">
+        <MemoryKnowledgePanel userId={user?.id} tab={tab} memoryLimitReached={memoryLimitReached} onTabChange={(next) => { setTab(next); setNewFields((old) => ({ ...old, kind: next === "profile" ? "preference" : "fact" })); }} />
+        {memoriesHook.error && <p role="alert" className="mb-4 text-sm text-rose-300">{memoriesHook.error.message}</p>}
+        {showMemoryList && <>
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -436,13 +433,14 @@ aria-label="Voltar"
             >
               <textarea
                 value={newMemory}
+                maxLength={1600}
                 onChange={(event) => setNewMemory(event.target.value)}
                 placeholder={
                   memoryLimitReached
                     ? 'Limite de memórias atingido.'
                     : 'Nova memória... Ex: Ela gosta de rock.'
                 }
-                disabled={memoryLimitReached}
+                disabled={memoryLimitReached || tab === 'archived'}
                 rows={3}
                 className="w-full resize-none bg-transparent outline-none text-[13px] leading-relaxed"
                 style={{
@@ -450,6 +448,7 @@ aria-label="Voltar"
                 }}
               />
 
+              {tab !== "archived" && <MemoryFields value={newFields} onChange={setNewFields} />}
               <div className="flex items-center justify-between gap-3 mt-2">
                 <p className="text-[10.5px] leading-snug" style={{ color: '#687086' }}>
                   A Emy vai lembrar isso nas próximas conversas.
@@ -521,7 +520,9 @@ aria-label="Voltar"
                   </p>
                 </div>
 
-                <div className="flex justify-end gap-2 mt-3">
+                <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">{memory.kind === "preference" ? "Preferência" : memory.kind === "episode" ? "Acontecimento" : "Fato"} · {(memory.modes || []).join(", ")} · {memory.scope === "user" ? "Perfil" : `${memory.scope}: ${memory.scope_id}`} · {memory.source === "learning" ? "Aprendizado aprovado" : memory.source === "chat_command" ? "Pedido no chat" : "Registro manual"} · revisão {memory.revision}</p>
+                <div className="flex flex-wrap justify-end gap-2 mt-3">
+                  <IconButton label={memory.status === "archived" ? "Reativar" : "Desativar"} icon={Check} onClick={() => handleStatus(memory)} />
                   <IconButton label="Editar" icon={Pencil} onClick={() => handleStartEdit(memory)} />
                   <IconButton label="Apagar" icon={Trash2} tone="red" onClick={() => handleDelete(memory)} />
                 </div>
@@ -529,6 +530,7 @@ aria-label="Voltar"
             ))
           )}
         </div>
+        </>}
       </div>
 
       <AnimatePresence>
@@ -599,6 +601,7 @@ aria-label="Fechar edição da memória"
                 >
                   <textarea
                     value={editingText}
+                    maxLength={1600}
                     onChange={(event) => setEditingText(event.target.value)}
                     rows={4}
                     className="w-full resize-none bg-transparent outline-none text-[14px] leading-relaxed"
@@ -606,6 +609,7 @@ aria-label="Fechar edição da memória"
                   />
                 </div>
 
+                <MemoryFields value={editingMemory} onChange={setEditingMemory} />
                 <div className="flex gap-2 mt-3">
                   <button
                     type="button"

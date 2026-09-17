@@ -58,6 +58,11 @@ const EMY_V2_HEAD_BLINK_ZONES = {
     middle: { left: 0.43, right: 0.57, top: 0.01, bottom: 0.18 },
     right: { left: 0.57, right: 0.82, top: 0.01, bottom: 0.18 },
   },
+  mascotPreview: {
+    left: { left: 0.39, right: 0.47, top: 0.13, bottom: 0.21 },
+    middle: { left: 0.47, right: 0.53, top: 0.13, bottom: 0.21 },
+    right: { left: 0.53, right: 0.61, top: 0.13, bottom: 0.21 },
+  },
 };
 
 export const emyLive2DModel = {
@@ -201,6 +206,10 @@ export const emyLive2DModel = {
           },
           waving: {
             body: 'manha-pose-tchau.png',
+            alignment: {
+              x: 0,
+              y: 8,
+            },
             frontLayers: ['manha-braco-tchau.png'],
           },
         },
@@ -258,7 +267,7 @@ export const emyLive2DModel = {
             body: 'tarde-pose-tchau.png',
             alignment: {
               x: 0,
-              y: -30,
+              y: -20,
             },
             frontLayers: ['tarde-braco-tchau.png'],
           },
@@ -311,6 +320,10 @@ export const emyLive2DModel = {
           },
           waving: {
             body: 'noite-pose-tchau.png',
+            alignment: {
+              x: 0,
+              y: 8,
+            },
             frontLayers: ['noite-braco-tchau.png'],
           },
           bored: {
@@ -372,6 +385,11 @@ export const emyLive2DModel = {
         y: 1406,
         scale: 3.32,
       },
+      mascotPreview: {
+        x: 0,
+        y: 0,
+        scale: 1,
+      },
     },
     stateSymbol: {
       mobile: {
@@ -399,6 +417,12 @@ export const emyLive2DModel = {
         top: 0.18,
         bottom: 0.98,
       },
+      mascotPreview: {
+        left: 0.32,
+        right: 0.68,
+        top: 0.28,
+        bottom: 0.76,
+      },
     },
     playDragHitArea: {
       mobile: {
@@ -416,6 +440,8 @@ export const emyLive2DModel = {
     },
     hairPhysics: {
       enabled: false,
+      mascotEnabled: true,
+      mascotMultiplier: 3,
       modes: ['mobile', 'desktop'],
       maxProgress: 0.7,
       layers: {
@@ -431,9 +457,10 @@ export const emyLive2DModel = {
     },
     idleMotion: {
       enabled: true,
-      modes: ['mobile', 'desktop'],
+      modes: ['mobile', 'desktop', 'mascotPreview'],
       mobileMultiplier: 1,
       desktopMultiplier: 1.18,
+      mascotPreviewMultiplier: 0.92,
       layers: {
         'cabelo-atras.png': { x: 0.75, y: 0.35, rotate: 0.06 },
         ...buildLayerConfig(EMY_V2_POSE_LAYERS, { x: 0.16, y: 0.62, rotate: 0.01 }),
@@ -450,13 +477,21 @@ export const emyLive2DModel = {
     },
     mouseFollow: {
       enabled: true,
-      modes: ['desktop'],
+      modes: ['desktop', 'mascotPreview'],
       smoothing: 0.13,
+      smoothingByMode: {
+        mascotPreview: 0.18,
+      },
       mobileMotionMultiplier: 3.1,
       desktopMotionMultiplier: 1.55,
+      mascotPreviewMotionMultiplier: 2.65,
       lookOrigin: {
         mobile: { x: 0.5, y: 0.24 },
         desktop: { x: 0.5, y: 0.24 },
+        mascotPreview: { x: 0.5, y: 0.19 },
+      },
+      lookRange: {
+        mascotPreview: { x: 0.24, y: 0.22 },
       },
       clickLook: {
         enabled: true,
@@ -492,6 +527,31 @@ export const emyLive2DModel = {
         'franja-esq.png': { x: 1.6, y: 1.75 },
         'franja-dir.png': { x: 1.6, y: 1.75 },
         'franja-atras.png': { x: 1.6, y: 1.75 },
+      },
+      modeLayers: {
+        mascotPreview: {
+          'rosto.png': { x: 2.45, y: 2.65 },
+          'olho-principal-esq-branco.png': { x: 2.45, y: 2.65 },
+          'olho-principal-dir-branco.png': { x: 2.45, y: 2.65 },
+          'olho-principal-esq-cilios.png': { x: 2.45, y: 2.65 },
+          'olho-principal-dir-cilios.png': { x: 2.45, y: 2.65 },
+          'olho-principal-esq-iris.png': { x: 5.0, y: 5.2 },
+          'olho-principal-dir-iris.png': { x: 5.0, y: 5.2 },
+          'sobrancelha-principal.png': { x: 2.45, y: 2.65 },
+          'nariz.png': { x: 2.45, y: 2.65 },
+          'boca-fechada.png': { x: 2.45, y: 2.65 },
+          'boca-aberta.png': { x: 2.45, y: 2.65 },
+          'boca-o.png': { x: 2.45, y: 2.65 },
+          'boca-sorri-lado.png': { x: 2.45, y: 2.65 },
+          'boca-distorcida.png': { x: 2.45, y: 2.65 },
+          'boca-triste.png': { x: 2.45, y: 2.65 },
+          'olho-fechado-esq.png': { x: 2.45, y: 2.65 },
+          'olho-fechado-dir.png': { x: 2.45, y: 2.65 },
+          'franja-frente.png': { x: 1.95, y: 2.1 },
+          'franja-esq.png': { x: 1.95, y: 2.1 },
+          'franja-dir.png': { x: 1.95, y: 2.1 },
+          'franja-atras.png': { x: 1.95, y: 2.1 },
+        },
       },
     },
     layers: {

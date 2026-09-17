@@ -149,6 +149,10 @@ Não ignore o contexto personalizado.`
           rootSourceMessage: displayText,
           actionPrompt,
           sourceUserMessage: displayText,
+          selectedOptionText: choice.selectedOptionText || choice.baseMessage || '',
+          baseMessage: choice.baseMessage || choice.selectedOptionText || '',
+          suppressVisibleUserMessage: Boolean(choice.suppressVisibleUserMessage),
+          timelineEvents: Array.isArray(choice.timelineEvents) ? choice.timelineEvents : [],
 
           choiceId: choice.id || null,
           choiceLabel: choice.label || null,

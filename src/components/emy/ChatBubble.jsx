@@ -1,3 +1,4 @@
+import MemoryContextBadge from './MemoryContextBadge';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Check, Zap, Send, Sparkles, Star, ClipboardCheck, MessageCircle } from 'lucide-react';
@@ -742,6 +743,9 @@ function getMemoryBadgeStyle(message) {
 }
 
 function MemoryBadge({ message, className = '', style = {} }) {
+  if (message?.memorySystemVersion === 2 || message?.memoryContextV2?.version === 2) {
+    return <MemoryContextBadge message={message} className={className} style={style} />;
+  }
   const shouldShow = Boolean(message?.memorySaved || message?.memoryUsed);
 
   if (!shouldShow) return null;
@@ -855,6 +859,7 @@ function OptionPill({
   onSelect,
   onAction,
   onCloseSelection,
+  fullChatMode = false,
 }) {
   const optionContext = getOptionContext(message, option, text);
   const TAG_STYLES = {
@@ -1052,9 +1057,10 @@ function OptionPill({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.04 + index * 0.06, duration: 0.28 }}
       style={{
-        marginLeft: 2,
-        marginRight: 6,
-        maxWidth: 'calc(100% - 8px)',
+        marginLeft: fullChatMode ? 0 : 2,
+        marginRight: fullChatMode ? 0 : 6,
+        maxWidth: fullChatMode ? '100%' : 'calc(100% - 8px)',
+        width: fullChatMode ? '100%' : undefined,
         // reserve space at top for the tag so it never overlaps text
         paddingTop: tag ? TAG_H - TAG_OVERLAP : 0,
         position: 'relative',
@@ -1400,7 +1406,14 @@ function OptionPill({
   );
 }
 
-function SparksBubble({ message, onAction, isLatest, sceneMode = false, hideOptions = false }) {
+function SparksBubble({
+  message,
+  onAction,
+  isLatest,
+  sceneMode = false,
+  hideOptions = false,
+  fullChatMode = false,
+}) {
   const [selectedOption, setSelectedOption] = useState(null);
   const [expandedWelcomeActionId, setExpandedWelcomeActionId] = useState(null);
 
@@ -1470,9 +1483,10 @@ function SparksBubble({ message, onAction, isLatest, sceneMode = false, hideOpti
           className="mb-2"
           style={{
             color: '#F0F2F8',
-            marginLeft: 2,
+            marginLeft: fullChatMode ? -16 : 2,
+            marginRight: fullChatMode ? -16 : 0,
             lineHeight: 1.32,
-            width: 'calc(100% - 8px)',
+            width: fullChatMode ? 'calc(100% + 32px)' : 'calc(100% - 8px)',
             fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
           }}
         >
@@ -1626,10 +1640,14 @@ function SparksBubble({ message, onAction, isLatest, sceneMode = false, hideOpti
           className="flex flex-col"
           style={{
             gap: sceneMode ? 10 : 6,
-            width: sceneMode ? 'min(48vw, 410px)' : undefined,
+            width: fullChatMode
+              ? 'calc(100% + 32px)'
+              : sceneMode
+              ? 'min(48vw, 410px)'
+              : undefined,
             maxWidth: sceneMode ? '100%' : undefined,
-            marginLeft: sceneMode ? 'auto' : undefined,
-            marginRight: sceneMode ? 4 : undefined,
+            marginLeft: fullChatMode ? -16 : sceneMode ? 'auto' : undefined,
+            marginRight: fullChatMode ? -16 : sceneMode ? 4 : undefined,
             paddingTop: sceneMode ? 'clamp(34px, 7dvh, 74px)' : 0,
           }}
         >
@@ -1654,6 +1672,7 @@ function SparksBubble({ message, onAction, isLatest, sceneMode = false, hideOpti
   return onAction?.(action);
 }}
   onCloseSelection={() => setSelectedOption(null)}
+  fullChatMode={fullChatMode}
 />
             );
           })}
@@ -3267,7 +3286,7 @@ function InsightActionChips({ message, onAction, expanded = true, onInteracted }
   );
 }
 
-function TextBubble({ message, isUser, isLatest }) {
+function TextBubble({ message, isUser, isLatest, fullChatMode = false }) {
   const text = !isUser && looksLikeRawEmyJson(message.content || message.reply)
     ? RAW_EMY_JSON_FALLBACK
     : message.content || '';
@@ -3301,7 +3320,7 @@ function TextBubble({ message, isUser, isLatest }) {
           className="object-cover"
           style={{
             width: isUser ? 210 : 235,
-            maxWidth: isUser ? '70vw' : '82vw',
+            maxWidth: isUser ? '70vw' : fullChatMode ? 'calc(100vw - 32px)' : '82vw',
             maxHeight: 250,
             borderRadius: 20,
             border: '1px solid rgba(255,255,255,0.10)',
@@ -3598,7 +3617,15 @@ function isTimestampRevealBlockedTarget(target) {
   );
 }
 
-export default function ChatBubble({ message, index, onAction, isLatest, sceneMode = false, hideSparksOptions = false }) {
+export default function ChatBubble({
+  message,
+  index,
+  onAction,
+  isLatest,
+  sceneMode = false,
+  hideSparksOptions = false,
+  fullChatMode = false,
+}) {
   useChatMessageTextSize();
 
   const safeMessage = recoverMessageFromRawJson(message);
@@ -3774,22 +3801,23 @@ export default function ChatBubble({ message, index, onAction, isLatest, sceneMo
             isLatest={isLatest}
             sceneMode={sceneMode}
             hideOptions={hideSparksOptions}
+            fullChatMode={fullChatMode}
           />
           <MessageTimestamp message={safeMessage} align="left" visible={timestampVisible} />
         </div>
       ) : isUser ? (
         // Usuário: bolha dourada compacta à direita
-        <div style={{ maxWidth: '82%', marginLeft: 'auto', marginRight: 0 }}>
-          <TextBubble message={safeMessage} isUser={true} isLatest={false} />
+        <div style={{ maxWidth: fullChatMode ? '94%' : '82%', marginLeft: 'auto', marginRight: 0 }}>
+          <TextBubble message={safeMessage} isUser={true} isLatest={false} fullChatMode={fullChatMode} />
           <MessageTimestamp message={safeMessage} align="right" visible={timestampVisible} />
         </div>
       ) : isInsight ? (
         // Insight: cards organizados, largura quase total
         <div
           style={{
-            width: 'calc(100% - 8px)',
-            marginLeft: 2,
-            marginRight: 6,
+            width: fullChatMode ? 'calc(100% + 32px)' : 'calc(100% - 8px)',
+            marginLeft: fullChatMode ? -16 : 2,
+            marginRight: fullChatMode ? -16 : 6,
             marginBottom: 8,
             fontSize: 'calc(12.6px * var(--emy-chat-message-font-scale, 1))',
           }}
@@ -3808,8 +3836,14 @@ export default function ChatBubble({ message, index, onAction, isLatest, sceneMo
         </div>
       ) : (
         // Mind: sem bolha, ocupa quase toda a largura do chat
-        <div style={{ width: 'calc(100% - 4px)', marginLeft: 2, marginRight: 2 }}>
-          <TextBubble message={safeMessage} isUser={false} isLatest={isLatest} />
+        <div
+          style={{
+            width: fullChatMode ? 'calc(100% + 32px)' : 'calc(100% - 4px)',
+            marginLeft: fullChatMode ? -16 : 2,
+            marginRight: fullChatMode ? -16 : 2,
+          }}
+        >
+          <TextBubble message={safeMessage} isUser={false} isLatest={isLatest} fullChatMode={fullChatMode} />
           <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} />
           <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} visible={timestampVisible} />
         </div>

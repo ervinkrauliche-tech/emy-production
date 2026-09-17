@@ -1,0 +1,429 @@
+.is-emy-desktop-mascot,
+.is-emy-desktop-mascot body,
+.is-emy-desktop-mascot #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent !important;
+  overflow: hidden;
+}
+
+.emy-desktop-mascot-root {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  pointer-events: none;
+  user-select: none;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.emy-mascot-character {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  overflow: visible;
+  pointer-events: auto;
+  cursor: grab;
+  z-index: 1;
+}
+
+.emy-mascot-character:active {
+  cursor: grabbing;
+}
+
+.emy-mascot-live2d {
+  pointer-events: auto;
+}
+
+.emy-mascot-character-model {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  transform-origin: center bottom;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.emy-mascot-panel {
+  position: absolute;
+  left: calc(50% - 128px);
+  right: auto;
+  /* Same bottom offset as the character, including fullscreen taskbar extension. */
+  bottom: calc(620px - var(--emy-mascot-bottom-extension, 0px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 256px;
+  max-width: calc(100% - 28px);
+  min-height: 42px;
+  max-height: max(38px, min(300px, calc(100% - 632px + var(--emy-mascot-bottom-extension, 0px))));
+  padding: 8px 12px;
+  height: auto;
+  color: #f8fafc;
+  background: linear-gradient(145deg, rgba(18, 20, 29, 0.92), rgba(10, 11, 16, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 21px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.32), 0 0 18px rgba(126, 87, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  pointer-events: auto;
+  z-index: 3;
+  transform-origin: center bottom;
+  --emy-mascot-panel-arrow-left: 50%;
+}
+
+.emy-mascot-panel--answer {
+  left: calc(50% - 160px);
+  width: 320px;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 4px;
+  max-height: max(38px, min(300px, calc(100% - 632px + var(--emy-mascot-bottom-extension, 0px))));
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.emy-mascot-panel--processing,
+.emy-mascot-panel--processing.emy-mascot-panel--left,
+.emy-mascot-panel--processing.emy-mascot-panel--right {
+  left: calc(50% - 22px);
+  width: 44px;
+  min-width: 44px;
+  min-height: 38px;
+  max-height: 38px;
+  padding: 6px;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  border-radius: 19px;
+}
+
+.emy-mascot-panel--left {
+  left: calc(50% - 128px);
+  right: auto;
+  --emy-mascot-panel-arrow-left: 50%;
+}
+
+.emy-mascot-panel--right {
+  left: calc(50% - 128px);
+  right: auto;
+  --emy-mascot-panel-arrow-left: 50%;
+}
+
+.emy-mascot-panel--input,
+.emy-mascot-panel--voice {
+  left: calc(50% - 116px);
+  width: 232px;
+  min-height: 38px;
+  max-height: max(38px, min(176px, calc(100% - 632px + var(--emy-mascot-bottom-extension, 0px))));
+  padding: 6px 12px 6px 12px;
+  border-radius: 19px;
+}
+
+/* Microphone, stop and send controls live outside the text column. */
+
+.emy-mascot-voice-status {
+  margin: 0;
+  flex: 0 1 auto;
+  min-height: 20px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgba(226, 232, 240, 0.82);
+}
+
+.emy-mascot-voice-bubbles {
+  position: absolute;
+  left: 50%;
+  bottom: calc(620px - var(--emy-mascot-bottom-extension, 0px));
+  width: min(340px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 3;
+  translate: -50% 0;
+}
+
+.emy-mascot-voice-bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 52px;
+  max-width: 100%;
+  max-height: 150px;
+  overflow: auto;
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.28);
+  scrollbar-width: thin;
+}
+
+.emy-mascot-voice-bubble--assistant {
+  align-self: center;
+  color: #f8fafc;
+  background: linear-gradient(145deg, rgba(18, 20, 29, 0.93), rgba(10, 11, 16, 0.86));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px 20px 20px 7px;
+}
+
+.emy-mascot-voice-bubble--user {
+  align-self: center;
+  max-width: 88%;
+  color: #171305;
+  background: linear-gradient(135deg, rgba(238, 203, 61, 0.96), rgba(202, 157, 24, 0.94));
+  border: 1px solid rgba(255, 236, 142, 0.3);
+  border-radius: 20px 20px 7px 20px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.26), 0 4px 18px rgba(212, 175, 55, 0.13);
+}
+.emy-mascot-panel--answer.emy-mascot-panel--left,
+.emy-mascot-panel--answer.emy-mascot-panel--right {
+  left: calc(50% - 160px);
+}
+
+.emy-mascot-panel::after {
+  content: "";
+  position: absolute;
+  left: var(--emy-mascot-panel-arrow-left);
+  bottom: -9px;
+  /* Only the downward triangle is painted; no rotated square inside the bubble. */
+  width: 18px;
+  height: 10px;
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: rgba(10, 11, 16, 0.84);
+  border: 0;
+  pointer-events: none;
+}
+
+/* All microphone controls stay beside Emy, never in the head bubble. */
+.emy-mascot-response-control--microphone[data-status="listening"] {
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.45);
+}
+.emy-mascot-response-control--microphone[data-status="reconnecting"] {
+  color: #fde68a;
+  border-color: rgba(250, 204, 21, 0.35);
+}
+.emy-mascot-response-control:focus-visible,
+.emy-mascot-send:focus-visible {
+  outline: 2px solid #e2e8f0;
+  outline-offset: 2px;
+}
+
+.emy-mascot-input {
+  display: block;
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+  min-height: 20px;
+  max-height: none;
+  font-family: inherit;
+  resize: none;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 13px;
+  line-height: 20px;
+  position: relative;
+  z-index: 1;
+}
+
+.emy-mascot-input-wrapper {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 1 auto;
+}
+
+.emy-mascot-input::placeholder {
+  color: rgba(226, 232, 240, 0.5);
+}
+
+.emy-mascot-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: static;
+  align-self: center;
+  flex: 0 0 24px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  width: 24px;
+  height: 24px;
+  color: #f8fafc;
+  cursor: pointer;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d7b52f, #f1d45d);
+  box-shadow: 0 8px 18px rgba(215, 181, 47, 0.24);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease,
+    background 160ms ease;
+}
+
+.emy-mascot-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.emy-mascot-send .lucide,
+.emy-mascot-send svg {
+  color: #181203;
+}
+
+.emy-mascot-error {
+  flex: 0 0 100%;
+  width: 100%;
+  margin: 8px 0 0;
+  color: #fecaca;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.emy-mascot-error--menu {
+  padding: 0 4px 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.emy-mascot-processing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: rgba(248, 250, 252, 0.82);
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+.emy-mascot-spin {
+  animation: emy-mascot-spin 0.9s linear infinite;
+  color: #d7b52f;
+}
+
+.emy-mascot-answer {
+  width: 100%;
+  min-height: 20px;
+  flex: 0 1 auto;
+  margin: 0;
+  max-height: none;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 0;
+  color: #f8fafc;
+  font-size: 13px;
+  line-height: 20px;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.emy-mascot-response-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  background: rgba(18, 20, 29, 0.92);
+  color: #f8fafc;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.emy-mascot-response-control:hover,
+.emy-mascot-response-control:focus-visible {
+  background: rgba(38, 40, 49, 0.96);
+}
+
+.emy-mascot-response-control[aria-pressed="true"] {
+  color: #c4b5fd;
+  border-color: rgba(196, 181, 253, 0.4);
+}
+
+.emy-mascot-response-control--stop {
+  position: absolute;
+  left: calc(50% - 160px);
+  bottom: 92px;
+  z-index: 3;
+  color: #fda4af;
+  background: rgba(18, 20, 29, 0.95);
+  border-color: rgba(248, 113, 113, 0.36);
+}
+
+.emy-mascot-response-control--sound {
+  position: absolute;
+  left: calc(50% - 160px);
+  bottom: 12px;
+  z-index: 3;
+}
+
+.emy-mascot-response-control--microphone {
+  position: absolute;
+  left: calc(50% - 160px);
+  bottom: 52px;
+  z-index: 3;
+}
+
+.emy-mascot-answer-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  vertical-align: -0.12em;
+  background: rgba(244, 246, 252, 0.72);
+  border-radius: 999px;
+}
+
+@keyframes emy-mascot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.emy-mascot-microphone-notice {
+  position: absolute;
+  left: calc(50% - 120px);
+  bottom: 52px;
+  max-width: min(250px, calc(50% + 80px));
+  padding: 6px 9px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: rgba(18, 20, 29, 0.94);
+  color: #e2e8f0;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+  z-index: 4;
+}
