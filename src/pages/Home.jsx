@@ -18,6 +18,8 @@ import { getSafeChatErrorMessage } from '@/utils/emyErrorMessages';
 import { generateTitle as generateTitleFn } from '@/utils/generateTitle';
 import { useAdaptiveSparksSend } from '@/hooks/useAdaptiveSparksSend';
 import { useEmyMemories } from '@/hooks/useEmyMemories';
+import { useEmyMemoryPolicy } from '@/hooks/useEmyMemoryPolicy';
+import { buildMemoryRequest } from '@/utils/emyMemoryPolicy';
 import { useRefineWithEmy } from '@/hooks/useRefineWithEmy';
 import { useModeSelect as _useModeSelect } from '@/hooks/useModeSelect';
 import { getMindAutomaticActionPayload as _extGetMindAction, isMindConversationPlanRequest as _extIsMindPlan, buildMindConversationPlanPayload as _extBuildMindPlan } from '@/utils/mindActionPayloads';
@@ -41,16 +43,22 @@ import ChatBottomOverlay from '@/components/emy/ChatBottomOverlay';
 import EmyDynamicDayBackground from '@/components/emy/EmyDynamicDayBackground';
 import EmyLive2DCharacter from '@/components/emy/EmyLive2DCharacter';
 import {
+  captureCurrentScreenForEmy,
   getDesktopMascotStatus,
   isDesktopMascotNativeRuntime,
   readDesktopMascotPreferences,
   subscribeDesktopMascotPreferences,
   subscribeDesktopMascotStatus,
 } from '@/desktop/desktopMascotBridge';
+import { isExplicitScreenRequest } from '@/desktop/mascotMicrophone';
 import {
   buildDesktopMascotPersonalization,
   buildDesktopMascotPrompt,
   DESKTOP_MASCOT_CANCEL_EVENT,
+  DESKTOP_MASCOT_ASSISTANT_REVEAL_EVENT,
+  DESKTOP_MASCOT_VOICE_PREVIEW_EVENT,
+  DESKTOP_MASCOT_LIVE_TURN_EVENT,
+  DESKTOP_MASCOT_PUSH_ASSISTANT_EVENT,
   DESKTOP_MASCOT_SEND_ACK_EVENT,
   DESKTOP_MASCOT_SEND_EVENT,
   DESKTOP_MASCOT_SEND_RESULT_EVENT,
@@ -3839,6 +3847,9 @@ export default function Home() {
   const currentConvId = searchParams.get('chat');
 
   const [messages, setMessages] = useState([]);
+  const [desktopMascotVoicePreview, setDesktopMascotVoicePreview] = useState({ text: '', listening: false });
+  const [desktopMascotAssistantReveal, setDesktopMascotAssistantReveal] = useState({});
+  const [desktopMascotLiveTurns, setDesktopMascotLiveTurns] = useState([]);
   const [isTyping, setIsTyping] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [topMenuExpanded, setTopMenuExpanded] = useState(false);
@@ -3911,6 +3922,60 @@ export default function Home() {
       window.removeEventListener('focus', syncMascotStatus);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isDesktopMascotNativeRuntime()) return undefined;
+
+    let assistant = null;
+    let assistantIndex = -1;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === 'assistant' && String(messages[index]?.content || '').trim()) {
+        assistant = messages[index];
+        assistantIndex = index;
+        break;
+      }
+    }
+
+    const assistantKey = assistant
+      ? String(assistant.id || `${assistantIndex}:${String(assistant.content || '').slice(0, 120)}`)
+      : '';
+
+    if (!desktopMascotPushInitializedRef.current) {
+      desktopMascotPushInitializedRef.current = true;
+      desktopMascotLastPushedAssistantRef.current = assistantKey;
+      return undefined;
+    }
+
+    if (!desktopMascotOpen) {
+      desktopMascotLastPushedAssistantRef.current = assistantKey;
+      return undefined;
+    }
+
+    if (!assistant || assistantKey === desktopMascotLastPushedAssistantRef.current) return undefined;
+    desktopMascotLastPushedAssistantRef.current = assistantKey;
+
+    const featureAction = String(assistant.featureAction || '');
+    if (assistant.desktopMascotLive || featureAction.startsWith('desktop_mascot')) return undefined;
+
+    let sourceUser = null;
+    for (let index = assistantIndex - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === 'user') {
+        sourceUser = messages[index];
+        break;
+      }
+    }
+
+    import('@tauri-apps/api/event').then(({ emit }) => emit(DESKTOP_MASCOT_PUSH_ASSISTANT_EVENT, {
+      messageId: assistantKey,
+      text: String(assistant.content || '').trim(),
+      mode: assistant.mode || 'mind',
+      userText: String(sourceUser?.content || '').trim(),
+      hasImage: Boolean(sourceUser?.imageBase64 || sourceUser?.imageUrl),
+      source: 'main_chat',
+    })).catch(() => {});
+
+    return undefined;
+  }, [desktopMascotOpen, messages]);
 
   useEffect(() => {
     const handleTopNavigationState = (event) => {
@@ -4105,15 +4170,14 @@ export default function Home() {
   const [adaptiveSparksSuggestions, setAdaptiveSparksSuggestions] = useState([]);
   const [adaptiveSparksLoading, setAdaptiveSparksLoading] = useState(false);
   const [pendingMemoryDetail, setPendingMemoryDetail] = useState(null);
-  const [sparksUseMemories, setSparksUseMemories] = useState(() => {
-    try {
-      const saved = localStorage.getItem('emy_sparks_use_memories');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
-  const [sparksMemory, setSparksMemory] = useState('');
+  const emyMemoryPreferences = useEmyMemoryPolicy(user?.id);
+  const sparksUseMemories = emyMemoryPreferences.enabled;
+  const setSparksUseMemories = emyMemoryPreferences.setEnabled;
+  const [memorySelection, setMemorySelection] = useState({ owner: null, text: '', id: null });
+  const sparksMemory = memorySelection.owner === user?.id ? memorySelection.text : '';
+  const setSparksMemory = useCallback((value, record = null) => {
+    setMemorySelection({ owner: user?.id || null, text: String(value || '').trim(), id: record?.id || null });
+  }, [user?.id]);
   const [dismissedMemoryNudge, setDismissedMemoryNudge] = useState(false);
   const [memoryNudgeIndex, setMemoryNudgeIndex] = useState(0);
   const [seenMemoryNudgeKeys, setSeenMemoryNudgeKeys] = useState(() => readSeenMemoryNudges(null));
@@ -4139,6 +4203,17 @@ export default function Home() {
   const emyPersonalizationPayload = buildEmyPersonalizationPayload(emyPersonalization);
   const emyPersonalizationExtras = buildEmyPersonalizationExtras(emyPersonalization);
   const userMemories = useEmyMemories(user?.id);
+  const selectedMemoryId = sparksMemory
+    ? (memorySelection.id || userMemories.find((item) => item.text === sparksMemory)?.id || null) : null;
+  const selectedMemoryRevision = userMemories.find((item) => item.id === selectedMemoryId)?.revision || 0;
+  useEffect(() => {
+    if (!userMemories.loading && !userMemories.error && memorySelection.owner === user?.id && memorySelection.id
+      ) {
+      const current = userMemories.find((item) => item.id === memorySelection.id);
+      if (!current) setMemorySelection({ owner: user?.id || null, text: '', id: null });
+      else if (current.text !== memorySelection.text) setMemorySelection((old) => ({ ...old, text: current.text }));
+    }
+  }, [userMemories, memorySelection.owner, memorySelection.id, memorySelection.text, user?.id]);
   const scrollAnchorRef = useRef(null);
   const scrollContainerRef = useRef(null);
   const scrollContentRef = useRef(null);
@@ -4168,6 +4243,8 @@ export default function Home() {
     token: 0,
   });
   const loadedConvIdRef = useRef(null);
+  const desktopMascotPushInitializedRef = useRef(false);
+  const desktopMascotLastPushedAssistantRef = useRef('');
   const swipeStartXRef = useRef(null);
   const swipeStartYRef = useRef(null);
   const swipeCanOpenMenuRef = useRef(false);
@@ -4378,11 +4455,7 @@ export default function Home() {
 
 
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('emy_sparks_use_memories', String(sparksUseMemories));
-    } catch {}
-  }, [sparksUseMemories]);
+  // Memory preferences are account-scoped; the legacy global browser key is no longer used.
 
   const getLocalDateKey = useCallback((value = null) => {
     if (!value) return '';
@@ -6100,7 +6173,7 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
         return LOCAL_DEFAULT_ADAPTIVE_SPARKS;
       }
 
-      const cacheKey = `${currentUser.id}:${currentUser.plan || 'free'}:selected:${selectedMemoryText}`;
+      const cacheKey = `${currentUser.id}:${currentUser.plan || 'free'}:memory-v2:${selectedMemoryId}:${selectedMemoryRevision}`;
 
       if (!force && adaptiveSuggestionsLoadedForRef.current === cacheKey) {
         return adaptiveSparksSuggestions;
@@ -6113,15 +6186,7 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
           userId: currentUser.id,
           adaptiveAction: 'adaptive_sparks_suggestions',
           action: 'adaptive_sparks_suggestions',
-          memoryMode: 'single',
-          ignoreMemories: false,
-          useMemories: true,
-          memoryEnabled: true,
-          memoryContext: selectedMemoryText,
-          selectedMemoryText,
-          selectedMemory: { text: selectedMemoryText, memory_text: selectedMemoryText },
-          selectedMemories: [{ text: selectedMemoryText, memory_text: selectedMemoryText }],
-          activeMemory: { text: selectedMemoryText, memory_text: selectedMemoryText },
+          ...buildMemoryRequest({ enabled: sparksUseMemories, selectedMemoryId, conversationId: currentConvIdState || null }),
         });
 
         const data =
@@ -6154,6 +6219,9 @@ const handleSceneHistoryTouchEnd = useCallback((event) => {
       adaptiveSparksSuggestions,
       sparksUseMemories,
       sparksMemory,
+      selectedMemoryId,
+      selectedMemoryRevision,
+      currentConvIdState,
     ]
   );
 
@@ -6553,7 +6621,7 @@ useEffect(() => {
   };
 }, [messages, isTyping, isNearBottom, scrollToBottom]);
 
-  const sendToEmy = createSendToEmy({ messages, setMessages, setIsTyping, setUser, setLimitModalOpen, emyMode, setEmyMode, setSparksSessionActive, setSparksInputActive, setChatInputResetKey, setPendingMemoryDetail, setActiveMode, triggerLimitHint, getDailyLimit, getLocalDateKey, isMemoryCommandText, scrollToBottom, startAutoScroll, normalizeSparkOptions, buildFrontendSparkFallbackOptions, buildConversationPayload, ensureCurrentUser, targetGender, relationshipType, currentTitle, showConversationTitleToast, setCurrentTitle, isGenericAutomaticTitle, currentConvIdState, saveMutation, queryClient, setCurrentConvId, loadedConvIdRef, pendingCreditMessageRef, refreshAdaptiveSparksSuggestions, user, sparksMemory, sparksUseMemories, emyPersonalization: emyPersonalizationPayload, getEmyRequestId, isEmyRequestActive, releaseEmyRequest });
+  const sendToEmy = createSendToEmy({ messages, setMessages, setIsTyping, setUser, setLimitModalOpen, emyMode, setEmyMode, setSparksSessionActive, setSparksInputActive, setChatInputResetKey, setPendingMemoryDetail, setActiveMode, triggerLimitHint, getDailyLimit, getLocalDateKey, isMemoryCommandText, scrollToBottom, startAutoScroll, normalizeSparkOptions, buildFrontendSparkFallbackOptions, buildConversationPayload, ensureCurrentUser, targetGender, relationshipType, currentTitle, showConversationTitleToast, setCurrentTitle, isGenericAutomaticTitle, currentConvIdState, saveMutation, queryClient, setCurrentConvId, loadedConvIdRef, pendingCreditMessageRef, refreshAdaptiveSparksSuggestions, user, sparksMemory, selectedMemoryId, memoryLearningEnabled: emyMemoryPreferences.learningEnabled, sparksUseMemories, emyPersonalization: emyPersonalizationPayload, getEmyRequestId, isEmyRequestActive, releaseEmyRequest });
   const sendToEmyRef = useRef(sendToEmy);
   const emyPersonalizationPayloadRef = useRef(emyPersonalizationPayload);
 
@@ -6571,10 +6639,84 @@ useEffect(() => {
     let cancelled = false;
     let unlistenMascotSend = null;
     let unlistenMascotCancel = null;
+    let unlistenMascotVoicePreview = null;
+    let unlistenMascotAssistantReveal = null;
+    let unlistenMascotLiveTurn = null;
     const mascotRequests = new Map();
 
     import('@tauri-apps/api/event').then(async ({ emit, listen }) => {
       if (cancelled) return;
+
+      unlistenMascotVoicePreview = await listen(DESKTOP_MASCOT_VOICE_PREVIEW_EVENT, (event) => {
+        const payload = event?.payload || {};
+        setDesktopMascotVoicePreview({
+          text: String(payload.text || '').trim(),
+          listening: Boolean(payload.listening),
+        });
+      });
+      if (cancelled) { unlistenMascotVoicePreview?.(); return; }
+
+      unlistenMascotAssistantReveal = await listen(DESKTOP_MASCOT_ASSISTANT_REVEAL_EVENT, (event) => {
+        const payload = event?.payload || {};
+        const messageId = String(payload.messageId || '').trim();
+        const text = String(payload.text || '').trim();
+        if (!messageId || !text) return;
+        setDesktopMascotAssistantReveal((current) => ({ ...current, [messageId]: text }));
+      });
+      if (cancelled) {
+        unlistenMascotVoicePreview?.();
+        unlistenMascotAssistantReveal?.();
+        return;
+      }
+
+      unlistenMascotLiveTurn = await listen(DESKTOP_MASCOT_LIVE_TURN_EVENT, (event) => {
+        const payload = event?.payload || {};
+        const role = payload.role === 'assistant' ? 'assistant' : payload.role === 'user' ? 'user' : '';
+        const turnId = String(payload.turnId || '').trim();
+        const text = String(payload.text || '').trim();
+        const final = Boolean(payload.final);
+        const cancelledTurn = Boolean(payload.cancelled);
+        if (!role || !turnId || (!text && !cancelledTurn)) return;
+        const id = `desktop_live_${role}_${turnId}`;
+        if (cancelledTurn) {
+          setDesktopMascotLiveTurns((current) => current.filter((item) => item?.id !== id));
+          if (role === 'user') setDesktopMascotVoicePreview({ text: '', listening: false });
+          return;
+        }
+        const message = {
+          id,
+          role,
+          content: text,
+          timestamp: final ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+          mode: 'mind',
+          featureAction: 'desktop_mascot_live',
+          desktopMascotLive: true,
+          interrupted: Boolean(payload.interrupted),
+        };
+
+        if (final) {
+          setMessages((current) => {
+            const index = current.findIndex((item) => item?.id === id);
+            if (index < 0) return [...current, message];
+            return current.map((item, itemIndex) => itemIndex === index ? { ...item, ...message } : item);
+          });
+          setDesktopMascotLiveTurns((current) => current.filter((item) => item?.id !== id));
+          if (role === 'user') setDesktopMascotVoicePreview({ text: '', listening: false });
+          return;
+        }
+
+        setDesktopMascotLiveTurns((current) => {
+          const index = current.findIndex((item) => item?.id === id);
+          if (index < 0) return [...current, message];
+          return current.map((item, itemIndex) => itemIndex === index ? { ...item, ...message } : item);
+        });
+      });
+      if (cancelled) {
+        unlistenMascotVoicePreview?.();
+        unlistenMascotAssistantReveal?.();
+        unlistenMascotLiveTurn?.();
+        return;
+      }
 
       unlistenMascotCancel = await listen(DESKTOP_MASCOT_CANCEL_EVENT, (event) => {
         const request = mascotRequests.get(event?.payload?.requestId);
@@ -6601,6 +6743,7 @@ useEffect(() => {
         }
         const request = { controller: new AbortController(), version: undefined };
         mascotRequests.set(requestId, request);
+        setDesktopMascotVoicePreview({ text: '', listening: false });
 
         try {
           await emit(DESKTOP_MASCOT_SEND_ACK_EVENT, { requestId, accepted: true });
@@ -6655,6 +6798,9 @@ useEffect(() => {
       cancelled = true;
       if (typeof unlistenMascotSend === 'function') unlistenMascotSend();
       if (typeof unlistenMascotCancel === 'function') unlistenMascotCancel();
+      if (typeof unlistenMascotVoicePreview === 'function') unlistenMascotVoicePreview();
+      if (typeof unlistenMascotAssistantReveal === 'function') unlistenMascotAssistantReveal();
+      if (typeof unlistenMascotLiveTurn === 'function') unlistenMascotLiveTurn();
       mascotRequests.forEach((request) => request.controller.abort());
     };
   }, [handleCancelEmyResponse, isEmyRequestActive]);
@@ -7180,7 +7326,7 @@ useEffect(() => {
     }, delay);
   }, [clearVoiceCallRestartTimer]);
 
-  const sendVoiceCallTranscript = useCallback((rawTranscript = '') => {
+  const sendVoiceCallTranscript = useCallback(async (rawTranscript = '') => {
     const transcript = String(rawTranscript || '').replace(/\s+/g, ' ').trim();
 
     if (
@@ -7202,8 +7348,38 @@ useEffect(() => {
     voiceCallProcessingRef.current = true;
     setVoiceCallNotice('');
     setVoiceCallState(VOICE_CALL_STATES.PROCESSING);
-    handleSend(transcript, null);
-  }, [handleSend, queueVoiceCallListening]);
+
+    if (!isExplicitScreenRequest(transcript)) {
+      handleSend(transcript, null);
+      return;
+    }
+
+    stopVoiceCallRecognition('abort');
+    setVoiceCallNotice('Capturando sua tela...');
+
+    try {
+      const capture = await captureCurrentScreenForEmy();
+      const imageBase64 = String(capture?.imageBase64 || '').trim();
+      if (!imageBase64) throw new Error('screen_capture_failed');
+
+      setVoiceCallNotice('');
+      handleSend(transcript, {
+        imageBase64,
+        source: 'voice_call_screen',
+      });
+    } catch (error) {
+      console.warn('[EmyVoiceCall] screen capture failed', error?.message || error);
+      voiceCallProcessingRef.current = false;
+      voiceCallPendingTranscriptRef.current = '';
+      voiceCallPendingResponseKeyRef.current = '';
+      voiceCallLastTranscriptRef.current = '';
+      setVoiceCallNotice('Não consegui capturar sua tela agora.');
+      setVoiceCallState(voiceCallMutedRef.current ? VOICE_CALL_STATES.MUTED : VOICE_CALL_STATES.LISTENING);
+      if (voiceCallActiveRef.current && !voiceCallMutedRef.current) {
+        queueVoiceCallListening(320);
+      }
+    }
+  }, [handleSend, queueVoiceCallListening, stopVoiceCallRecognition]);
 
   const startVoiceCallListening = useCallback(async () => {
     if (
@@ -7352,7 +7528,7 @@ useEffect(() => {
   }, [startVoiceCallListening]);
 
   const handleStartVoiceCall = useCallback(() => {
-    if (!sceneIsMobileLayout || voiceCallActiveRef.current) return;
+    if (!sceneIsMobileLayout || desktopMascotOpen || voiceCallActiveRef.current) return;
 
     const startingSpeaking = emySceneSpeaking;
     const startingProcessing = isTyping && !startingSpeaking;
@@ -7388,7 +7564,7 @@ useEffect(() => {
     if (!startingSpeaking && !startingProcessing) {
       void startVoiceCallListening();
     }
-  }, [emySceneSpeaking, isTyping, sceneIsMobileLayout, startVoiceCallListening, stopVoiceCallRecognition]);
+  }, [desktopMascotOpen, emySceneSpeaking, isTyping, sceneIsMobileLayout, startVoiceCallListening, stopVoiceCallRecognition]);
 
   const handleEndVoiceCall = useCallback(() => {
     voiceCallActiveRef.current = false;
@@ -7412,6 +7588,11 @@ useEffect(() => {
     setEmySceneVoiceSpeaking(false);
     setEmyVoiceAudio(null);
   }, [stopVoiceCallRecognition]);
+
+  useEffect(() => {
+    if (!desktopMascotOpen || !voiceCallActive) return;
+    handleEndVoiceCall();
+  }, [desktopMascotOpen, handleEndVoiceCall, voiceCallActive]);
 
   const handleToggleVoiceCallMute = useCallback(() => {
     setVoiceCallMuted((current) => {
@@ -7628,7 +7809,7 @@ Se precisar de gancho, use abertura neutra de conversa.`
 
   const handleModeSelect = _useModeSelect({ messages, setMessages, setIsTyping, setActiveMode, startAutoScroll, buildConversationPayload, ensureCurrentUser, currentConvIdState, saveMutation, queryClient, setCurrentConvId, loadedConvIdRef, isMindConversationPlanRequest, buildMindConversationPlanPayload, sendToEmy, targetGender, currentTitle, showConversationTitleToast, setCurrentTitle });
 
-  const refineWithEmy = useRefineWithEmy({ sendToEmy, sparksMemory: activeSparksMemoryText });
+  const refineWithEmy = useRefineWithEmy({ sendToEmy });
 
   const scheduleSparksFollowUp = useCallback(
     ({ reason = 'used_option', text = '' } = {}) => {
@@ -8712,7 +8893,7 @@ const markMemoryNudgeSeen = useCallback((memory) => {
 const activateSuggestedMemory = useCallback(() => {
   if (!smartMemoryCandidate?.text) return;
 
-  setSparksMemory(smartMemoryCandidate.text);
+  setSparksMemory(smartMemoryCandidate.text, smartMemoryCandidate);
   setSparksUseMemories(true);
   setDismissedMemoryNudge(true);
   markMemoryNudgeSeen(smartMemoryCandidate);
@@ -8747,12 +8928,37 @@ useEffect(() => {
 ]);
 
 
-const syncedDisplayMessages = displayMessages.filter((msg) => (
+const baseSyncedDisplayMessages = displayMessages.filter((msg) => (
   !msg?.sparkActionLog &&
   !msg?.localOnly &&
   !msg?.followUpPrompt &&
   !msg?.sparksAutoFollowUp
 ));
+const desktopMascotVoicePreviewText = String(desktopMascotVoicePreview?.text || '').trim()
+  || (desktopMascotVoicePreview?.listening ? '…' : '');
+const committedDisplayIds = new Set(baseSyncedDisplayMessages.map((message) => String(message?.id || '')));
+const desktopMascotLiveDisplayMessages = desktopMascotLiveTurns.filter((message) => (
+  String(message?.content || '').trim() && !committedDisplayIds.has(String(message?.id || ''))
+));
+const hasDesktopMascotLiveUserPreview = desktopMascotLiveDisplayMessages.some((message) => message?.role === 'user');
+const syncedDisplayMessages = [
+  ...baseSyncedDisplayMessages.map((msg) => {
+    const revealText = msg?.role === 'assistant'
+      ? String(desktopMascotAssistantReveal?.[String(msg?.id || '')] || '').trim()
+      : '';
+    return revealText
+      ? { ...msg, content: revealText, desktopMascotSynchronizedReveal: true }
+      : msg;
+  }),
+  ...desktopMascotLiveDisplayMessages,
+  ...(!hasDesktopMascotLiveUserPreview && desktopMascotVoicePreviewText ? [{
+    id: 'desktop_mascot_voice_preview',
+    role: 'user',
+    content: desktopMascotVoicePreviewText,
+    timestamp: '',
+    desktopMascotVoicePreview: true,
+  }] : []),
+];
 
 const latestMessage = syncedDisplayMessages[syncedDisplayMessages.length - 1];
 const latestAssistantMessage = [...syncedDisplayMessages].reverse().find((msg) => msg?.role === 'assistant');
@@ -8845,7 +9051,9 @@ const conversationTurns = syncedDisplayMessages.reduce((turns, msg, index) => {
 
   return turns;
 }, []);
-const activeConversationTurns = conversationTurns.slice(-1);
+const activeConversationTurns = sceneIsMobileLayout
+  ? conversationTurns.slice(desktopMascotVoicePreviewText ? -2 : -1)
+  : conversationTurns;
 const activeConversationKey = activeConversationTurns
   .map((turn) => `${turn.user?.id || turn.userIndex}:${turn.assistant?.id || turn.assistantIndex}`)
   .join('|');
@@ -8891,6 +9099,11 @@ const activeAssistantSequenceKey = activeAssistantMessage
     )
   : '';
 const activeAssistantSpeechText = activeAssistantMessage ? getSceneSpeechText(activeAssistantMessage) : '';
+const activeAssistantVoiceInMascot = isDesktopMascotNativeRuntime() && (
+  desktopMascotOpen ||
+  activeAssistantMessage?.featureAction === 'desktop_mascot_message' ||
+  activeAssistantMessage?.featureAction === 'desktop_mascot_screen'
+);
 const activeSceneActionTotal = activeAssistantMessage
   ? activeAssistantMode === 'sparks'
     ? visibleActiveAssistantOptions.length + (showSceneAddContextButton ? 1 : 0)
@@ -8905,12 +9118,13 @@ const shouldHoldSceneResponseForIdeaPose =
   sceneIdeaLeadReadyKey !== activeAssistantSequenceKey;
 const shouldHoldSceneResponseForVoice =
   shouldAnimateSceneResponse &&
+  !activeAssistantVoiceInMascot &&
   !shouldHoldSceneResponseForIdeaPose &&
   Boolean(activeAssistantSpeechText) &&
   sceneVoiceStartedKey !== activeAssistantSequenceKey;
 const shouldHoldSceneResponseForReveal =
   shouldHoldSceneResponseForIdeaPose || shouldHoldSceneResponseForVoice;
-const shouldRunSceneTypewriter = shouldAnimateSceneResponse && !shouldHoldSceneResponseForReveal;
+const shouldRunSceneTypewriter = shouldAnimateSceneResponse && !shouldHoldSceneResponseForReveal && !activeAssistantVoiceInMascot;
 const activeAssistantVisibleText = shouldRunSceneTypewriter
   ? sceneVisibleAssistantText
   : activeAssistantSpeechText;
@@ -8997,7 +9211,9 @@ const sceneChatLayoutTransition = sceneShouldReduceMotion
   ? 'transform 80ms ease, opacity 120ms ease'
   : `transform 420ms ${EMY_CHAT_LAYOUT_EASING}, opacity 220ms ease`;
 const activeMessageIndexes = new Set(
-  [activeUserIndex, activeAssistantIndex].filter((index) => index >= 0)
+  activeConversationTurns
+    .flatMap((turn) => [turn.userIndex, turn.assistantIndex])
+    .filter((index) => index >= 0)
 );
 const historyMessages = syncedDisplayMessages.filter((_, index) => !activeMessageIndexes.has(index));
 const hasHistoryMessages = historyMessages.length > 0;
@@ -9678,6 +9894,16 @@ useEffect(() => {
 
   clearSceneVoiceFallback();
 
+  // The mascot owns playback for these messages; the main chat keeps the history.
+  if (activeAssistantVoiceInMascot) {
+    setEmySceneVoiceSpeaking(false);
+    setEmyVoiceAudio(null);
+    setSceneVoiceStartedKey(activeAssistantSequenceKey);
+    setSceneVoiceDurationMs(0);
+    setSceneVoicePlan(null);
+    return undefined;
+  }
+
   const shouldSpeakSceneResponse =
     activeAssistantSequenceKey &&
     sceneResponseSequence.key === activeAssistantSequenceKey &&
@@ -9834,6 +10060,7 @@ useEffect(() => {
 }, [
   activeAssistantSpeechText,
   activeAssistantSequenceKey,
+  activeAssistantVoiceInMascot,
   activeAssistantMode,
   activeAssistantBehavior,
   emyMode,
@@ -11919,6 +12146,8 @@ return (
                   )}
 
                   {activeConversationTurns.map((turn) => {
+                    const isLatestTurn = turn === latestActiveTurn;
+                    const turnUserImageSrc = turn.user?.imageUrl || turn.user?.imageBase64 || '';
                     return (
                       <div
                         key={`${turn.user?.id || turn.userIndex}-${turn.assistant?.id || turn.assistantIndex}`}
@@ -11931,22 +12160,38 @@ return (
                           paddingBottom: sceneActiveUsesHeadBoundary ? 2 : undefined,
                         }}
                       >
-                        {turn.user?.content && (
-                          <div
-                            className="ml-auto max-w-[88%] rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug"
-                            style={{
-                              color: '#1B1605',
-                              background: 'linear-gradient(180deg, rgba(238,203,61,0.94), rgba(202,157,24,0.92))',
-                              border: '1px solid rgba(255,236,142,0.28)',
-                              boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
-                            }}
-                          >
-                            {turn.user.content}
+                        {(turn.user?.content || turnUserImageSrc) && (
+                          <div className="ml-auto flex max-w-[88%] flex-col items-end gap-2">
+                            {turnUserImageSrc && (
+                              <img
+                                src={turnUserImageSrc}
+                                alt="Imagem enviada"
+                                className="block max-h-[280px] max-w-full rounded-[18px] object-contain"
+                                style={{
+                                  border: '1px solid rgba(255,255,255,0.12)',
+                                  boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
+                                  background: 'rgba(8,10,14,0.30)',
+                                }}
+                              />
+                            )}
+                            {turn.user?.content && (
+                              <div
+                                className="rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug"
+                                style={{
+                                  color: '#1B1605',
+                                  background: 'linear-gradient(180deg, rgba(238,203,61,0.94), rgba(202,157,24,0.92))',
+                                  border: '1px solid rgba(255,236,142,0.28)',
+                                  boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
+                                }}
+                              >
+                                {turn.user.content}
+                              </div>
+                            )}
                           </div>
                         )}
 
                         {turn.assistant?.content && (
-                          !shouldHoldSceneResponseForReveal && (
+                          (!isLatestTurn || !shouldHoldSceneResponseForReveal) && (
                             <div
                               className={sceneHistoryDesktopButtonVisible
                                 ? 'relative w-[92%] max-w-[860px] px-1 py-1 text-left'
@@ -11974,19 +12219,23 @@ return (
                                   overflowWrap: 'break-word',
                                 }}
                               >
-                                <TypewriterMessageText
-                                  key={activeAssistantSequenceKey}
-                                  text={getSceneSpeechText(turn.assistant)}
-                                  sequenceKey={activeAssistantSequenceKey}
-                                  animate={shouldRunSceneTypewriter}
-                                  revealDurationMs={
-                                    sceneVoiceStartedKey === activeAssistantSequenceKey
-                                      ? sceneVoiceDurationMs
-                                      : 0
-                                  }
-                                  onTypingChange={setEmySceneTextSpeaking}
-                                  onVisibleTextChange={setSceneVisibleAssistantText}
-                                />
+                                {isLatestTurn ? (
+                                  <TypewriterMessageText
+                                    key={activeAssistantSequenceKey}
+                                    text={getSceneSpeechText(turn.assistant)}
+                                    sequenceKey={activeAssistantSequenceKey}
+                                    animate={shouldRunSceneTypewriter}
+                                    revealDurationMs={
+                                      sceneVoiceStartedKey === activeAssistantSequenceKey
+                                        ? sceneVoiceDurationMs
+                                        : 0
+                                    }
+                                    onTypingChange={setEmySceneTextSpeaking}
+                                    onVisibleTextChange={setSceneVisibleAssistantText}
+                                  />
+                                ) : (
+                                  getSceneSpeechText(turn.assistant)
+                                )}
                               </div>
                             </div>
                           )
@@ -13336,12 +13585,14 @@ return (
   }}
   hasSparksMemory={hasSparksMemory}
   sparksMemory={sparksMemory}
+  selectedMemoryId={selectedMemoryId}
+  memoryOwnerId={user?.id || null}
   onFeatureAction={handleFeatureAction}
-  onSparksMemoryChange={(val) => {
+  onSparksMemoryChange={(val, record) => {
     const hadMemory = hasSparksMemory;
     const nextMemory = String(val || '').trim();
-    setSparksMemory(nextMemory);
-    setSparksUseMemories(Boolean(nextMemory));
+    setSparksMemory(nextMemory, record);
+    if (nextMemory) setSparksUseMemories(true);
     // Só mostra aviso se já existir uma conversa em andamento
     if (!hadMemory && nextMemory && messages.length > 0) {
       showConversationTitleToast('Memória ativada', 'Próximas respostas usarão esse contexto');

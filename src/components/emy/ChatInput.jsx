@@ -1,3 +1,4 @@
+import { MemoryPolicyControls } from './MemoryKnowledgePanel';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -22,11 +23,20 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useIsMobile } from '../../hooks/use-mobile';
+import { emyApi } from '@/api/emyBackendClient';
+import { getMicrophoneErrorMessage } from './speechRecognition';
 import {
-  createEmySpeechRecognition,
-  getMicrophoneErrorMessage,
-  requestMicrophoneAccess,
-} from './speechRecognition';
+  createRecordedMascotRecognition,
+  mascotAudioBlobToBase64,
+} from '@/desktop/mascotRecordedRecognition';
+
+async function transcribeChatInputRecording(blob, mimeType) {
+  const audioBase64 = await mascotAudioBlobToBase64(blob);
+  const { data } = await emyApi.functions.invoke('emy-transcribe', { audioBase64, mimeType });
+  const text = String(data?.text || '').trim();
+  if (!text) throw new Error(data?.error || 'transcription_empty');
+  return text;
+}
 
 const MOBILE_BREAKPOINT = 768;
 const CHAT_MENU_BUBBLE_BACKGROUND = 'linear-gradient(180deg, rgba(20,23,31,0.985), rgba(9,11,16,0.985))';
@@ -798,7 +808,7 @@ function SparksMemorySelector({
   const [editingText, setEditingText] = useState('');
   const [busyAction, setBusyAction] = useState('');
   const [errorText, setErrorText] = useState('');
-  const memoryStore = memories || [];
+  const memoryStore = /** @type {Partial<ReturnType<typeof import('../../hooks/useEmyMemories').useEmyMemories>>} */ (memories || []);
   const createMemoryAction = memoryStore.createMemory || memoryStore.create;
   const updateMemoryAction = memoryStore.updateMemory || memoryStore.update;
   const deleteMemoryAction = memoryStore.deleteMemory || memoryStore.remove;
@@ -868,9 +878,8 @@ function SparksMemorySelector({
     if (!text) return;
 
     runMemoryAction('add', async () => {
-      const created = createMemoryAction
-        ? await createMemoryAction(text, { source: 'sparks_memory_modal', memoryType: 'manual' })
-        : { id: text, label: text, text };
+      if (!createMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      const created = await createMemoryAction(text, { kind: 'fact' });
 
       selectMemory(normalizeSparksMemoryItem(created) || { id: text, label: text, text });
       setNewMemoryText('');
@@ -883,9 +892,8 @@ function SparksMemorySelector({
     if (!text || isActiveMemorySaved) return;
 
     runMemoryAction('save-active', async () => {
-      const created = createMemoryAction
-        ? await createMemoryAction(text, { source: 'sparks_memory_modal', memoryType: 'manual' })
-        : { id: text, label: text, text };
+      if (!createMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      const created = await createMemoryAction(text, { kind: 'fact' });
 
       selectMemory(normalizeSparksMemoryItem(created) || { id: text, label: text, text });
     });
@@ -909,9 +917,8 @@ function SparksMemorySelector({
     if (!text) return;
 
     runMemoryAction(`edit-${memory.id}`, async () => {
-      const updated = updateMemoryAction
-        ? await updateMemoryAction(memory.id, text)
-        : { ...memory, label: text, text };
+      if (!updateMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      const updated = await updateMemoryAction(memory.id, text);
       const normalized = normalizeSparksMemoryItem(updated) || { ...memory, label: text, text };
       const oldKey = String(memory.text || memory.label || '').toLowerCase();
 
@@ -930,9 +937,8 @@ function SparksMemorySelector({
     }
 
     runMemoryAction(`delete-${memory.id}`, async () => {
-      if (deleteMemoryAction) {
-        await deleteMemoryAction(memory.id);
-      }
+      if (!deleteMemoryAction) throw new Error('O armazenamento de memória não está disponível.');
+      await deleteMemoryAction(memory.id);
 
       const memoryKey = String(memory.text || memory.label || '').toLowerCase();
       if (selectedKey === memoryKey || String(selected?.id || '') === String(memory.id)) {
@@ -1031,6 +1037,8 @@ function SparksMemorySelector({
           <div style={{ height: 1, background: 'rgba(255,255,255,0.055)' }} />
 
           <div className="px-4 pt-4 pb-2">
+            <div className="mb-4"><MemoryPolicyControls userId={memoryStore.ownerUserId} /></div>
+            {memoryStore.error && <p role="alert" className="mb-3 text-xs text-rose-300">{memoryStore.error.message}</p>}
             <div className="flex flex-col gap-4">
               <section className="flex flex-col gap-2">
                 <p className="text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
@@ -2940,25 +2948,12 @@ function NormalBar({
     setAttachInputExpandedLock(false);
     setMicNotice('');
     blurTextInput();
-    const recognition = createEmySpeechRecognition({
-      lang: 'pt-BR',
-      continuous: false,
-      interimResults: true,
-      maxAlternatives: 1,
+    const recognition = createRecordedMascotRecognition({
+      transcribe: transcribeChatInputRecording,
+      transcribeOnManualStop: true,
     });
 
-    if (!recognition) {
-      showMicNotice(
-        'Reconhecimento de voz indisponível neste dispositivo. Você pode digitar o contexto.'
-      );
-      focusTextInput();
-      clearMicNoticeSoon();
-      return;
-    }
-
     try {
-      await requestMicrophoneAccess();
-
       transcriptRef.current = '';
       speechBaseTextRef.current = text.trim();
       cancelSpeechRef.current = false;
@@ -3006,7 +3001,7 @@ function NormalBar({
         focusTextInput();
       };
 
-      recognition.start();
+      await recognition.start();
     } catch (err) {
       setRecording(false);
       showMicNotice(getMicrophoneErrorMessage(err?.name || err?.message));
@@ -3765,8 +3760,10 @@ export default function ChatInput({
   sparksUseMemories = true,
   onToggleSparksMemories,
   hasSparksMemory = false,
-  onOpenSparksMemory,
+  onOpenSparksMemory = null,
   sparksMemory = '',
+  selectedMemoryId = null,
+  memoryOwnerId = null,
   onSparksMemoryChange,
   onFeatureAction,
   memories = [],
@@ -3793,6 +3790,10 @@ export default function ChatInput({
   const [attachOpenKey, setAttachOpenKey] = useState(0);
   const [sparksMemoryOpen, setSparksMemoryOpen] = useState(false);
   const [selectedSparksMemory, setSelectedSparksMemory] = useState(null);
+  useEffect(() => {
+    const selected = (Array.isArray(memories) ? memories : []).find((item) => item.id === selectedMemoryId);
+    setSelectedSparksMemory(selected || null);
+  }, [selectedMemoryId, memoryOwnerId, memories]);
   const [showSparksActions, setShowSparksActions] = useState(false);
 
   useEffect(() => {
@@ -3880,6 +3881,17 @@ export default function ChatInput({
     e.target.value = '';
   };
 
+  const handleDropImage = (event) => {
+    event.preventDefault();
+    const file = Array.from(event.dataTransfer?.files || []).find((item) =>
+      String(item?.type || '').startsWith('image/')
+    );
+    if (!file) return;
+    setAttachedImage(file);
+    setForceText(true);
+    setShouldAutoFocusText(true);
+  };
+
   const handleSendWithImage = (text, imageFile) => {
     if (imageFile) {
       const reader = new FileReader();
@@ -3906,6 +3918,8 @@ export default function ChatInput({
   return (
     <div
       className="relative z-30 w-full"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={handleDropImage}
       style={{
         background: 'transparent',
       }}
@@ -3976,7 +3990,7 @@ export default function ChatInput({
   onSelectMemory={(mem) => {
     setSelectedSparksMemory(mem);
     // Propaga o texto da memória selecionada para cima
-    onSparksMemoryChange?.(mem?.text || mem?.label || '');
+    onSparksMemoryChange?.(mem?.text || mem?.label || '', mem);
   }}
   onEditActions={() => onFeatureAction?.('edit_sparks_actions')}
   onStartVoiceCall={onStartVoiceCall}
@@ -4042,7 +4056,7 @@ export default function ChatInput({
                   }
                   onSelect={(mem) => {
                     setSelectedSparksMemory(mem);
-                    onSparksMemoryChange?.(mem?.text || mem?.label || '');
+                    onSparksMemoryChange?.(mem?.text || mem?.label || '', mem);
                   }}
                   onClose={() => setSparksMemoryOpen(false)}
                 />

@@ -1,3 +1,4 @@
+import { buildMemoryRequest, readMemoryPreferences } from '../utils/emyMemoryPolicy';
 import { emyApi } from '@/api/emyBackendClient';
 import { normalizeEmyBehavior, normalizeEmySparksIntro } from '@/components/emy/emyBehavior';
 
@@ -399,7 +400,7 @@ async function waitForMinimumVisualDelay(startedAt, minimumMs) {
   await new Promise((resolve) => setTimeout(resolve, remaining));
 }
 
-async function compressImageBase64(base64, maxWidth = 900, quality = 0.72) {
+async function compressImageBase64(base64, maxWidth = 800, quality = 0.64) {
   if (!base64 || typeof base64 !== 'string') return base64;
   if (!base64.startsWith('data:image')) return base64;
   return new Promise((resolve) => {
@@ -410,7 +411,10 @@ async function compressImageBase64(base64, maxWidth = 900, quality = 0.72) {
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', quality));
+      let result = canvas.toDataURL('image/jpeg', quality);
+      if (result.length > 900_000) result = canvas.toDataURL('image/jpeg', 0.46);
+      if (result.length > 900_000) result = canvas.toDataURL('image/jpeg', 0.34);
+      resolve(result);
     };
     img.onerror = () => resolve(base64);
     img.src = base64;
@@ -2179,6 +2183,8 @@ export function createSendToEmy({
   isGenericAutomaticTitle, currentConvIdState, saveMutation, queryClient, setCurrentConvId,
   loadedConvIdRef, pendingCreditMessageRef, refreshAdaptiveSparksSuggestions, user,
   sparksMemory,
+  selectedMemoryId = null,
+  memoryLearningEnabled = false,
   sparksUseMemories = true,
   emyPersonalization = null,
   getEmyRequestId,
@@ -2412,44 +2418,17 @@ const isRequestStillActive = () => (
       ? { personalization: activePersonalization }
       : {};
 
-    const selectedMemoryFromPayload = firstText(
-      payloadExtras.memoryContext,
-      payloadExtras.selectedMemoryText,
-      payloadExtras.sparksMemory,
-      typeof payloadExtras.selectedMemory === 'string' ? payloadExtras.selectedMemory : '',
-      payloadExtras.selectedMemory?.text,
-      payloadExtras.selectedMemory?.memory_text,
-      payloadExtras.activeMemory?.text,
-      payloadExtras.activeMemory?.memory_text
-    );
-    const selectedMemoryText = firstText(
-      selectedMemoryFromPayload,
-      sparksUseMemories ? sparksMemory : ''
-    );
-    const shouldUseSelectedMemory = Boolean(
-      (activeResolvedMode === 'sparks' || isSparksRequest) &&
-      sparksUseMemories &&
-      selectedMemoryText
-    );
+    const currentMemoryPreferences = readMemoryPreferences(currentUser.id);
+    const sparksMemoryPolicy = buildMemoryRequest({
+      enabled: sparksUseMemories && currentMemoryPreferences.enabled, learningEnabled: memoryLearningEnabled && currentMemoryPreferences.learningEnabled,
+      selectedMemoryId: payloadExtras.selectedMemoryId || selectedMemoryId,
+      snapshot: payloadExtras.memoryPolicy, personalization: activePersonalization,
+      conversationId: currentConvIdState || null,
+    });
+    const shouldUseSelectedMemory = sparksMemoryPolicy.memoryPolicy.mode === 'pinned';
+    const selectedMemoryText = shouldUseSelectedMemory ? String(sparksMemory || '') : '';
     const selectedMemoryRecord = shouldUseSelectedMemory
-      ? { text: selectedMemoryText, memory_text: selectedMemoryText }
-      : null;
-    const sparksMemoryPolicy = activeResolvedMode === 'sparks' || isSparksRequest
-      ? {
-          memoryMode: shouldUseSelectedMemory ? 'single' : 'none',
-          ignoreMemories: !shouldUseSelectedMemory,
-          useMemories: shouldUseSelectedMemory,
-          memoryEnabled: shouldUseSelectedMemory,
-          memoryContext: shouldUseSelectedMemory ? selectedMemoryText : '',
-          selectedMemoryText: shouldUseSelectedMemory ? selectedMemoryText : '',
-          selectedMemory: selectedMemoryRecord,
-          selectedMemories: selectedMemoryRecord ? [selectedMemoryRecord] : [],
-          activeMemory: selectedMemoryRecord,
-          memoryIds: [],
-          memory: shouldUseSelectedMemory ? selectedMemoryText : '',
-          sparksMemory: shouldUseSelectedMemory ? selectedMemoryText : '',
-        }
-      : {};
+      ? { id: sparksMemoryPolicy.memoryPolicy.pinnedId, text: selectedMemoryText } : null;
 
     try {
       const conversationHistory = buildRecentConversationForEmy(messages);
@@ -2586,8 +2565,21 @@ const parseEmyResponse = (res) => {
 };
 
 const invokeEmyChat = async (nextPayload) => {
+  if (nextPayload?.imageBase64) {
+    try {
+      const visualRes = await emyApi.functions.invoke('emy-orchestrator', {
+        message: nextPayload.message || userText || 'Analise esta imagem.',
+        capability: 'vision',
+        imageBase64: nextPayload.imageBase64,
+        conversationHistory: nextPayload.conversationHistory || nextPayload.recentMessages || [],
+      }, { signal: extraOptions.signal, timeoutMs: 24000 });
+      if (!isRequestStillActive()) return null;
+      return parseEmyResponse(visualRes);
+    } catch {
+      // Preserve the established chat path as a fallback.
+    }
+  }
   const res = await emyApi.functions.invoke('emyChat', nextPayload, { signal: extraOptions.signal });
-
   if (!isRequestStillActive()) return null;
   return parseEmyResponse(res);
 };
@@ -2853,7 +2845,9 @@ let responseMode =
           ? 'Me conta um pouco mais para eu te ajudar melhor.'
           : validatedAssistantIntro || sparksAssistantIntro || (normalizedOptions.length > 0 ? 'Escolhe a que combina mais:' : 'Aqui vai.');
       const assistantMessageId = createLocalMessageId('assistant');
-      const emyMessage = { id: assistantMessageId, sourceUserMessageId: userMessage.id, role: 'assistant', content: safeContent, behavior: looksLikeRawEmyJson(rawAssistantContent) ? null : normalizeEmyBehavior(data?.behavior), conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', insightContextState: insightPayload?.contextState || '', insightHasContext: Boolean(insightPayload?.hasContext), insightResponseCategory: insightPayload?.category || '', concreteInsightContext: payloadExtras.concreteInsightContext || '', originalUserMessage: responseMode === 'insight' ? payloadExtras.originalUserMessage || userText : userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
+      const emyMessage = { id: assistantMessageId, sourceUserMessageId: userMessage.id, role: 'assistant', content: safeContent, behavior: looksLikeRawEmyJson(rawAssistantContent) ? null : normalizeEmyBehavior(data?.behavior), conversationTitle: data?.conversationTitle || data?.title || null, options: normalizedOptions, insightActions: insightPayload?.actions || [], insightDetails: insightPayload?.details || '', insightContextState: insightPayload?.contextState || '', insightHasContext: Boolean(insightPayload?.hasContext), insightResponseCategory: insightPayload?.category || '', concreteInsightContext: payloadExtras.concreteInsightContext || '', originalUserMessage: responseMode === 'insight' ? payloadExtras.originalUserMessage || userText : userText, previousInsightText: responseMode === 'insight' ? rawAssistantContent : '', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), mode: responseMode, featureAction: payloadExtras?.featureAction || data?.featureAction || null, featureLabel: payloadExtras?.situationLabel || payloadExtras?.featureLabel || sparkGroupContext.actionLabel || null, sparkContext: sparkGroupContext, ...sparkGroupContext, memorySystemVersion: data?.memorySystemVersion || null, memoryContextV2: data?.memoryContextV2 || null, learningProposal: data?.learningProposal || null, memoryCommand: Boolean(data?.memoryCommand), memorySaved: Boolean(data?.memorySaved), memoryUsed: Boolean(data?.memoryUsed), memoryLabel: data?.memoryLabel || null, memoryPlan: data?.memoryPlan || null, memory: data?.memory || null, adaptiveSparks: Boolean(data?.adaptiveSparks), memoryNeedsDetail: Boolean(data?.memoryNeedsDetail), detailQuestion: data?.detailQuestion || null, pendingMemoryDetail: data?.pendingMemoryDetail || null, ownerUserId: currentUser.id };
+      emyMessage.sparkContext = { ...emyMessage.sparkContext, memoryPolicy: data?.memoryContextV2?.policy || sparksMemoryPolicy.memoryPolicy };
+      if (data?.memorySaved || data?.learningProposal) window.dispatchEvent(new CustomEvent('emy:memories-updated', { detail: { userId: currentUser.id } }));
       const finalMessages = [...newMessages, emyMessage];
       const isMemoryCommand = Boolean(data?.memoryCommand);
       const isAdaptiveDetailQuestion = Boolean(data?.adaptiveSparks && data?.memoryNeedsDetail && data?.pendingMemoryDetail);

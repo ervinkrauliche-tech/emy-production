@@ -1,4 +1,4 @@
-﻿import { useCallback } from 'react';
+import { useCallback } from 'react';
 
 function normalizeTone(style) {
   if (typeof style === 'object' && style !== null) {
@@ -63,7 +63,7 @@ function getOptionTexts(options = []) {
     .filter(Boolean);
 }
 
-export function useRefineWithEmy({ sendToEmy, sparksMemory } = {}) {
+export function useRefineWithEmy({ sendToEmy } = {}) {
   return useCallback(
     async (baseMessage, style, refinementContext = {}) => {
       const cleanBase = String(baseMessage || '').trim();
@@ -259,17 +259,11 @@ export function useRefineWithEmy({ sendToEmy, sparksMemory } = {}) {
           sourceGroupId,
           preserveRootAction: true,
 
-          memoryMode: sparksMemory ? 'single' : 'none',
-          ignoreMemories: !sparksMemory,
-          useMemories: Boolean(sparksMemory),
-          selectedMemory: sparksMemory || null,
-          selectedMemoryText: sparksMemory || '',
-          sparksMemory: sparksMemory || '',
-          memory: sparksMemory || '',
+          memoryPolicy: refinementContext.memoryPolicy || refinementContext.message?.memoryContextV2?.policy || refinementContext.message?.sparkContext?.memoryPolicy || null,
         },
       });
     },
-    [sendToEmy, sparksMemory]
+    [sendToEmy]
   );
 }
 

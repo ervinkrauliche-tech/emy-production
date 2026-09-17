@@ -1,3 +1,6 @@
+import * as memoryV2 from '../../../supabase/functions/_shared/emyMemory.ts';
+import * as skillV2 from '../../../supabase/functions/_shared/emySkills.ts';
+import { createMemoryStore } from '../../../supabase/functions/_shared/emyMemoryStore.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,15 +13,17 @@ const source = readFileSync(new URL('../../../supabase/functions/emy-chat/index.
 const code = ts.transpileModule(source.replace(/^import[^\n]*\n/gm, ''), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
+/** @type {Record<string, any>} Dynamic globals populated by the isolated VM. */
 const sandbox = {
   Deno: { env: { get: () => undefined }, serve: () => undefined },
   createClient: () => ({}),
+  ...memoryV2, ...skillV2, createMemoryStore,
   normalizeEmyBehavior, normalizeEmySparksIntro, EMY_PERSONALITY_PROMPT,
   console, TextEncoder, TextDecoder, URL, Request, Response, Headers,
   crypto: globalThis.crypto,
   fetch: () => { throw new Error('Network is forbidden in these tests'); },
 };
-vm.runInNewContext(`${code}\nglobalThis.emyTestApi = {buildSystemPrompt, normalizeOpenAIResult, shouldSparkResponseHaveOptions, getMaxSparkOptions};`, sandbox, { timeout: 2000 });
+vm.runInNewContext(`${code}\nglobalThis.emyTestApi = {buildSystemPrompt, normalizeOpenAIResult, shouldSparkResponseHaveOptions, getMaxSparkOptions, isNaturalMemoryCommand, extractNaturalMemoryText, getExplicitSelectedMemoryText};`, sandbox, { timeout: 2000 });
 const api = sandbox.emyTestApi;
 const behavior = { version: 1, intent: 'tease', emotion: 'teasing', pose: 'default', gazeTarget: 'user', intensity: 0.5, holdMs: 2600, serious: false };
 const options = [{ text: 'Adorei conversar com vc hoje.' }, { text: 'Vamos continuar esse papo depois?' }, { text: 'Gostei de saber disso, me conta mais.' }];
@@ -77,4 +82,17 @@ test('conversation key is initialized before the new scene hooks read it', () =>
     assert.ok(call, `${name} must remain connected to the scene`);
     assert.ok(declaration.getStart(ast) < call.getStart(ast), `${name} reads a key before initialization`);
   }
+});
+
+test('model output cannot claim a database write or invent a learning proposal', () => {
+  const result = api.normalizeOpenAIResult({ message: 'Olá.', memoryCommand: true, memorySaved: true, memoryUsed: true, memory: { text: 'inventado' }, learningProposal: { status: 'accepted' } }, { mode: 'mind' }, []);
+  assert.equal(result.memorySaved, false); assert.equal(result.memoryCommand, false); assert.equal(result.memoryUsed, false);
+  assert.equal(result.memory, null); assert.equal(result.learningProposal, null);
+});
+test('backend routes negated/quoted memory commands as conversation, not writes', () => {
+  for (const message of ['Não salve na memória que prefiro respostas curtas.', 'Ela disse: salve na memória isto']) assert.equal(api.isNaturalMemoryCommand({ message }), false);
+  assert.equal(api.isNaturalMemoryCommand({ message: 'Salve na memória que gosto de café.' }), true);
+});
+test('raw text fields cannot become a verified memory topic', () => {
+  assert.equal(api.getExplicitSelectedMemoryText({ memoryMode: 'single', selectedMemoryText: 'cinema', memory: 'cinema' }), '');
 });

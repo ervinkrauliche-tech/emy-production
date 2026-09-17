@@ -1,3 +1,4 @@
+import MemoryContextBadge from './MemoryContextBadge';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Check, Zap, Send, Sparkles, Star, ClipboardCheck, MessageCircle } from 'lucide-react';
@@ -742,6 +743,9 @@ function getMemoryBadgeStyle(message) {
 }
 
 function MemoryBadge({ message, className = '', style = {} }) {
+  if (message?.memorySystemVersion === 2 || message?.memoryContextV2?.version === 2) {
+    return <MemoryContextBadge message={message} className={className} style={style} />;
+  }
   const shouldShow = Boolean(message?.memorySaved || message?.memoryUsed);
 
   if (!shouldShow) return null;
