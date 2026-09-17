@@ -218,18 +218,15 @@ async function showTauriMascot(preferences) {
 
 export async function showDesktopMascot() {
   if (!isTauriRuntime()) {
-    writeDesktopMascotPreferences({
-      mascotEnabled: true,
-      mascotHasActivated: true,
-    });
     emitMascotEvent(MASCOT_STATUS_EVENT, {
-      mascotOpen: true,
+      mascotOpen: false,
       native: false,
       nativeAvailable: false,
-      preview: true,
-      previewAvailable: true,
+      preview: false,
+      previewAvailable: false,
+      requiresInstall: true,
     });
-    return { native: false, opened: true, preview: true };
+    return { native: false, opened: false, preview: false, requiresInstall: true };
   }
 
   const preferences = writeDesktopMascotPreferences({
@@ -265,7 +262,9 @@ export async function hideDesktopMascot() {
     mascotOpen: false,
     native: false,
     nativeAvailable: isTauriRuntime(),
-    previewAvailable: !isTauriRuntime(),
+    preview: false,
+    previewAvailable: false,
+    requiresInstall: !isTauriRuntime(),
   });
   return { native: false, opened: false };
 }
@@ -281,12 +280,14 @@ export async function getDesktopMascotStatus() {
     return { mascotOpen: Boolean(visible), native: true, nativeAvailable: true };
   }
 
+  const nativeAvailable = isTauriRuntime();
   return {
-    mascotOpen: Boolean(readDesktopMascotPreferences().mascotEnabled),
+    mascotOpen: false,
     native: false,
-    nativeAvailable: isTauriRuntime(),
-    preview: !isTauriRuntime(),
-    previewAvailable: !isTauriRuntime(),
+    nativeAvailable,
+    preview: false,
+    previewAvailable: false,
+    requiresInstall: !nativeAvailable,
   };
 }
 

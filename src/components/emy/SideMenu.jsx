@@ -26,6 +26,7 @@ import {
   UserRound,
   LogOut,
   Pin,
+  Download,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
@@ -55,6 +56,17 @@ import {
   subscribeDesktopMascotStatus,
   syncDesktopMascotAutostart,
 } from '@/desktop/desktopMascotBridge';
+
+
+const EMY_DESKTOP_INSTALL_URL = String(
+  import.meta.env?.VITE_EMY_DESKTOP_DOWNLOAD_URL ||
+  'https://github.com/ervinkrauliche-tech/emy-production/releases/latest'
+).trim();
+
+function openEmyDesktopInstaller() {
+  if (typeof window === 'undefined' || !EMY_DESKTOP_INSTALL_URL) return;
+  window.open(EMY_DESKTOP_INSTALL_URL, '_blank', 'noopener,noreferrer');
+}
 
 
 function getSafeErrorDetails(error) {
@@ -2086,15 +2098,15 @@ function MascotProfilePanel({
   mascotPrefs,
   mascotOpen,
   nativeAvailable,
-  previewAvailable,
   onBack,
   onToggleMascot,
+  onInstallDesktopApp,
   onSetStartWithWindows,
   onSetAlwaysOnTop,
 }) {
   const [busy, setBusy] = useState('');
   const isActive = Boolean(mascotOpen);
-  const canUseMascot = Boolean(nativeAvailable || previewAvailable);
+  const canUseMascot = Boolean(nativeAvailable);
 
   const run = async (key, action) => {
     if (busy) return;
@@ -2160,16 +2172,27 @@ function MascotProfilePanel({
         {isActive ? 'Ocultar Mascote' : 'Mostrar Mascote'}
       </button>
 
-      {!nativeAvailable && previewAvailable && (
-        <p className="mb-2.5 px-1 text-[10.5px] leading-snug" style={{ color: '#8E95A8' }}>
-          Previa web ativa. A janela flutuante real abre pelo app desktop.
-        </p>
-      )}
-
-      {!nativeAvailable && !previewAvailable && (
-        <p className="mb-2.5 px-1 text-[10.5px] leading-snug" style={{ color: '#8E95A8' }}>
-          Disponivel quando a Emy estiver aberta pelo app desktop.
-        </p>
+      {!nativeAvailable && (
+        <>
+          <p className="mb-2 px-1 text-[10.5px] leading-snug" style={{ color: '#8E95A8' }}>
+            O mascote funciona somente no app Emy instalado no computador. No navegador ele fica bloqueado.
+          </p>
+          <button
+            type="button"
+            onClick={onInstallDesktopApp}
+            className="mb-2.5 flex w-full items-center justify-center gap-2 rounded-[15px] px-3 py-2.5 text-[12.5px] font-bold"
+            style={{
+              minHeight: 42,
+              color: '#F5F7FB',
+              background: 'linear-gradient(180deg, rgba(124,58,237,0.24), rgba(76,29,149,0.18))',
+              border: '1px solid rgba(167,139,250,0.24)',
+              boxShadow: '0 10px 24px rgba(76,29,149,0.18)',
+            }}
+          >
+            <Download size={15} strokeWidth={2.1} />
+            Instalar Emy no computador
+          </button>
+        </>
       )}
 
       <div className="flex flex-col gap-1.5">
@@ -2218,8 +2241,8 @@ function MobileProfileQuickMenu({
   mascotPrefs = null,
   mascotOpen = false,
   mascotNativeAvailable = false,
-  mascotPreviewAvailable = false,
   onToggleMascot,
+  onInstallDesktopApp,
   onSetMascotStartWithWindows,
   onSetMascotAlwaysOnTop,
   placement = 'footer',
@@ -2279,9 +2302,9 @@ function MobileProfileQuickMenu({
           mascotPrefs={mascotPrefs}
           mascotOpen={mascotOpen}
           nativeAvailable={mascotNativeAvailable}
-          previewAvailable={mascotPreviewAvailable}
           onBack={() => setActivePanel('menu')}
           onToggleMascot={onToggleMascot}
+          onInstallDesktopApp={onInstallDesktopApp}
           onSetStartWithWindows={onSetMascotStartWithWindows}
           onSetAlwaysOnTop={onSetMascotAlwaysOnTop}
         />
@@ -2753,12 +2776,11 @@ function DesktopMinimalRail({
     mascotOpen: false,
     native: false,
     nativeAvailable: isDesktopMascotNativeRuntime(),
-    previewAvailable: !isDesktopMascotNativeRuntime(),
+    previewAvailable: false,
+    requiresInstall: !isDesktopMascotNativeRuntime(),
   });
   const mascotIsOpen = Boolean(mascotStatus.mascotOpen);
   const mascotNativeAvailable = Boolean(mascotStatus.nativeAvailable || isDesktopMascotNativeRuntime());
-  const mascotPreviewAvailable = Boolean(mascotStatus.previewAvailable && !mascotNativeAvailable);
-  const mascotCanShow = Boolean(mascotNativeAvailable || mascotPreviewAvailable);
 
   useEffect(() => {
     let mounted = true;
@@ -2864,6 +2886,10 @@ function DesktopMinimalRail({
 
     setMascotPrefs(readDesktopMascotPreferences());
     setMascotStatus(await getDesktopMascotStatus());
+  };
+
+  const handleInstallDesktopApp = () => {
+    openEmyDesktopInstaller();
   };
 
   const handleSetMascotStartWithWindows = async (nextEnabled) => {
@@ -3014,8 +3040,8 @@ function DesktopMinimalRail({
               mascotPrefs={mascotPrefs}
               mascotOpen={mascotIsOpen}
               mascotNativeAvailable={mascotNativeAvailable}
-              mascotPreviewAvailable={mascotPreviewAvailable}
               onToggleMascot={handleToggleMascot}
+              onInstallDesktopApp={handleInstallDesktopApp}
               onSetMascotStartWithWindows={handleSetMascotStartWithWindows}
               onSetMascotAlwaysOnTop={handleSetMascotAlwaysOnTop}
               placement="desktop"
@@ -3077,27 +3103,27 @@ function DesktopMinimalRail({
             </motion.button>
           </div>
 
-          {mascotCanShow && mascotPrefs.mascotHasActivated && (
-            <div className="absolute left-0 right-0 bottom-[124px] flex justify-center">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                onClick={handleToggleMascot}
-                className="w-8 h-8 flex items-center justify-center"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: mascotIsOpen ? '#3DDC84' : '#8E95A8',
-                }}
-                aria-label={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
-                title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
-              >
-                <AnimatedSideMenuIcon>
-                  {mascotIsOpen ? <EyeOff size={16} strokeWidth={2.05} /> : <Bot size={16} strokeWidth={2.05} />}
-                </AnimatedSideMenuIcon>
-              </motion.button>
-            </div>
-          )}
+          <div className="absolute left-0 right-0 bottom-[124px] flex justify-center">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              onClick={mascotNativeAvailable ? handleToggleMascot : handleInstallDesktopApp}
+              className="w-8 h-8 flex items-center justify-center"
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: mascotNativeAvailable && mascotIsOpen ? '#3DDC84' : '#8E95A8',
+              }}
+              aria-label={mascotNativeAvailable ? (mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote') : 'Instalar Emy para usar o Mascote'}
+              title={mascotNativeAvailable ? (mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote') : 'Instalar Emy para usar o Mascote'}
+            >
+              <AnimatedSideMenuIcon>
+                {mascotNativeAvailable
+                  ? (mascotIsOpen ? <EyeOff size={16} strokeWidth={2.05} /> : <Bot size={16} strokeWidth={2.05} />)
+                  : <Download size={16} strokeWidth={2.05} />}
+              </AnimatedSideMenuIcon>
+            </motion.button>
+          </div>
 
           <div className="absolute left-0 right-0 bottom-[40px] flex justify-center">
             <motion.button
@@ -3262,11 +3288,10 @@ function DesktopMinimalRail({
                 paddingTop: 8,
               }}
             >
-              {mascotCanShow && mascotPrefs.mascotHasActivated && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.985 }}
-                  onClick={handleToggleMascot}
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={mascotNativeAvailable ? handleToggleMascot : handleInstallDesktopApp}
                   className="flex w-full items-center gap-2.5 px-1.5 py-2 text-left"
                   style={{
                     minHeight: 42,
@@ -3275,23 +3300,25 @@ function DesktopMinimalRail({
                     boxShadow: 'none',
                     color: '#F5F7FB',
                   }}
-                  aria-label={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
-                  title={mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote'}
+                  aria-label={mascotNativeAvailable ? (mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote') : 'Instalar Emy'}
+                  title={mascotNativeAvailable ? (mascotIsOpen ? 'Ocultar Mascote' : 'Mostrar Mascote') : 'Instalar Emy para usar o Mascote'}
                 >
                   <span
                     className="flex h-7 w-7 flex-shrink-0 items-center justify-center"
                     style={{
-                      color: mascotIsOpen ? '#3DDC84' : '#8E95A8',
+                      color: mascotNativeAvailable && mascotIsOpen ? '#3DDC84' : '#8E95A8',
                     }}
                   >
                     <AnimatedSideMenuIcon>
-                      {mascotIsOpen ? <EyeOff size={15} strokeWidth={2.1} /> : <Bot size={15} strokeWidth={2.1} />}
+                      {mascotNativeAvailable
+                        ? (mascotIsOpen ? <EyeOff size={15} strokeWidth={2.1} /> : <Bot size={15} strokeWidth={2.1} />)
+                        : <Download size={15} strokeWidth={2.1} />}
                     </AnimatedSideMenuIcon>
                   </span>
 
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[12.5px] font-bold leading-tight">
-                      Mascote
+                      {mascotNativeAvailable ? 'Mascote' : 'Instalar Emy'}
                     </span>
                     <span className="mt-0.5 block truncate text-[10px] leading-tight" style={{ color: '#7E879A' }}>
                       {mascotIsOpen ? 'Visível no desktop' : 'Mostrar no desktop'}
@@ -3302,13 +3329,12 @@ function DesktopMinimalRail({
                     <span
                       className="h-2 w-2 rounded-full"
                       style={{
-                        background: mascotIsOpen ? '#3DDC84' : '#737B8D',
-                        boxShadow: mascotIsOpen ? '0 0 10px rgba(48,209,120,0.34)' : 'none',
+                        background: mascotNativeAvailable && mascotIsOpen ? '#3DDC84' : '#737B8D',
+                        boxShadow: mascotNativeAvailable && mascotIsOpen ? '0 0 10px rgba(48,209,120,0.34)' : 'none',
                       }}
                     />
                   </span>
                 </motion.button>
-              )}
 
               <div className="flex items-center gap-2">
                 <motion.button
