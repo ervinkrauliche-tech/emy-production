@@ -25,7 +25,7 @@
   height: 100%;
   overflow: visible;
   pointer-events: auto;
-  cursor: grab;
+  cursor: default;
   z-index: 1;
 }
 
@@ -156,6 +156,8 @@
 
 .emy-mascot-voice-bubble {
   box-sizing: border-box;
+  pointer-events: auto;
+  cursor: default;
   width: fit-content;
   min-width: 52px;
   max-width: 100%;

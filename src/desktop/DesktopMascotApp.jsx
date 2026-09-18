@@ -65,6 +65,18 @@ const MASCOT_VISIBLE_HIT_ZONES = [
   { x: 0.7, y: 0.73, rx: 0.06, ry: 0.14 },
 ];
 
+// Drag has its own hit map. It starts at the visible head and continues
+// all the way through the lower body, without using the empty area above it.
+const MASCOT_DRAG_HIT_ZONES = [
+  { x: 0.5, y: 0.37, rx: 0.15, ry: 0.10 },
+  { x: 0.5, y: 0.54, rx: 0.25, ry: 0.20 },
+  { x: 0.5, y: 0.79, rx: 0.24, ry: 0.27 },
+  { x: 0.31, y: 0.61, rx: 0.09, ry: 0.22 },
+  { x: 0.69, y: 0.61, rx: 0.09, ry: 0.22 },
+  { x: 0.32, y: 0.86, rx: 0.08, ry: 0.16 },
+  { x: 0.68, y: 0.86, rx: 0.08, ry: 0.16 },
+];
+
 function assertMascotRequestActive(signal) {
   if (!signal?.aborted) return;
   const error = new Error('mascot_request_aborted');
@@ -277,6 +289,15 @@ function isPointInsideMascotCharacter(localX, localY, bounds) {
   return MASCOT_VISIBLE_HIT_ZONES.some((zone) => isInsideEllipse(x, y, zone));
 }
 
+function isPointInsideMascotDragArea(localX, localY, bounds) {
+  const x = localX / Math.max(bounds?.width || MASCOT_WINDOW.width, 1);
+  const y = localY / Math.max(bounds?.height || MASCOT_WINDOW.height, 1);
+
+  if (x < 0.16 || x > 0.84 || y < 0.27 || y > 1) return false;
+
+  return MASCOT_DRAG_HIT_ZONES.some((zone) => isInsideEllipse(x, y, zone));
+}
+
 function isPointInsideMascotArea(localX, localY, bounds, area) {
   const x = localX / Math.max(bounds?.width || MASCOT_WINDOW.width, 1);
   const y = localY / Math.max(bounds?.height || MASCOT_WINDOW.height, 1);
@@ -302,10 +323,9 @@ function getMascotClickRegion(event, root) {
   const localX = event.clientX - bounds.left;
   const localY = event.clientY - bounds.top;
 
-  if (!isPointInsideMascotCharacter(localX, localY, bounds)) return null;
+  if (!isPointInsideMascotDragArea(localX, localY, bounds)) return null;
   if (isPointInsideMascotArea(localX, localY, bounds, MASCOT_FACE_CLICK_AREA)) return 'face';
-  if (isPointInsideMascotArea(localX, localY, bounds, MASCOT_BODY_INPUT_AREA)) return 'body';
-  return null;
+  return 'body';
 }
 
 async function loadTauriWindowApi() {
@@ -1188,7 +1208,7 @@ function DesktopMascotInner() {
       const isInteractive = interactiveElements.some((element) => {
         const rect = element.getBoundingClientRect();
         if (element.getAttribute('data-emy-live2d-character') === 'true') {
-          return rootBounds && isPointInsideMascotCharacter(x, y, rootBounds);
+          return rootBounds && isPointInsideMascotDragArea(x, y, rootBounds);
         }
 
         return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
@@ -1922,6 +1942,17 @@ function DesktopMascotInner() {
     }
   };
 
+  const handleCharacterPointerMove = (event) => {
+    const rootBounds = getMascotInteractionBounds(rootRef.current);
+    if (!rootBounds) return;
+
+    const localX = event.clientX - rootBounds.left;
+    const localY = event.clientY - rootBounds.top;
+    event.currentTarget.style.cursor = isPointInsideMascotDragArea(localX, localY, rootBounds)
+      ? 'grab'
+      : 'default';
+  };
+
   const handleCharacterPointerDown = async (event) => {
     if (event.button !== 0 || event.target?.closest?.('[data-mascot-interactive="true"]')) return;
     if (!api) return;
@@ -1931,7 +1962,7 @@ function DesktopMascotInner() {
 
     const localX = event.clientX - rootBounds.left;
     const localY = event.clientY - rootBounds.top;
-    if (!isPointInsideMascotCharacter(localX, localY, rootBounds)) return;
+    if (!isPointInsideMascotDragArea(localX, localY, rootBounds)) return;
 
     event.preventDefault();
     event.currentTarget?.setPointerCapture?.(event.pointerId);
@@ -2143,6 +2174,8 @@ function DesktopMascotInner() {
 
       <div
         className="emy-mascot-character"
+        onPointerMove={handleCharacterPointerMove}
+        onPointerLeave={(event) => { event.currentTarget.style.cursor = 'default'; }}
         onPointerDown={handleCharacterPointerDown}
         onClick={handleCharacterClick}
       >

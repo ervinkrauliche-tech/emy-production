@@ -322,7 +322,7 @@ export const emyLive2DModel = {
             body: 'noite-pose-tchau.png',
             alignment: {
               x: 0,
-              y: 8,
+              y: -16,
             },
             frontLayers: ['noite-braco-tchau.png'],
           },
