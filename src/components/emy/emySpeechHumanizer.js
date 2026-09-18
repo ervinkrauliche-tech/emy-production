@@ -732,7 +732,7 @@ export function createEmySpeechPlan(text = '', options = {}) {
     speechText,
     chunks: buildSpeechChunks(speechText),
     provider: 'openai',
-    model: 'gpt-4o-mini-tts',
+    model: 'gpt-live-1',
     ttsSupports: {
       instructions: true,
       speed: true,
