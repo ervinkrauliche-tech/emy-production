@@ -109,6 +109,35 @@ function decodeBase64Audio(value: unknown) {
   return bytes;
 }
 
+function pcm16MonoToWav(pcm: Uint8Array, sampleRate = 24000) {
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
+  const writeAscii = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) {
+      view.setUint8(offset + index, value.charCodeAt(index));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + pcm.byteLength, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, pcm.byteLength, true);
+
+  const wav = new Uint8Array(44 + pcm.byteLength);
+  wav.set(new Uint8Array(header), 0);
+  wav.set(pcm, 44);
+  return wav;
+}
+
 function isVoiceDebugEnabled() {
   const flag = String(Deno.env.get('EMY_VOICE_DEBUG') || '').trim().toLowerCase();
   const environment = String(Deno.env.get('ENVIRONMENT') || '').trim().toLowerCase();
@@ -187,10 +216,10 @@ Deno.serve(async (req) => {
     const speechPayload = {
       model: OPENAI_VOICE_MODEL,
       modalities: ['audio'],
-      audio: { voice, format: 'mp3' },
+      audio: { voice, format: 'pcm16' },
       messages: [
         {
-          role: 'system',
+          role: 'developer',
           content: buildCanonicalVoiceInstructions(instructions, speed),
         },
         {
@@ -230,10 +259,10 @@ Deno.serve(async (req) => {
       );
     }
 
-    const audio = decodeBase64Audio(openAIData?.choices?.[0]?.message?.audio?.data);
+    const pcmAudio = decodeBase64Audio(openAIData?.choices?.[0]?.message?.audio?.data);
     const transcript = String(openAIData?.choices?.[0]?.message?.audio?.transcript || '').trim();
 
-    if (!audio?.byteLength) {
+    if (!pcmAudio?.byteLength) {
       console.error('[emy-voice] GPT-Live returned no audio', {
         hasChoice: Boolean(openAIData?.choices?.[0]),
         hasAudio: Boolean(openAIData?.choices?.[0]?.message?.audio),
@@ -241,8 +270,11 @@ Deno.serve(async (req) => {
       return jsonResponse({ success: false, error: 'voice_audio_missing' }, 502);
     }
 
+    const audio = pcm16MonoToWav(pcmAudio, 24000);
+
     debugLog('[emy-voice] audio bytes', {
       byteLength: audio.byteLength,
+      pcmByteLength: pcmAudio.byteLength,
       transcriptLength: transcript.length,
     });
 
@@ -250,7 +282,7 @@ Deno.serve(async (req) => {
       status: 200,
       headers: {
         ...corsHeaders,
-        'Content-Type': 'audio/mpeg',
+        'Content-Type': 'audio/wav',
         'Cache-Control': 'no-store',
         'X-Emy-Voice-Provider': 'openai',
         'X-Emy-Voice-Model': OPENAI_VOICE_MODEL,
