@@ -2516,8 +2516,8 @@ function AttachPanel({
       exit={useVerticalLayout ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
       transition={{ duration: useVerticalLayout ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={useVerticalLayout
-        ? 'absolute right-0 z-30 w-[40px] flex-shrink-0'
-        : 'absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0'
+        ? 'pointer-events-auto absolute right-0 z-[140] w-[40px] flex-shrink-0'
+        : 'pointer-events-auto absolute bottom-full left-0 z-[140] mb-2 w-auto flex-shrink-0'
       }
       style={{
         background: 'transparent',
@@ -2745,6 +2745,7 @@ function NormalBar({
   isResponding = false,
   onCancelResponse,
   onStartVoiceCall = null,
+  onAttachMenuOpenChange = null,
   hideTextInput = false,
 }) {
   const [text, setText] = useState('');
@@ -3057,6 +3058,7 @@ function NormalBar({
   const handleAttachSelect = (id) => {
     setAttachOpen(false);
     setAttachInputExpandedLock(false);
+    onAttachMenuOpenChange?.(false);
 
     if (id === 'media') {
       setTimeout(() => fileRef.current?.click(), 80);
@@ -3086,7 +3088,11 @@ function NormalBar({
     if (id === 'voice_call') {
       setFocused(false);
       textareaRef.current?.blur();
-      onStartVoiceCall?.();
+      // Keep the call start in the same user gesture. Mobile browsers require
+      // microphone/audio permission requests to originate directly from the tap.
+      if (typeof onStartVoiceCall === 'function') {
+        void onStartVoiceCall();
+      }
       return;
     }
 
@@ -3129,6 +3135,7 @@ function NormalBar({
     setAttachOpen((current) => {
       const next = !current;
       setAttachInputExpandedLock(next ? inputExpanded : false);
+      onAttachMenuOpenChange?.(next);
       return next;
     });
     textareaRef.current?.blur();
@@ -3186,7 +3193,7 @@ function NormalBar({
   return (
     <div
       className="pointer-events-none relative w-full"
-      style={{ zIndex: 20 }}
+      style={{ zIndex: attachOpen ? 120 : 20 }}
     >
       <div
         className="pointer-events-none ml-[58px] mr-[18px] w-auto max-w-none px-0 pt-2 sm:ml-auto sm:mr-[24px] sm:w-[430px] sm:max-w-[calc(100%-120px)] sm:translate-x-0"
@@ -3686,6 +3693,7 @@ export default function ChatInput({
   onCancelPendingContext,
   restoreSparksOnCancelContext = true,
   onStartVoiceCall = null,
+  onAttachMenuOpenChange = null,
   voiceCallActive = false,
 }) {
   const fileRef = useRef(null);
@@ -3879,6 +3887,7 @@ export default function ChatInput({
               relationshipType={relationshipType}
               onRelationshipTypeChange={onRelationshipTypeChange}
               onStartVoiceCall={onStartVoiceCall}
+              onAttachMenuOpenChange={onAttachMenuOpenChange}
               hideTextInput
             />
           </motion.div>
@@ -3980,6 +3989,7 @@ export default function ChatInput({
               isResponding={isResponding}
               onCancelResponse={onCancelResponse}
               onStartVoiceCall={onStartVoiceCall}
+              onAttachMenuOpenChange={onAttachMenuOpenChange}
               hideTextInput={voiceCallCompactBar}
             />
 

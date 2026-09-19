@@ -306,6 +306,12 @@ export function createMascotLiveSession({
       remoteAudio = new AudioClass();
       remoteAudio.autoplay = true;
       remoteAudio.playsInline = true;
+      // Prime the audio element while the call is still inside the user's tap
+      // gesture. iOS/Android browsers may otherwise block the later WebRTC
+      // remote stream playback even though autoplay is set.
+      remoteAudio.muted = true;
+      try { await remoteAudio.play?.(); } catch {}
+      remoteAudio.muted = false;
       syncRemoteMute();
       pc.ontrack = (event) => {
         const [remoteStream] = event.streams || [];

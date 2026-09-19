@@ -4123,6 +4123,7 @@ export default function Home() {
   const [voiceCallState, setVoiceCallState] = useState(VOICE_CALL_STATES.IDLE);
   const [voiceCallMuted, setVoiceCallMuted] = useState(false);
   const [voiceCallOptionsOpen, setVoiceCallOptionsOpen] = useState(false);
+  const [sceneAttachMenuOpen, setSceneAttachMenuOpen] = useState(false);
   const [voiceCallTypingTransition, setVoiceCallTypingTransition] = useState(false);
   const [voiceCallSpeaking, setVoiceCallSpeaking] = useState(false);
   const [, setVoiceCallNotice] = useState('');
@@ -4131,6 +4132,7 @@ export default function Home() {
   const [sceneVoiceStartedKey, setSceneVoiceStartedKey] = useState('');
   const [sceneVoiceDurationMs, setSceneVoiceDurationMs] = useState(0);
   const [sceneVoiceProgress, setSceneVoiceProgress] = useState(null);
+  const [sparksPresentationStartedKey, setSparksPresentationStartedKey] = useState('');
   const sceneVoiceProgressLastAtRef = useRef(0);
   const sceneVoiceProgressLastValueRef = useRef(0);
   const sceneVoiceFallbackTimeoutRef = useRef(0);
@@ -7739,8 +7741,10 @@ useEffect(() => {
   }, [startVoiceCallListening]);
 
   const handleStartVoiceCall = useCallback(() => {
-    // Voice call belongs to the Emy chat itself. It is available on mobile and
-    // desktop whenever the separate desktop mascot is not open.
+    // Open the call UI immediately from the tap. Microphone permission is
+    // requested by the live/fallback audio engines themselves. Waiting for a
+    // separate getUserMedia() here made mobile taps look like they did nothing
+    // (and blocked LAN HTTP testing before the call UI could even open).
     if (desktopMascotOpen || voiceCallActiveRef.current) return;
 
     stopVoiceCallRecognition();
@@ -9502,6 +9506,7 @@ const sceneMobileContextPanelAvailable =
 const sceneHasRightContextPanel =
   (sceneHasReplyOptions || sceneMobileHasSelectedSpark || sceneMobileContextPanelAvailable);
 const sceneChatLayoutMode = sceneHasRightContextPanel ? 'options' : 'centered';
+const sceneUiOverlayOpen = menuOpen || topMenuExpanded || voiceCallActive || keyboardOpen || sceneAttachMenuOpen;
 const canUseSceneEmyFocus =
   verticalScreen === 'scene' &&
   !sceneHistoryExpanded &&
@@ -9535,6 +9540,24 @@ const activeMessageIndexes = new Set(
 const historyMessages = syncedDisplayMessages.filter((_, index) => !activeMessageIndexes.has(index));
 const hasHistoryMessages = historyMessages.length > 0;
 const fullChatMessages = syncedDisplayMessages;
+const latestFullChatAssistant = [...fullChatMessages].reverse().find((message) => message?.role === 'assistant') || null;
+const latestFullChatAssistantKey = latestFullChatAssistant
+  ? String(
+      latestFullChatAssistant.id ||
+        latestFullChatAssistant.messageId ||
+        latestFullChatAssistant.created_at ||
+        ''
+    )
+  : '';
+const latestFullChatAssistantIsSparks = Boolean(
+  latestFullChatAssistant &&
+  (latestFullChatAssistant.mode === 'sparks' ||
+    (Array.isArray(latestFullChatAssistant.options) && latestFullChatAssistant.options.length > 0))
+);
+const shouldGateLatestSparksPresentation =
+  latestFullChatAssistantIsSparks &&
+  Boolean(latestFullChatAssistantKey) &&
+  sparksPresentationStartedKey !== latestFullChatAssistantKey;
 const hasFullChatMessages = fullChatMessages.length > 0;
 const sceneExpandedMessages = syncedDisplayMessages;
 const hasSceneExpandedMessages = sceneExpandedMessages.some((msg) => (
@@ -10346,6 +10369,9 @@ useEffect(() => {
       if (!cancelled) {
         clearSceneVoiceFallback();
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
+        if (activeAssistantMode === 'sparks') {
+          setSparksPresentationStartedKey(activeAssistantSequenceKey);
+        }
         window.dispatchEvent(new CustomEvent('emy:sparks-voice-sync', {
           detail: { messageId: activeAssistantMessage?.id || '', started: true, progress: 0 },
         }));
@@ -10611,11 +10637,11 @@ const handleSceneEmyBodyInteract = useCallback(() => {
 }, [canUseSceneEmyFocus, sceneEmyBored, sceneEmyBoredSleeping, triggerSceneGaze, resetSceneIdle, sceneLastWakeAtRef]);
 
 const handleSceneBodyPointerDownCapture = useCallback((event) => {
-  if (!canUseSceneEmyFocus || verticalScreen !== 'scene') return;
+  if (!canUseSceneEmyFocus || verticalScreen !== 'scene' || sceneUiOverlayOpen) return;
   if (event.button !== undefined && event.button !== 0) return;
   if (
     event.target?.closest?.(
-      'button, input, textarea, select, a, [role="button"]'
+      'button, input, textarea, select, a, [role="button"], [data-emy-interactive="true"], [data-emy-composer="true"]'
     )
   ) {
     return;
@@ -10642,7 +10668,7 @@ const handleSceneBodyPointerDownCapture = useCallback((event) => {
 
   event.stopPropagation();
   handleSceneEmyBodyInteract();
-}, [canUseSceneEmyFocus, handleSceneEmyBodyInteract, sceneIsMobileLayout, verticalScreen]);
+}, [canUseSceneEmyFocus, handleSceneEmyBodyInteract, sceneIsMobileLayout, sceneUiOverlayOpen, verticalScreen]);
 
 const handleSceneFlowActionClick = (action) => {
   triggerSceneGaze(EMY_GAZE_TARGETS.RIGHT_PANEL, { holdMs: 900, intensity: 0.95 });
@@ -11464,7 +11490,7 @@ return (
                 visualState={emySceneVisualState}
                 boredSleeping={sceneEmyBoredSleeping}
                 audioElement={emyVoiceAudio}
-                bodyInteractEnabled={canUseSceneEmyFocus}
+                bodyInteractEnabled={canUseSceneEmyFocus && !sceneUiOverlayOpen}
                 onBodyInteract={handleSceneEmyBodyInteract}
                 externalLookTarget={emySceneLookTarget}
                 onMobileEyeTrackingChange={setIsMobileEyeTrackingActive}
@@ -11655,6 +11681,8 @@ return (
             <>
               {fullChatMessages.map((msg, i) => {
                 const isLatestMessage = i === fullChatMessages.length - 1 && msg?.role === 'assistant';
+                const isGatedLatestSparks = isLatestMessage && shouldGateLatestSparksPresentation;
+                if (isGatedLatestSparks) return null;
 
                 if (msg?.sparkActionLog) {
                   return (
@@ -14121,7 +14149,7 @@ return (
           willChange: 'transform',
         }}
       >
-        <div className={`mx-auto w-full ${isFullChatView ? 'max-w-[760px]' : 'max-w-[620px]'} lg:max-w-[760px]`}>
+        <div data-emy-interactive="true" data-emy-composer="true" className={`mx-auto w-full ${isFullChatView ? 'max-w-[760px]' : 'max-w-[620px]'} lg:max-w-[760px]`}>
         {!voiceCallActive && (
         <ChatInput
   key={chatInputResetKey}
@@ -14164,6 +14192,7 @@ return (
   onCancelPendingContext={handleCancelPendingContext}
   restoreSparksOnCancelContext={!sceneSparkContextInputMode}
   onStartVoiceCall={handleStartVoiceCall}
+  onAttachMenuOpenChange={setSceneAttachMenuOpen}
   sparksUseMemories={sparksUseMemories}
   onToggleSparksMemories={() => {
     setSparksUseMemories((prev) => !prev);
