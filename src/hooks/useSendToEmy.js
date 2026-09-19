@@ -650,6 +650,40 @@ function stripCopyableOptionsFromAssistantText(value = '') {
   return cleaned;
 }
 
+const EMY_REFINEMENT_READY_MESSAGES = [
+  'Prontinho, aqui vão novas versões da resposta.',
+  'Olha, deixei essa resposta melhor pra você.',
+  'Agora sim. Separei novas versões pra você.',
+  'Hmm, acho que essas ficaram melhores.',
+];
+
+const EMY_REACTION_HISTORY_LIMIT = 3;
+const emySavedReactionHistory = new Map();
+
+function pickEmySavedReaction(category, options = []) {
+  const available = options.filter(Boolean);
+  if (available.length <= 1) return available[0] || '';
+
+  const recent = emySavedReactionHistory.get(category) || [];
+  let candidates = available.filter((item) => !recent.includes(item));
+
+  // If every option is still in the recent window, only block the immediately
+  // previous one. This keeps variety without ever getting stuck.
+  if (candidates.length === 0) {
+    candidates = available.filter((item) => item !== recent[recent.length - 1]);
+  }
+
+  const picked = candidates[Math.floor(Math.random() * candidates.length)] || available[0];
+  const nextHistory = [...recent.filter((item) => item !== picked), picked]
+    .slice(-Math.min(EMY_REACTION_HISTORY_LIMIT, Math.max(1, available.length - 1)));
+  emySavedReactionHistory.set(category, nextHistory);
+  return picked;
+}
+
+function getSavedRefinementReadyMessage() {
+  return pickEmySavedReaction('refinement_ready', EMY_REFINEMENT_READY_MESSAGES);
+}
+
 function buildSparksAssistantIntro({
   userText = '',
   payloadExtras = {},
@@ -2835,8 +2869,19 @@ let responseMode =
       const validatedAssistantIntro = responseMode === 'sparks' && normalizedOptions.length > 0
         ? normalizeEmySparksIntro(cleanAssistantIntro)
         : cleanAssistantIntro;
+      const isRefinementResponse = Boolean(
+        payloadExtras?.action === 'refine_sparks_option' ||
+        payloadExtras?.adaptiveAction === 'refine_sparks_option' ||
+        payloadExtras?.featureAction === 'refine_sparks_option'
+      );
+      const savedRefinementIntro =
+        isRefinementResponse && responseMode === 'sparks' && normalizedOptions.length > 0
+          ? getSavedRefinementReadyMessage(payloadExtras)
+          : '';
       const safeContent = looksLikeRawEmyJson(rawAssistantContent)
         ? RAW_EMY_JSON_FALLBACK
+        : savedRefinementIntro
+          ? savedRefinementIntro
         : shouldUseTopicGuidanceIntro && !validatedAssistantIntro
           ? buildSparksTopicGuidanceIntro(userText)
         : insightPayload

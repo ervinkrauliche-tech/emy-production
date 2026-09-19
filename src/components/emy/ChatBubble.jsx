@@ -1413,9 +1413,11 @@ function SparksBubble({
   sceneMode = false,
   hideOptions = false,
   fullChatMode = false,
+  voiceSync = null,
 }) {
   const [selectedOption, setSelectedOption] = useState(null);
   const [expandedWelcomeActionId, setExpandedWelcomeActionId] = useState(null);
+  const [revealedOptionCount, setRevealedOptionCount] = useState(isLatest ? 0 : Number.MAX_SAFE_INTEGER);
 
   useEffect(() => {
     notifyMessageResize();
@@ -1470,8 +1472,46 @@ function SparksBubble({
         .filter((action) => action.id && action.label)
         .slice(0, 4)
     : [];
-  const { displayed, done } = useTypewriter(intro, isLatest && !!intro);
-  const shouldShowWelcomeActions = welcomeActions.length > 0 && (!intro || !isLatest || done);
+  useEffect(() => {
+    setRevealedOptionCount(isLatest ? 0 : Number.MAX_SAFE_INTEGER);
+  }, [isLatest, message?.id]);
+
+  const voiceStarted = !isLatest || Boolean(voiceSync?.started);
+  const voiceProgress = Number.isFinite(Number(voiceSync?.progress))
+    ? Math.max(0, Math.min(1, Number(voiceSync.progress)))
+    : null;
+  const introVisibleLength = voiceProgress === null
+    ? (voiceStarted ? intro.length : 0)
+    : Math.ceil(intro.length * voiceProgress);
+  const syncedIntro = isLatest ? intro.slice(0, introVisibleLength) : intro;
+  const introDone = !isLatest || (voiceStarted && (voiceProgress === null || voiceProgress >= 0.995));
+
+  useEffect(() => {
+    if (!isLatest || options.length === 0) return undefined;
+    if (!voiceStarted || (voiceProgress !== null && voiceProgress < 0.78)) {
+      setRevealedOptionCount(0);
+      return undefined;
+    }
+
+    let intervalId = 0;
+    const startTimer = window.setTimeout(() => {
+      setRevealedOptionCount((current) => Math.max(current, 1));
+      intervalId = window.setInterval(() => {
+        setRevealedOptionCount((current) => {
+          const next = Math.min(options.length, current + 1);
+          if (next >= options.length && intervalId) window.clearInterval(intervalId);
+          return next;
+        });
+      }, 170);
+    }, 70);
+
+    return () => {
+      window.clearTimeout(startTimer);
+      if (intervalId) window.clearInterval(intervalId);
+    };
+  }, [isLatest, options.length, voiceProgress, voiceStarted]);
+
+  const shouldShowWelcomeActions = welcomeActions.length > 0 && (!intro || !isLatest || introDone);
 
   return (
     <div className="flex flex-col w-full" style={{ gap: 0 }}>
@@ -1491,8 +1531,8 @@ function SparksBubble({
           }}
         >
           <MindFormattedContent
-            text={isLatest ? displayed : intro}
-            isTyping={Boolean(isLatest && !done)}
+            text={isLatest ? syncedIntro : intro}
+            isTyping={Boolean(isLatest && !introDone)}
           />
         </div>
       )}
@@ -1651,7 +1691,7 @@ function SparksBubble({
             paddingTop: sceneMode ? 'clamp(34px, 7dvh, 74px)' : 0,
           }}
         >
-          {options.map((opt, i) => {
+          {options.slice(0, isLatest ? revealedOptionCount : options.length).map((opt, i) => {
             const optionKey = `${i}-${opt.text}`;
             const isSelected = selectedOption === optionKey;
 
@@ -3625,6 +3665,7 @@ export default function ChatBubble({
   sceneMode = false,
   hideSparksOptions = false,
   fullChatMode = false,
+  voiceSync = null,
 }) {
   useChatMessageTextSize();
 
@@ -3802,6 +3843,7 @@ export default function ChatBubble({
             sceneMode={sceneMode}
             hideOptions={hideSparksOptions}
             fullChatMode={fullChatMode}
+            voiceSync={voiceSync}
           />
           <MessageTimestamp message={safeMessage} align="left" visible={timestampVisible} />
         </div>

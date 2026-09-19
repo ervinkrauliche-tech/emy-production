@@ -154,25 +154,25 @@ const EMY_CHAT_LAYOUT = {
     mode: 'centered',
     transform: 'translate3d(clamp(-18px, -3vw, -8px), 0, 0) scale(1.08)',
     width: 'min(98vw, 440px)',
-    height: 'clamp(410px, 72dvh, 760px)',
+    height: 'clamp(410px, 72vh, 760px)',
     bottom: 'calc(var(--emy-safe-bottom) + 36px)',
     messageLift: {
-      withHistory: '-21dvh',
-      withoutHistory: '-23dvh',
+      withHistory: '-21vh',
+      withoutHistory: '-23vh',
     },
-    recentHistoryLift: '2dvh',
+    recentHistoryLift: '2vh',
   },
   options: {
     mode: 'options',
     transform: 'translate3d(clamp(-128px, -22vw, -74px), 0, 0) scale(0.86)',
     width: 'min(98vw, 440px)',
-    height: 'clamp(410px, 72dvh, 760px)',
+    height: 'clamp(410px, 72vh, 760px)',
     bottom: 'calc(var(--emy-safe-bottom) + 58px)',
     messageLift: {
-      withHistory: '1dvh',
-      withoutHistory: '-1dvh',
+      withHistory: '1vh',
+      withoutHistory: '-1vh',
     },
-    recentHistoryLift: '0dvh',
+    recentHistoryLift: '0vh',
   },
 };
 const EMY_DESKTOP_CHARACTER_LAYOUT = {
@@ -396,6 +396,10 @@ const SCENE_INITIAL_ACTION_LABELS = {
 const SCENE_IDEA_POSE_LEAD_MS = 460;
 const SCENE_RESPONSE_PRE_IDEA_HOLD_MS = 220;
 const SCENE_IDEA_POSE_DURATION_MS = 2600;
+const EMY_LOCAL_REACTION_EVENT = 'emy:local-reaction';
+const EMY_THINKING_REACTION_DELAY_MS = 900;
+const EMY_THINKING_REACTION_CHANCE = 0.55;
+const EMY_IDEA_REACTION_CHANCE = 0.7;
 const SCENE_VOICE_START_FALLBACK_MS = 1400;
 const SCENE_TYPEWRITER_MIN_SYNC_DELAY_MS = 18;
 const SCENE_TYPEWRITER_MAX_SYNC_DELAY_MS = 180;
@@ -4144,6 +4148,8 @@ export default function Home() {
   const sceneIdeaPoseTimeoutRef = useRef(0);
   const sceneIdeaStartTimeoutRef = useRef(0);
   const sceneIdeaLeadTimeoutRef = useRef(0);
+  const sceneThinkingReactionTimeoutRef = useRef(0);
+  const sceneThinkingReactionPlayedRef = useRef(false);
   const responseStuckTimeoutRef = useRef(0);
   const sceneIntroTimersRef = useRef([]);
   const sceneIntroStartedRef = useRef(false);
@@ -6586,11 +6592,26 @@ useEffect(() => {
     const layoutHeight = Number(window.innerHeight || viewportHeight || 0);
     const keyboardGap = layoutHeight - viewportHeight;
 
+    const nextKeyboardOpen = keyboardGap > 120;
+    // Opening/closing the mobile keyboard changes visualViewport by hundreds
+    // of pixels. Do not feed those transient frames into the whole scene
+    // height; that was making the app look like it reloaded for ~1 second.
     setVisibleViewportHeight((prev) => {
+      if (nextKeyboardOpen) return prev;
       const nextHeight = Math.round(viewportHeight || layoutHeight || prev || 720);
       return Math.abs(prev - nextHeight) < 2 ? prev : nextHeight;
     });
-    setKeyboardOpen(keyboardGap > 120);
+    // Defer the "keyboard closed" state until Android has finished restoring
+    // the viewport. Otherwise every PNG-heavy scene branch reflows during the
+    // back-button animation and looks like it reloads.
+    if (nextKeyboardOpen) {
+      setKeyboardOpen(true);
+    } else {
+      window.clearTimeout(window.__emyKeyboardCloseTimer);
+      window.__emyKeyboardCloseTimer = window.setTimeout(() => {
+        setKeyboardOpen(false);
+      }, 180);
+    }
   };
 
   updateKeyboardState();
@@ -6603,6 +6624,7 @@ useEffect(() => {
     window.visualViewport?.removeEventListener?.('resize', updateKeyboardState);
     window.visualViewport?.removeEventListener?.('scroll', updateKeyboardState);
     window.removeEventListener('resize', updateKeyboardState);
+    window.clearTimeout(window.__emyKeyboardCloseTimer);
   };
 }, []);
 
@@ -6616,6 +6638,10 @@ useEffect(() => {
     const nextHeight = Math.ceil(rect.height || 96);
 
     setBottomBarHeight((prev) => {
+      // With the mobile keyboard open, the composer grows upward. Do not feed
+      // that temporary textarea height back into the scene/reply layout, or
+      // every new text line reserves another invisible strip over replies.
+      if (keyboardOpen) return prev;
       if (Math.abs(prev - nextHeight) < 2) return prev;
       suppressContentAutoScrollUntilRef.current = Date.now() + 360;
       return nextHeight;
@@ -6639,6 +6665,7 @@ useEffect(() => {
       const nextHeight = Math.ceil(rect.height || 96);
 
       setBottomBarHeight((prev) => {
+        if (keyboardOpen) return prev;
         if (Math.abs(prev - nextHeight) < 2) return prev;
         return nextHeight;
       });
@@ -9377,15 +9404,32 @@ const shouldRunSceneTypewriter =
   !isTyping &&
   !shouldHoldSceneResponseForReveal &&
   !activeAssistantVoiceInMascot;
-const activeAssistantVisibleText = shouldHoldSceneResponseForVoice
-  ? ''
-  : shouldRunSceneTypewriter
-    ? sceneVisibleAssistantText
+const activeAssistantVisibleText =
+  sceneResponseSequence.animate && !activeAssistantVoiceInMascot
+    ? shouldHoldSceneResponseForVoice
+      ? ''
+      : shouldRunSceneTypewriter
+        ? sceneVisibleAssistantText
+        : sceneVoiceStartedKey === activeAssistantSequenceKey
+          ? sceneVisibleAssistantText
+          : ''
     : activeAssistantSpeechText;
+const sceneAssistantTextProgress =
+  activeAssistantSpeechText.length > 0
+    ? Math.max(0, Math.min(1, activeAssistantVisibleText.length / activeAssistantSpeechText.length))
+    : 1;
+const sceneShouldStartReplyOptions =
+  shouldAnimateSceneResponse &&
+  activeAssistantMode === 'sparks' &&
+  !shouldHoldSceneResponseForReveal &&
+  !isTyping &&
+  sceneAssistantTextProgress >= 0.78;
 const sceneAssistantResponseInProgress =
   isTyping ||
   shouldHoldSceneResponseForReveal ||
-  (shouldRunSceneTypewriter && activeAssistantVisibleText.length < activeAssistantSpeechText.length);
+  (shouldRunSceneTypewriter &&
+    activeAssistantVisibleText.length < activeAssistantSpeechText.length &&
+    !sceneShouldStartReplyOptions);
 const emyScenePerformance = useEmyPerformance({
   behavior: activeAssistantBehavior,
   messageKey: activeAssistantSequenceKey,
@@ -9645,11 +9689,12 @@ const activeConversationHeight = activeConversationTurns.length === 0
   : sceneHasRightContextPanel
     ? `min(66dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
     : `min(48dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`;
+const sceneLayoutBottomBarHeight = keyboardOpen && sceneIsMobileLayout ? 40 : bottomBarHeight;
 const sceneActiveConversationBottomOffset = sceneActiveUsesHeadBoundary
-  ? `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + clamp(248px, 35dvh, 336px))`
+  ? `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + clamp(248px, 35dvh, 336px))`
   : sceneHistoryDesktopButtonVisible
-    ? `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 58px)`
-    : `calc(${bottomBarHeight}px + var(--emy-safe-bottom) + 16px)`;
+    ? `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + 58px)`
+    : `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + 16px)`;
 const sceneInitialActionsTopOffset = isSparksInitialEmptyState
   ? sceneInitialActionsDocked
     ? 0
@@ -9719,6 +9764,18 @@ const sceneHistorySurfaceVisible =
   verticalScreen === 'scene' &&
   (sceneHistoryExpanded || sceneHistoryExiting || sceneHistoryRevealProgress > 0.025);
 const sceneHistoryPreviewMessages = sceneExpandedMessages;
+const currentAssistantPresentationKey = activeAssistantSequenceKey;
+const currentAssistantVoiceStarted =
+  Boolean(currentAssistantPresentationKey) && sceneVoiceStartedKey === currentAssistantPresentationKey;
+const currentAssistantVoiceProgress = currentAssistantVoiceStarted && Number.isFinite(sceneVoiceProgress)
+  ? Math.max(0, Math.min(1, sceneVoiceProgress))
+  : 0;
+const currentAssistantOptionRevealCount = currentAssistantVoiceProgress >= 0.78
+  ? Math.min(
+      MAX_SCENE_SIDE_ACTIONS,
+      1 + Math.floor((currentAssistantVoiceProgress - 0.78) / 0.055)
+    )
+  : 0;
 const sceneHistorySurfaceOpacity = sceneHistoryExpanded || sceneHistoryExiting
   ? sceneHistoryExiting
     ? clampSceneHistoryProgress(sceneHistoryRevealProgress / 0.72)
@@ -10151,15 +10208,18 @@ useEffect(() => {
   }
 
   let intervalId;
+  const startDelay = sceneShouldStartReplyOptions ? 80 : 360;
+  const revealInterval = sceneShouldStartReplyOptions ? 170 : 150;
   const startTimer = setTimeout(() => {
+    setSceneRevealedActionCount((current) => Math.max(current, 1));
     intervalId = setInterval(() => {
       setSceneRevealedActionCount((current) => {
         const next = Math.min(current + 1, activeSceneActionTotal);
         if (next >= activeSceneActionTotal && intervalId) clearInterval(intervalId);
         return next;
       });
-    }, 130);
-  }, 520);
+    }, revealInterval);
+  }, startDelay);
 
   return () => {
     clearTimeout(startTimer);
@@ -10170,6 +10230,7 @@ useEffect(() => {
   activeSceneActionTotal,
   sceneAssistantResponseInProgress,
   sceneResponseSequence.animate,
+  sceneShouldStartReplyOptions,
 ]);
 
 useEffect(() => {
@@ -10285,6 +10346,9 @@ useEffect(() => {
       if (!cancelled) {
         clearSceneVoiceFallback();
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
+        window.dispatchEvent(new CustomEvent('emy:sparks-voice-sync', {
+          detail: { messageId: activeAssistantMessage?.id || '', started: true, progress: 0 },
+        }));
         setSceneVoiceDurationMs(Number.isFinite(durationMs) ? durationMs : 0);
         sceneVoiceProgressLastAtRef.current = 0;
         sceneVoiceProgressLastValueRef.current = 0;
@@ -10329,10 +10393,16 @@ useEffect(() => {
       sceneVoiceProgressLastAtRef.current = now;
       sceneVoiceProgressLastValueRef.current = nextProgress;
       setSceneVoiceProgress(nextProgress);
+      window.dispatchEvent(new CustomEvent('emy:sparks-voice-sync', {
+        detail: { messageId: activeAssistantMessage?.id || '', started: true, progress: nextProgress },
+      }));
     },
     onEnd: () => {
       if (!cancelled) {
         setSceneVoiceProgress(1);
+        window.dispatchEvent(new CustomEvent('emy:sparks-voice-sync', {
+          detail: { messageId: activeAssistantMessage?.id || '', started: true, progress: 1 },
+        }));
         clearSceneVoiceFallback();
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
@@ -10399,6 +10469,45 @@ const emySceneThinking =
   emySceneWaitingForAssistant || emyScenePreparingIdeaReveal;
 const emySceneConfused =
   emySceneWaitingForAssistant && isLikelyConfusingUserText(activeUserMessage?.content);
+
+useEffect(() => {
+  if (sceneThinkingReactionTimeoutRef.current) {
+    window.clearTimeout(sceneThinkingReactionTimeoutRef.current);
+    sceneThinkingReactionTimeoutRef.current = 0;
+  }
+
+  if (!emySceneWaitingForAssistant || voiceCallActive || emySceneVoiceSpeaking) {
+    sceneThinkingReactionPlayedRef.current = false;
+    return undefined;
+  }
+
+  sceneThinkingReactionPlayedRef.current = false;
+  sceneThinkingReactionTimeoutRef.current = window.setTimeout(() => {
+    sceneThinkingReactionTimeoutRef.current = 0;
+    if (sceneThinkingReactionPlayedRef.current || Math.random() > EMY_THINKING_REACTION_CHANCE) return;
+    sceneThinkingReactionPlayedRef.current = true;
+    window.dispatchEvent(new CustomEvent(EMY_LOCAL_REACTION_EVENT, {
+      detail: { category: 'thinking' },
+    }));
+  }, EMY_THINKING_REACTION_DELAY_MS);
+
+  return () => {
+    if (sceneThinkingReactionTimeoutRef.current) {
+      window.clearTimeout(sceneThinkingReactionTimeoutRef.current);
+      sceneThinkingReactionTimeoutRef.current = 0;
+    }
+  };
+}, [emySceneWaitingForAssistant, voiceCallActive, emySceneVoiceSpeaking]);
+
+useEffect(() => {
+  if (!emySceneIdeaPoseActive || voiceCallActive || emySceneVoiceSpeaking) return;
+  if (Math.random() > EMY_IDEA_REACTION_CHANCE) return;
+
+  window.dispatchEvent(new CustomEvent(EMY_LOCAL_REACTION_EVENT, {
+    detail: { category: 'idea' },
+  }));
+}, [emySceneIdeaPoseActive, voiceCallActive, emySceneVoiceSpeaking]);
+
 const manualAfternoonPose =
   emyDayState === 'afternoon'
     ? AFTERNOON_EMY_POSES[manualAfternoonPoseIndex]?.id || 'default'
@@ -11213,6 +11322,9 @@ return (
           opacity: isFullChatView && sceneIsMobileLayout ? 0 : 1,
           transition: 'opacity 160ms ease',
           isolation: 'isolate',
+          contain: sceneIsMobileLayout ? 'layout paint' : undefined,
+          willChange: sceneIsMobileLayout ? 'transform, opacity' : undefined,
+          transform: sceneIsMobileLayout ? 'translateZ(0)' : undefined,
         }}
       >
         <EmyDynamicDayBackground
@@ -11224,7 +11336,10 @@ return (
         <div
           className="absolute left-0 top-0 w-full md:hidden"
           style={{
-            height: '200dvh',
+            // Use the stable layout viewport for the mobile room. Dynamic vh
+            // follows every keyboard animation frame and causes the room to lag
+            // and then snap as if the scene reloaded.
+            height: '200vh',
             zIndex: 2,
             transform: sceneHistoryStackTransform,
             transition: sceneHistoryDragging
@@ -11236,7 +11351,7 @@ return (
           }}
         >
           <div
-            className="absolute left-0 top-[100dvh] h-[100dvh] w-full"
+            className="absolute left-0 top-[100vh] h-[100vh] w-full"
             style={{
               backgroundImage: `url(${emySceneBackground})`,
               backgroundSize: 'cover',
@@ -11282,7 +11397,11 @@ return (
           transition: sceneHistoryDragging || sceneHistoryExiting
             ? 'none'
             : 'opacity 220ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
-          willChange: sceneHistoryDragging ? 'transform, opacity' : undefined,
+          // Keep the composite layer alive on mobile so closing the keyboard
+          // does not tear down/re-rasterize all character PNG layers.
+          willChange: sceneIsMobileLayout ? 'transform, opacity' : (sceneHistoryDragging ? 'transform, opacity' : undefined),
+          contain: sceneIsMobileLayout ? 'layout paint' : undefined,
+          transformStyle: sceneIsMobileLayout ? 'preserve-3d' : undefined,
         }}
       >
           <div className="relative mx-auto h-full w-full max-w-[760px]">
@@ -11535,7 +11654,7 @@ return (
           {fullChatMessages.length > 0 && (
             <>
               {fullChatMessages.map((msg, i) => {
-                const isLatestMessage = false;
+                const isLatestMessage = i === fullChatMessages.length - 1 && msg?.role === 'assistant';
 
                 if (msg?.sparkActionLog) {
                   return (
@@ -11556,6 +11675,14 @@ return (
                     sceneMode={false}
                     hideSparksOptions={false}
                     fullChatMode={true}
+                    voiceSync={
+                      isLatestMessage
+                        ? {
+                            started: sceneVoiceStartedKey === activeAssistantSequenceKey,
+                            progress: sceneVoiceStartedKey === activeAssistantSequenceKey ? sceneVoiceProgress : null,
+                          }
+                        : null
+                    }
                   />
                 );
               })}
@@ -11878,7 +12005,19 @@ return (
                   </div>
                 ) : sceneHistoryPreviewMessages.map((msg, index) => {
                   const isUserMessage = msg?.role === 'user';
-                  const text = String(msg?.content || '').trim();
+                  const rawText = String(msg?.content || '').trim();
+                  const messagePresentationKey = String(
+                    msg?.id || msg?.messageId || msg?.created_at || ''
+                  );
+                  const isCurrentAssistantPresentation =
+                    !isUserMessage &&
+                    Boolean(currentAssistantPresentationKey) &&
+                    messagePresentationKey === currentAssistantPresentationKey;
+                  const text = isCurrentAssistantPresentation
+                    ? currentAssistantVoiceStarted
+                      ? rawText.slice(0, Math.ceil(rawText.length * currentAssistantVoiceProgress))
+                      : ''
+                    : rawText;
 
                   if (msg?.sparkActionLog) {
                     return (
@@ -11901,6 +12040,9 @@ return (
                   const isSparksMessage = !isUserMessage && (
                     msg?.mode === 'sparks' || sparkOptions.length > 0
                   );
+                  const visibleHistorySparkOptions = isCurrentAssistantPresentation
+                    ? sparkOptions.slice(0, currentAssistantOptionRevealCount)
+                    : sparkOptions;
 
                   if (!text && sparkOptions.length === 0) return null;
 
@@ -11924,7 +12066,7 @@ return (
                         )}
 
                         <div className="flex flex-col gap-2">
-                          {sparkOptions.map((option, optionIndex) => {
+                          {visibleHistorySparkOptions.map((option, optionIndex) => {
                             const optionKey = normalizeSparkOptionMarkKey(option.text);
                             const expandedOptionKey = `${msg?.id || index}-${optionKey || optionIndex}`;
                             const optionMark =
@@ -11936,9 +12078,12 @@ return (
                             const markIsUsed = optionMark?.type === 'used';
 
                             return (
-                              <div
+                              <motion.div
                                 key={`${optionKey || optionIndex}-${optionIndex}`}
                                 className="relative"
+                                initial={isCurrentAssistantPresentation ? { opacity: 0, y: -7, scale: 0.985 } : false}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                               >
                                 <div
                                   className="relative rounded-[17px] border-l-2 pr-11 text-[12px] font-medium leading-snug"
@@ -12189,7 +12334,7 @@ return (
                                     </motion.div>
                                   )}
                                 </AnimatePresence>
-                              </div>
+                              </motion.div>
                             );
                           })}
                         </div>
@@ -12540,8 +12685,10 @@ return (
                                   <TypewriterMessageText
                                     key={activeAssistantSequenceKey}
                                     text={
-                                      shouldHoldSceneResponseForVoice
-                                        ? ''
+                                      sceneResponseSequence.animate && !activeAssistantVoiceInMascot
+                                        ? sceneVoiceStartedKey === activeAssistantSequenceKey
+                                          ? getSceneSpeechText(turn.assistant)
+                                          : ''
                                         : getSceneSpeechText(turn.assistant)
                                     }
                                     sequenceKey={activeAssistantSequenceKey}
@@ -12582,9 +12729,12 @@ return (
                 gridColumn: sceneSidePanelGridColumn,
                 gridRow: sceneSidePanelGridRow,
                 alignSelf: sceneInitialActionsDocked ? 'end' : 'start',
-                height: sceneMobileReplyAreaClamped ? '100%' : undefined,
-                maxHeight: sceneMobileReplyAreaClamped ? '100%' : undefined,
-                boxSizing: sceneMobileReplyAreaClamped ? 'border-box' : undefined,
+                // Do not let the reply column inherit the full grid height while
+                // the mobile keyboard is open. That full-height transparent box
+                // is what gets clipped as the composer grows to 2+ lines.
+                height: sceneMobileReplyAreaClamped && !keyboardOpen ? '100%' : 'auto',
+                maxHeight: sceneMobileReplyAreaClamped && !keyboardOpen ? '100%' : 'none',
+                boxSizing: 'border-box',
                 paddingTop: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
                   ? 10
                   : activeConversationTurns.length === 0
@@ -12595,7 +12745,7 @@ return (
                   : sceneMobileReplyAreaClamped
                     ? 0
                     : 18,
-                overflowY: sceneMobileReplyAreaClamped ? 'hidden' : 'visible',
+                overflowY: sceneMobileReplyAreaClamped && !keyboardOpen ? 'hidden' : 'visible',
                 scrollbarWidth: 'none',
                 touchAction: 'pan-y',
                 width: '100%',
@@ -13872,7 +14022,6 @@ return (
                           // Reuse the chat's file picker without changing voice-call state.
                           window.dispatchEvent(new CustomEvent('emy:voice-call-file'));
                         }
-                        if (id === 'shortcuts') setTopMenuExpanded(true);
                         if (id === 'memory') setMenuOpen(true);
                       }}
                       className="flex h-10 w-10 items-center justify-center rounded-full"
@@ -13890,7 +14039,7 @@ return (
               )}
 
               {voiceCallOptionsOpen && (
-                <button
+                <motion.button
                   type="button"
                   aria-label="Voltar para digitar"
                   title="Voltar para digitar"
@@ -13913,8 +14062,10 @@ return (
                     width: voiceCallTypingTransition
                       ? (sceneIsMobileLayout ? 250 : 220)
                       : 40,
-                    // Stay beside the fixed +/X button, never in the centered call controls.
-                    right: sceneIsMobileLayout ? 66 : 72,
+                    // Anchor to the right edge beside the fixed +/X button.
+                    // Use the viewport edge on mobile; the centered overlay was previously
+                    // resolving this percentage against the call-control row.
+                    right: sceneIsMobileLayout ? 70 : 72,
                   }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   style={{
@@ -13925,7 +14076,7 @@ return (
                   }}
                 >
                   <Keyboard size={19} strokeWidth={2.2} />
-                </button>
+                </motion.button>
               )}
 
               <button

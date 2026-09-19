@@ -376,6 +376,10 @@ export default function EmyDynamicDayBackground({
         zIndex: 0,
         isolation: 'isolate',
         contain: 'paint',
+        // Mobile soft-keyboard animation changes the visual viewport. Keep the
+        // sky/weather canvas tied to the stable layout viewport, like the room.
+        height: isDesktop ? undefined : '100vh',
+        minHeight: isDesktop ? undefined : '100vh',
         transform: 'translateZ(0)',
       }}
     >

@@ -2203,32 +2203,8 @@ function SparksBar({
                   );
                 })}
 
-                <motion.button
-                  type="button"
-                  key="close-sparks-actions-panel"
-                  initial={{ opacity: 0, y: 10, scale: 0.88 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{
-                    delay: 0.08 + sparksAttachActions.length * 0.045,
-                    duration: 0.2,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  onClick={() => setPanelOpen(false)}
-              className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
-                  style={{
-                    background: 'transparent',
-                    color: '#C4B5FD',
-                    WebkitTapHighlightColor: 'transparent',
-                  }}
-                  aria-label="Recolher ações"
-                  title="Recolher ações"
-                >
-                  <Plus
-                    className="h-[20px] w-[20px]"
-                    strokeWidth={2.45}
-                    style={{ color: '#C4B5FD', transform: 'rotate(45deg)' }}
-                  />
-                </motion.button>
+                {/* The persistent +/X control closes this panel too.
+                    Rendering another X here caused a duplicate to fly upward. */}
             </div>
           </motion.div>
         )}
@@ -2521,12 +2497,13 @@ function AttachPanel({
   includeCamera = false,
   includeVoiceCall = false,
   hasSparksMemory = false,
+  sendOutsideInput = false,
 }) {
   const isMobile = useIsMobile() || getIsMobileViewport();
   const useVerticalLayout = true;
   const options = [
     { id: 'memory', icon: Brain, label: 'Memória' },
-    ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
+
     ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
     ...(includeVoiceCall ? [{ id: 'voice_call', icon: PhoneCall, label: 'Conversa por voz' }] : []),
@@ -2539,13 +2516,17 @@ function AttachPanel({
       exit={useVerticalLayout ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
       transition={{ duration: useVerticalLayout ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={useVerticalLayout
-        ? 'absolute bottom-0 right-0 z-40 w-auto flex-shrink-0'
+        ? 'absolute right-0 z-30 w-[40px] flex-shrink-0'
         : 'absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0'
       }
       style={{
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
+        // Anchor the whole options stack to the persistent +/X position.
+        // When +/X moves down because Send returns inside the composer,
+        // the options stack follows it by the exact same distance.
+        bottom: useVerticalLayout ? (sendOutsideInput ? 96 : 52) : undefined,
         transformOrigin: useVerticalLayout ? 'right bottom' : 'left bottom',
       }}
     >
@@ -2603,36 +2584,8 @@ function AttachPanel({
               </motion.button>
             );
           })}
-          <motion.button
-            type="button"
-            key="close-attach-panel"
-            initial={{ opacity: 0, y: 10, scale: 0.88 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{
-              delay: 0.08 + options.length * 0.045,
-              duration: 0.2,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            onClick={onClose}
-            className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none"
-            style={{
-              background: CHAT_MENU_BUBBLE_BACKGROUND,
-              border: CHAT_MENU_BUBBLE_BORDER,
-              boxShadow: CHAT_MENU_BUBBLE_SHADOW,
-              color: '#C4B5FD',
-              backdropFilter: 'blur(18px)',
-              WebkitBackdropFilter: 'blur(18px)',
-              WebkitTapHighlightColor: 'transparent',
-            }}
-            aria-label="Recolher atalhos"
-            title="Recolher atalhos"
-          >
-            <Plus
-              className="h-[20px] w-[20px]"
-              strokeWidth={2.45}
-              style={{ color: '#C4B5FD', transform: 'rotate(45deg)' }}
-            />
-          </motion.button>
+          {/* The persistent + button outside this panel becomes the X.
+              Do not render a second close button here. */}
         </div>
       ) : (
         <div className="flex flex-row items-center gap-2">
@@ -3148,10 +3101,20 @@ function NormalBar({
   const isMobile = useIsMobile() || getIsMobileViewport();
   const inputExpanded = !hideTextInput && (autoFocus || focused || hasText || attachedImage || pendingContextMode || attachInputExpandedLock);
   const inputFocusVisual = focused || attachInputExpandedLock;
+  // Move Send outside *before* wrapping to a second line. Once the internal
+  // button is removed, the textarea gains that width and can keep typing on
+  // the first line for a little longer.
+  const SEND_OUTSIDE_CHAR_THRESHOLD = isMobile ? 24 : 30;
+  const sendOutsideInput = !hideTextInput && hasTypedText && (
+    text.length >= SEND_OUTSIDE_CHAR_THRESHOLD || textareaHeight > 30
+  );
   const multilineInputActive = !hideTextInput && hasTypedText && textareaHeight > 30;
-  const compactInputWidth = inputExpanded
-    ? 'calc(100% - 48px)'
-    : 'min(175px, calc(100% - 48px))';
+  // Use explicit pixel targets on mobile. Animating between min()/calc()
+  // expressions briefly resolves against the wrong containing width in some
+  // mobile WebViews, which made the composer overshoot off-screen.
+  const compactInputWidth = isMobile
+    ? (inputExpanded ? 'calc(100vw - 116px)' : '175px')
+    : (inputExpanded ? 'calc(100% - 48px)' : 'min(175px, calc(100% - 48px))');
   const sendButtonClassName = `flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center ${multilineInputActive ? 'self-end' : 'self-center'}`;
   const sendButtonStyle = {
     background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
@@ -3221,9 +3184,12 @@ function NormalBar({
   };
 
   return (
-    <div className="relative w-full">
+    <div
+      className="pointer-events-none relative w-full"
+      style={{ zIndex: 20 }}
+    >
       <div
-        className="ml-[58px] mr-[18px] w-auto max-w-none px-0 pt-2 sm:ml-auto sm:mr-[24px] sm:w-[430px] sm:max-w-[calc(100%-120px)] sm:translate-x-0"
+        className="pointer-events-none ml-[58px] mr-[18px] w-auto max-w-none px-0 pt-2 sm:ml-auto sm:mr-[24px] sm:w-[430px] sm:max-w-[calc(100%-120px)] sm:translate-x-0"
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
           background: 'transparent',
@@ -3317,7 +3283,7 @@ function NormalBar({
           )}
         </AnimatePresence>
 
-        <div className={`relative flex justify-end gap-2 ${multilineInputActive ? 'items-stretch' : 'items-center'}`}>
+        <div className="pointer-events-none relative flex items-end justify-end gap-2">
           <AnimatePresence initial={false}>
             {attachOpen && (
               <AttachPanel
@@ -3330,6 +3296,7 @@ function NormalBar({
                 includeCamera={!isSparksSession}
                 includeVoiceCall={!hideTextInput && typeof onStartVoiceCall === 'function'}
                 hasSparksMemory={hasSparksMemory}
+                sendOutsideInput={sendOutsideInput}
               />
             )}
           </AnimatePresence>
@@ -3338,8 +3305,9 @@ function NormalBar({
           <motion.div
             animate={{
               width: compactInputWidth,
-              scale: inputFocusVisual ? 1.018 : inputExpanded ? 1.006 : 1,
-              y: inputFocusVisual ? -1 : 0,
+              height: multilineInputActive ? Math.max(48, textareaHeight + 8) : 40,
+              scale: 1,
+              y: 0,
               boxShadow: inputFocusVisual
                 ? '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)'
                 : '0 2px 16px rgba(0,0,0,0.26)',
@@ -3351,9 +3319,18 @@ function NormalBar({
               y: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
               boxShadow: { duration: 0.22 },
             }}
-            className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30 flex-shrink-0"
+            className="pointer-events-auto flex min-h-[40px] min-w-0 items-center rounded-[24px] px-2.5 relative z-30 flex-shrink-0"
             style={{
-              minHeight: multilineInputActive ? 76 : 40,
+              columnGap: multilineInputActive ? 0 : 8,
+              // Follow the real textarea height. The old fixed 76px made a
+              // two-line message look like a four-line composer.
+              // Let the textarea define the two-line height naturally; do not add
+              // an extra artificial line of vertical space.
+              // Height is derived only from the measured textarea. Keep one-line
+              // baseline at 40px; each real wrapped line adds only its actual
+              // 22px line-height plus the small shell padding.
+              height: multilineInputActive ? Math.max(48, textareaHeight + 8) : 40,
+              minHeight: multilineInputActive ? Math.max(48, textareaHeight + 8) : 40,
               background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
@@ -3432,14 +3409,14 @@ function NormalBar({
           />
 
           <AnimatePresence mode="wait" initial={false}>
-            {hasText ? (
+            {hasText && !sendOutsideInput ? (
               <motion.button
                 key="send"
                 layoutId={isMobile ? 'emy-chat-send-button' : undefined}
-                initial={{ opacity: 0, scale: 0.6, rotate: -20 }}
-                animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                exit={{ opacity: 0, scale: 0.6, rotate: 20 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                initial={false}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 1 }}
+                transition={{ layout: { duration: 0.24, ease: [0.16, 1, 0.3, 1] } }}
                 whileTap={{ scale: 0.82 }}
                 onClick={handleSend}
                 disabled={sendBlocked}
@@ -3554,7 +3531,53 @@ function NormalBar({
           </motion.div>
           )}
 
-          <AnimatePresence initial={false}>
+          <div
+            className="pointer-events-auto relative z-30 h-[88px] w-[40px] flex-shrink-0 self-end"
+            style={{ height: sendOutsideInput && multilineInputActive ? 88 : 40 }}
+          >
+            {!isResponding && (
+              <motion.button
+                type="button"
+                initial={false}
+                animate={{
+                  // One persistent +/X: above Send normally; when its menu opens,
+                  // move that same control one slot higher so the options can
+                  // stack directly beneath/above it without overlap.
+                  // Keep +/X in the same slot directly above Send. Opening
+                  // the menu must not move the control farther upward.
+                  y: sendOutsideInput ? -44 : 0,
+                }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                onClick={() => {
+                  if (pendingContextMode) {
+                    handleCancelPendingContext();
+                    return;
+                  }
+                  toggleAttachOpen();
+                }}
+                className="absolute bottom-0 left-0 z-40 flex h-[40px] w-[40px] items-center justify-center rounded-full focus:outline-none"
+                style={{
+                  background: pendingContextMode ? 'transparent' : CHAT_MENU_BUBBLE_BACKGROUND,
+                  border: pendingContextMode ? '1px solid transparent' : CHAT_MENU_BUBBLE_BORDER,
+                  boxShadow: pendingContextMode ? 'none' : CHAT_MENU_BUBBLE_SHADOW,
+                  color: '#F5F7FB',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
+                  WebkitTapHighlightColor: 'transparent',
+                  outline: 'none',
+                }}
+                aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+              >
+                <motion.span
+                  animate={{ rotate: pendingContextMode || attachOpen ? 45 : 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center justify-center"
+                >
+                  <Plus className="h-[18px] w-[18px]" strokeWidth={2.45} style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }} />
+                </motion.span>
+              </motion.button>
+            )}
+          <AnimatePresence initial={false} mode="popLayout">
             {isResponding ? (
               <motion.button
                 type="button"
@@ -3581,149 +3604,27 @@ function NormalBar({
                   style={{ color: '#FCA5A5', fill: '#FCA5A5' }}
                 />
               </motion.button>
-            ) : multilineInputActive ? (
-              <motion.div
-                key="mobile-multiline-actions"
-                initial={{ opacity: 0, x: 14, scale: 0.92 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 14, scale: 0.92 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-30 flex w-[40px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch"
+            ) : sendOutsideInput ? (
+              <motion.button
+                type="button"
+                key="mobile-send-outside"
+                layoutId="emy-chat-send-button"
+                initial={false}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ layout: { duration: 0.24, ease: [0.16, 1, 0.3, 1] } }}
+                whileTap={{ scale: 0.9 }}
+                onClick={handleSend}
+                disabled={sendBlocked}
+                className="absolute bottom-0 left-[2px] h-[36px] w-[36px] rounded-full flex items-center justify-center focus:outline-none"
+                style={{ ...sendButtonStyle, marginBottom: 0 }}
+                aria-label="Enviar mensagem"
               >
-                <div className="relative h-[40px] w-[40px] flex-shrink-0">
-                  <AnimatePresence initial={false}>
-                    {(!attachOpen || pendingContextMode) && (
-                      <motion.button
-                        type="button"
-                        key="mobile-multiline-attach-toggle"
-                        initial={{ opacity: 0, scale: 0.96 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.96 }}
-                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                        onClick={() => {
-                          if (pendingContextMode) {
-                            handleCancelPendingContext();
-                            return;
-                          }
-
-                          toggleAttachOpen();
-                        }}
-                        className="absolute inset-0 flex items-center justify-center rounded-full focus:outline-none"
-                        style={{
-                          background: pendingContextMode
-                            ? 'transparent'
-                            : CHAT_MENU_BUBBLE_BACKGROUND,
-                          border: pendingContextMode
-                            ? '1px solid transparent'
-                            : CHAT_MENU_BUBBLE_BORDER,
-                          boxShadow: pendingContextMode
-                            ? 'none'
-                            : CHAT_MENU_BUBBLE_SHADOW,
-                          color: '#F5F7FB',
-                          backdropFilter: 'blur(18px)',
-                          WebkitBackdropFilter: 'blur(18px)',
-                          WebkitTapHighlightColor: 'transparent',
-                          outline: 'none',
-                        }}
-                        aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
-                      >
-                        <motion.span
-                          animate={{ rotate: pendingContextMode || attachOpen ? 45 : 0 }}
-                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                          className="flex items-center justify-center"
-                        >
-                          <Plus
-                            className="h-[18px] w-[18px]"
-                            strokeWidth={2.45}
-                            style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
-                          />
-                        </motion.span>
-                      </motion.button>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <motion.button
-                  type="button"
-                  key="mobile-send-outside"
-                  layoutId="emy-chat-send-button"
-                  initial={{ opacity: 0, y: 8, scale: 0.82 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.82 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={handleSend}
-                  disabled={sendBlocked}
-                  className={`${sendButtonClassName} focus:outline-none`}
-                  style={sendButtonStyle}
-                  aria-label="Enviar mensagem"
-                >
-                  <Send
-                    className="h-[12px] w-[12px] text-white"
-                    style={{ marginLeft: 1 }}
-                  />
-                </motion.button>
-              </motion.div>
-            ) : (
-              <div
-                key="mobile-attach-slot"
-                className="relative z-30 h-[40px] w-[40px] flex-shrink-0"
-              >
-                <AnimatePresence initial={false}>
-                  {(!attachOpen || pendingContextMode) && (
-                    <motion.button
-                      type="button"
-                      key="mobile-attach-toggle"
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.96 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      onClick={() => {
-                        if (pendingContextMode) {
-                          handleCancelPendingContext();
-                          return;
-                        }
-
-                        toggleAttachOpen();
-                      }}
-                      disabled={false}
-                      className="absolute inset-0 flex items-center justify-center rounded-full focus:outline-none"
-                      style={{
-                        background: pendingContextMode
-                          ? 'transparent'
-                          : CHAT_MENU_BUBBLE_BACKGROUND,
-                        border: pendingContextMode
-                          ? '1px solid transparent'
-                          : CHAT_MENU_BUBBLE_BORDER,
-                        boxShadow: pendingContextMode
-                          ? 'none'
-                          : CHAT_MENU_BUBBLE_SHADOW,
-                        color: '#F5F7FB',
-                        backdropFilter: 'blur(18px)',
-                        WebkitBackdropFilter: 'blur(18px)',
-                        WebkitTapHighlightColor: 'transparent',
-                        outline: 'none',
-                        opacity: 1,
-                      }}
-                      aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
-                    >
-                      <motion.span
-                        animate={{ rotate: pendingContextMode || attachOpen ? 45 : 0 }}
-                        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                        className="flex items-center justify-center"
-                      >
-                        <Plus
-                          className="h-[18px] w-[18px]"
-                          strokeWidth={2.45}
-                          style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }}
-                        />
-                      </motion.span>
-                    </motion.button>
-                  )}
-                </AnimatePresence>
-              </div>
-            )}
+                <Send className="h-[14px] w-[14px] text-white" style={{ marginLeft: 1 }} />
+              </motion.button>
+            ) : null}
           </AnimatePresence>
+          </div>
         </div>
 
       </div>

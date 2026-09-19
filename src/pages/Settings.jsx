@@ -324,12 +324,22 @@ export default function Settings({ embedded = false, onClose } = {}) {
       });
       const conversations = Array.isArray(all) ? all : [];
 
-      const myConversations = conversations.filter(conversationBelongsToCurrentUser);
+      // The adapter already scopes this list to the authenticated user.
+      // Filtering again by legacy ownership fields skipped older conversations.
+      const myConversations = conversations.filter((conv) => Boolean(conv?.id));
 
-      for (const conv of myConversations) {
-        if (conv?.id) {
-          await emyApi.entities.Conversation.delete(conv.id);
-        }
+      await Promise.all(
+        myConversations.map((conv) => emyApi.entities.Conversation.delete(conv.id))
+      );
+
+      const remaining = await emyApi.entities.Conversation.list?.({
+        sort: '-updated_at',
+        userId: user.id,
+      });
+      const remainingCount = Array.isArray(remaining) ? remaining.length : 0;
+
+      if (remainingCount > 0) {
+        throw new Error('Ainda existem ' + remainingCount + ' conversas após a exclusão.');
       }
 
       alert(`${myConversations.length} conversas foram apagadas.`);
