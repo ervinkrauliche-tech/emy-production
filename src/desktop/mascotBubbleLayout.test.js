@@ -46,14 +46,14 @@ test('native window height converts logical pixels and never exceeds the monitor
 });
 
 
-test('inline send is budgeted before textarea measurement, without layout oscillation', () => {
+test('send stays visible and moves outside when the input needs full width', () => {
   const input = text => getMascotInputLayout(text, { measureText });
-  assert.deepEqual(input(''), { width: 124, showSend: true });
-  assert.deepEqual(input('a'.repeat(20)), { width: 266, showSend: true });
-  assert.deepEqual(input('a'.repeat(29)), { width: 356, showSend: true });
-  assert.deepEqual(input('a'.repeat(30)), { width: 360, showSend: false });
-  assert.deepEqual(input('a'.repeat(31)), { width: 360, showSend: false });
-  assert.deepEqual(input('a'.repeat(29)), { width: 356, showSend: true });
-  assert.deepEqual(input('Oi\nEmy'), { width: 124, showSend: false });
-  assert.deepEqual(input(''), { width: 124, showSend: true });
+  assert.deepEqual(input(''), { width: 124, showSend: true, sendExternal: false });
+  assert.deepEqual(input('a'.repeat(20)), { width: 266, showSend: true, sendExternal: false });
+  assert.deepEqual(input('a'.repeat(29)), { width: 356, showSend: true, sendExternal: false });
+  assert.deepEqual(input('a'.repeat(30)), { width: 360, showSend: true, sendExternal: true });
+  assert.deepEqual(input('a'.repeat(31)), { width: 360, showSend: true, sendExternal: true });
+  assert.deepEqual(input('a'.repeat(29)), { width: 356, showSend: true, sendExternal: false });
+  assert.deepEqual(input('Oi\nEmy'), { width: 124, showSend: true, sendExternal: true });
+  assert.deepEqual(input(''), { width: 124, showSend: true, sendExternal: false });
 });

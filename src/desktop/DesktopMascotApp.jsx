@@ -22,6 +22,8 @@ import {
   DESKTOP_MASCOT_VOICE_PREVIEW_EVENT,
   DESKTOP_MASCOT_LIVE_TURN_EVENT,
   DESKTOP_MASCOT_PUSH_ASSISTANT_EVENT,
+  DESKTOP_MASCOT_PUSH_USER_EVENT,
+  DESKTOP_MASCOT_BROADCAST_CHANNEL,
   sendQuestionThroughMainApp,
 } from '@/desktop/desktopMascotEvents';
 import { useMascotMicrophone } from './useMascotMicrophone';
@@ -178,6 +180,31 @@ function getMascotTypewriterSyncDelay(text = '', revealDurationMs = 0) {
     MASCOT_TYPEWRITER_MAX_SYNC_DELAY_MS,
     Math.max(MASCOT_TYPEWRITER_MIN_SYNC_DELAY_MS, targetDuration / totalWeight),
   );
+}
+
+function getMascotTextForPlaybackProgress(text = '', rawProgress = 0) {
+  const safeText = String(text || '');
+  if (!safeText) return '';
+
+  const progress = Math.max(0, Math.min(1, Number(rawProgress) || 0));
+  if (progress >= 1) return safeText;
+
+  const totalWeight = safeText.split('').reduce((sum, char, index) => (
+    sum + getMascotTypewriterWeight(char, safeText[index + 1] || '')
+  ), 0);
+  const targetWeight = totalWeight * progress;
+  let weight = 0;
+  let length = 0;
+
+  while (length < safeText.length && weight < targetWeight) {
+    weight += getMascotTypewriterWeight(
+      safeText[length],
+      safeText[length + 1] || '',
+    );
+    length += 1;
+  }
+
+  return safeText.slice(0, length);
 }
 
 function getMascotTypewriterDelay(char = '', nextChar = '', syncDelayMs = null) {
@@ -346,6 +373,8 @@ function DesktopMascotInner() {
   const [api, setApi] = useState(null);
   const [state, setState] = useState('passive');
   const [question, setQuestion] = useState('');
+  const [inputOverlayOpen, setInputOverlayOpen] = useState(false);
+  const [inputOverlayHeight, setInputOverlayHeight] = useState(38);
   const [answer, setAnswer] = useState('');
   const [displayedAnswer, setDisplayedAnswer] = useState('');
   const [error, setError] = useState('');
@@ -365,8 +394,17 @@ function DesktopMascotInner() {
   const [voiceUserActive, setVoiceUserActive] = useState(false);
   const [voiceAssistantBubble, setVoiceAssistantBubble] = useState('');
   const [voiceSyncAssistantId, setVoiceSyncAssistantId] = useState('');
+  const [mainChatSyncActive, setMainChatSyncActive] = useState(false);
   const [bubbleViewportWidth, setBubbleViewportWidth] = useState(() => window.innerWidth || 700);
+  const stateRef = useRef(state);
+  const voiceFinishedRef = useRef(voiceFinished);
+  const inputOverlayOpenRef = useRef(inputOverlayOpen);
+  const queuedTypedQuestionsRef = useRef([]);
+  stateRef.current = state;
+  voiceFinishedRef.current = voiceFinished;
+  inputOverlayOpenRef.current = inputOverlayOpen;
   const inputRef = useRef(null);
+  const inputOverlayRef = useRef(null);
   const answerRef = useRef(null);
   const rootRef = useRef(null);
   const lastIgnoreCursorRef = useRef(null);
@@ -397,6 +435,7 @@ function DesktopMascotInner() {
   const researchAnswerPendingRef = useRef(false);
   const resumeLiveAfterResearchRef = useRef(false);
   const pushedChatAnswerPendingRef = useRef(false);
+  const mirroredMainChatIdsRef = useRef(new Set());
   const resumeLiveAfterPushedChatRef = useRef(false);
   const inspectScreenRef = useRef(null);
   const researchRequestRef = useRef(null);
@@ -442,6 +481,13 @@ function DesktopMascotInner() {
   }, [api, displayedAnswer, state, voiceFinished]);
   const handleMicrophoneSpeechStart = useCallback(() => {
     if (interruptAckActiveRef.current) return;
+
+    // Do not interrupt Emy on raw microphone activity alone. Her own speaker
+    // output can leak into the mic and trigger speech-start. Wait for an actual
+    // transcript; handleLiveTranscript already rejects Emy's own echo before
+    // allowing a real user barge-in.
+    if (state === 'answer' && !voiceFinished) return;
+
     setMicrophoneError('');
     if (voiceUserFadeTimerRef.current) {
       window.clearTimeout(voiceUserFadeTimerRef.current);
@@ -491,7 +537,7 @@ function DesktopMascotInner() {
     setAnswer('');
     setState('passive');
     window.setTimeout(() => { bargeInRef.current = false; }, 500);
-  }, [api, displayedAnswer, interruptAckActive, state, voiceFinished]);
+  }, [api, displayedAnswer, interruptAckActive, isSpeakingAnswer, state, voiceFinished]);
   const emitLiveTurn = useCallback((role, turn, final = false, cancelled = false) => {
     const text = String(turn?.text || '').trim();
     const turnId = String(turn?.turnId || '').trim();
@@ -590,9 +636,14 @@ function DesktopMascotInner() {
 
   const liveVoice = useMascotLiveVoice({
     messages,
-    instructions: 'Mantenha a identidade da Emy: voz macia, próxima e brasileira; soe como uma amiga jovem-adulta falando perto, não como assistente genérica. Use emoção natural, pequenas risadas audíveis quando algo for engraçado, hm pensativo, suspiro leve ou surpresa curta quando fizer sentido, sem exagerar e sem descrever essas reações em palavras. Quando o usuário pedir para olhar, ver ou analisar a tela atual, nunca peça para apertar botão de compartilhar tela nem diga que ele precisa iniciar compartilhamento: o aplicativo faz a captura automaticamente; aguarde o fluxo de análise da Emy.',
+    instructions: 'Mantenha a identidade da Emy: voz macia, próxima e brasileira; soe como uma amiga jovem-adulta falando perto, não como assistente genérica. Fale numa cadência calma e natural, aproximadamente 145 a 155 palavras por minuto. Não acelere respostas curtas, não atropele palavras e não comprima sílabas; deixe micro-pausas naturais entre orações. Use emoção natural, pequenas risadas audíveis quando algo for engraçado, hm pensativo, suspiro leve ou surpresa curta quando fizer sentido, sem exagerar e sem descrever essas reações em palavras. Quando o usuário pedir para olhar, ver ou analisar a tela atual, nunca peça para apertar botão de compartilhar tela nem diga que ele precisa iniciar compartilhamento: o aplicativo faz a captura automaticamente; aguarde o fluxo de análise da Emy.',
     onUserSpeechStart: () => {
       if (screenIntentPendingRef.current || researchIntentPendingRef.current || liveScreenInspectRef.current || screenAnswerPendingRef.current || liveResearchRef.current || researchAnswerPendingRef.current) return;
+
+      // Raw VAD can hear Emy's own speaker output. Never drop an active typed
+      // answer to passive on speech-start alone; wait for a real transcript.
+      if (state === 'answer' && !voiceFinished) return;
+
       setMicrophoneError('');
       if (voiceUserFadeTimerRef.current) window.clearTimeout(voiceUserFadeTimerRef.current);
       if (voiceFinished) setVoiceAssistantBubble('');
@@ -603,6 +654,17 @@ function DesktopMascotInner() {
     },
     onUserTranscript: (turn) => {
       if (liveScreenInspectRef.current || screenAnswerPendingRef.current || liveResearchRef.current || researchAnswerPendingRef.current) return;
+
+      const liveText = String(turn?.text || '').trim();
+      if (
+        state === 'answer' &&
+        !voiceFinished &&
+        liveText &&
+        voiceTurnGuardRef.current.isEcho(liveText)
+      ) {
+        return;
+      }
+
       setVoiceUserActive(true);
       setVoiceUserBubble(turn.text);
       setVoiceUserBubbleFading(false);
@@ -730,6 +792,116 @@ function DesktopMascotInner() {
     });
   }, [voiceFinished]);
 
+  const mirrorMainChatUser = useCallback((payload = {}) => {
+    const text = String(payload?.text || '').trim();
+    if (!text) return false;
+
+    const rawId = String(payload?.messageId || `main_chat_user_${Date.now()}`);
+    const syncId = `user:${rawId}`;
+    if (mirroredMainChatIdsRef.current.has(syncId)) return false;
+
+    mirroredMainChatIdsRef.current.add(syncId);
+    if (mirroredMainChatIdsRef.current.size > 64) {
+      const oldest = mirroredMainChatIdsRef.current.values().next().value;
+      if (oldest) mirroredMainChatIdsRef.current.delete(oldest);
+    }
+
+    const wasLiveEnabled = Boolean(liveVoiceControlRef.current?.enabled);
+    resumeLiveAfterPushedChatRef.current =
+      resumeLiveAfterPushedChatRef.current || wasLiveEnabled;
+    if (wasLiveEnabled) {
+      liveVoiceControlRef.current?.interruptOutput?.();
+      void liveVoiceControlRef.current?.disable?.();
+    }
+
+    stopEmySpeech();
+    voiceTurnGuardRef.current.endAnswer();
+
+    setMessages((current) => [
+      ...current,
+      {
+        id: rawId,
+        role: 'user',
+        content: text,
+        mode: 'mind',
+        mainChatSync: true,
+        hasImage: Boolean(payload?.hasImage),
+      },
+    ].slice(-24));
+
+    setMainChatSyncActive(true);
+    setVoiceUserBubble(text);
+    setVoiceUserBubbleFading(false);
+    setVoiceUserActive(false);
+    setVoiceAssistantBubble('');
+    setVoiceSyncAssistantId('');
+    setResponseStopped(false);
+    setIsSpeakingAnswer(false);
+    setVoiceFinished(true);
+    setAnswer('');
+    setDisplayedAnswer('');
+    setQuestion('');
+    setInputOverlayOpen(false);
+    setState('processing');
+    return true;
+  }, []);
+
+  const mirrorMainChatResponse = useCallback((payload = {}) => {
+    const text = String(payload?.text || '').trim();
+    if (!text) return false;
+
+    const syncId = String(payload?.messageId || `main_chat_${Date.now()}`);
+    if (mirroredMainChatIdsRef.current.has(syncId)) return false;
+
+    mirroredMainChatIdsRef.current.add(syncId);
+    if (mirroredMainChatIdsRef.current.size > 64) {
+      const oldest = mirroredMainChatIdsRef.current.values().next().value;
+      if (oldest) mirroredMainChatIdsRef.current.delete(oldest);
+    }
+
+    const userText = String(payload?.userText || '').trim();
+    setMessages((current) => {
+      const next = [...current];
+      if (userText) {
+        next.push({ id: `${syncId}_user`, role: 'user', content: userText, mode: 'mind', mainChatSync: true });
+      }
+      next.push({ id: syncId, role: 'assistant', content: text, mode: payload?.mode || 'mind', mainChatSync: true });
+      return next.slice(-24);
+    });
+
+    pushedChatAnswerPendingRef.current = false;
+    setMainChatSyncActive(false);
+    setVoiceUserBubble('');
+    setVoiceUserBubbleFading(false);
+    setResponseStopped(false);
+    setIsSpeakingAnswer(false);
+    setVoiceFinished(true);
+    setAnswer('');
+    setDisplayedAnswer(text);
+    setVoiceAssistantBubble(text);
+    setState('answer');
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!api?.eventApi?.listen) return undefined;
+    let disposed = false;
+    let unlisten = null;
+
+    api.eventApi.listen(DESKTOP_MASCOT_PUSH_USER_EVENT, (event) => {
+      if (disposed) return;
+      mirrorMainChatUser(event?.payload || {});
+    }).then((cleanup) => {
+      unlisten = cleanup;
+      if (disposed) cleanup();
+    }).catch(() => {});
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [api, mirrorMainChatUser]);
+
   useEffect(() => {
     if (!api?.eventApi?.listen) return undefined;
     let disposed = false;
@@ -740,17 +912,33 @@ function DesktopMascotInner() {
       const text = String(payload.text || '').trim();
       if (!text) return;
 
+      if (payload.syncOnly) {
+        mirrorMainChatResponse(payload);
+        return;
+      }
+
       void (async () => {
         const wasLiveEnabled = Boolean(liveVoiceControlRef.current?.enabled);
-        resumeLiveAfterPushedChatRef.current = wasLiveEnabled;
+        resumeLiveAfterPushedChatRef.current =
+          resumeLiveAfterPushedChatRef.current || wasLiveEnabled;
         if (wasLiveEnabled) {
           liveVoiceControlRef.current?.interruptOutput?.();
           await liveVoiceControlRef.current?.disable?.();
         }
         if (disposed) return;
 
-        const userText = String(payload.userText || '').trim();
+        const userText = payload.speakInMascot
+          ? ''
+          : String(payload.userText || '').trim();
         const syncId = String(payload.messageId || `main_chat_${Date.now()}`);
+
+        if (mirroredMainChatIdsRef.current.has(syncId)) return;
+        mirroredMainChatIdsRef.current.add(syncId);
+        if (mirroredMainChatIdsRef.current.size > 64) {
+          const oldest = mirroredMainChatIdsRef.current.values().next().value;
+          if (oldest) mirroredMainChatIdsRef.current.delete(oldest);
+        }
+
         setMessages((current) => {
           const next = [...current];
           if (userText) {
@@ -759,6 +947,10 @@ function DesktopMascotInner() {
           next.push({ id: syncId, role: 'assistant', content: text, mode: payload.mode || 'mind', mainChatSync: true });
           return next.slice(-24);
         });
+        setMainChatSyncActive(false);
+        setVoiceUserBubble('');
+        setVoiceUserBubbleFading(false);
+        setVoiceUserActive(false);
         setVoiceAssistantBubble('');
         setDisplayedAnswer('');
         setResponseStopped(false);
@@ -780,7 +972,30 @@ function DesktopMascotInner() {
       disposed = true;
       unlisten?.();
     };
-  }, [api]);
+  }, [api, mirrorMainChatResponse]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+
+    const channel = new BroadcastChannel(DESKTOP_MASCOT_BROADCAST_CHANNEL);
+    channel.onmessage = (event) => {
+      const payload = event?.data || {};
+      if (payload?.source !== 'main_chat') return;
+
+      if (payload?.kind === 'user') {
+        mirrorMainChatUser(payload);
+        return;
+      }
+
+      // Spoken assistant pushes are owned by the targeted Tauri event so the
+      // same answer cannot be mirrored first and then spoken a second time.
+      if (payload?.syncOnly) mirrorMainChatResponse(payload);
+    };
+
+    return () => {
+      try { channel.close(); } catch {}
+    };
+  }, [mirrorMainChatResponse, mirrorMainChatUser]);
 
   const legacyMicrophone = useMascotMicrophone({
     api,
@@ -793,10 +1008,20 @@ function DesktopMascotInner() {
   });
   const microphone = liveVoiceFallback ? legacyMicrophone : liveVoice;
   const disableMicrophone = useCallback(async () => {
+    liveVoice.interruptOutput?.();
     await liveVoice.disable();
     await legacyMicrophone.disable();
+
     setLiveVoiceFallback(false);
-  }, [legacyMicrophone.disable, liveVoice.disable]);
+    voiceMutedRef.current = false;
+    setVoiceMuted(false);
+    liveVoice.setOutputMuted?.(false);
+    setVoiceUserActive(false);
+    setVoiceUserBubble('');
+    setVoiceUserBubbleFading(false);
+    setVoiceAssistantBubble('');
+    setMicrophoneError('');
+  }, [legacyMicrophone.disable, liveVoice.disable, liveVoice.interruptOutput]);
   const microphoneReconnecting = microphone.enabled && microphone.status === 'reconnecting';
   const microphoneNotice = microphoneError || (state !== 'input' ? error : '');
   const microphoneLabel = microphone.enabled
@@ -815,6 +1040,18 @@ function DesktopMascotInner() {
     }
     setMicrophoneError('');
     setError('');
+
+    // Voice mode owns audio exclusively. Stop any typed-answer playback and
+    // clear its visual speaking state before opening a Live session.
+    stopEmySpeech();
+    voiceTurnGuardRef.current.endAnswer();
+    setIsSpeakingAnswer(false);
+    setVoiceFinished(true);
+    setResponseStopped(false);
+    setAnswer('');
+    setDisplayedAnswer('');
+    setVoiceAssistantBubble('');
+
     if (state === 'input') setState('passive');
     if (liveVoiceFallback) {
       await legacyMicrophone.enable();
@@ -870,8 +1107,15 @@ function DesktopMascotInner() {
   }, []);
 
   const voiceBubbleMode = microphone.enabled && state !== 'input';
-  const visibleVoiceBubbles = voiceBubbleMode && Boolean(voiceAssistantBubble || voiceUserBubble);
-  const visiblePanel = state === 'input' || (!voiceBubbleMode && (
+  const mainChatUserBubbleMode = mainChatSyncActive && state !== 'input';
+  const visibleVoiceBubbles = (
+    voiceBubbleMode && Boolean(voiceAssistantBubble || voiceUserBubble)
+  ) || (
+    mainChatUserBubbleMode && Boolean(voiceUserBubble)
+  );
+  const visiblePanel = state === 'input' || (!voiceBubbleMode && !(
+    mainChatUserBubbleMode && state === 'processing'
+  ) && (
     state === 'processing' || state === 'answer' || Boolean(microphone.transcript.trim())
   ));
   const waitingForVoice = state === 'answer' && !displayedAnswer && !responseStopped;
@@ -889,6 +1133,11 @@ function DesktopMascotInner() {
   const adaptivePanelStyle = {
     width: `${adaptivePanelWidth}px`,
     left: `calc(50% - ${adaptivePanelWidth / 2}px)`,
+    ...(inputOverlayOpen && panelMode === 'answer'
+      ? {
+          bottom: `calc(${630 + inputOverlayHeight}px - var(--emy-mascot-bottom-extension, 0px))`,
+        }
+      : {}),
   };
   const answerVoicePose =
     voicePlan?.live2d?.poseState || getLive2DPoseForVoiceEmotion(voicePlan?.emotion);
@@ -941,21 +1190,49 @@ function DesktopMascotInner() {
     return request;
   }, [cancelPendingRequest]);
 
-  const openInput = useCallback(() => {
+  const openInput = useCallback(async () => {
+    const answerStillPlaying =
+      stateRef.current === 'answer' &&
+      !voiceFinishedRef.current;
+
+    if (answerStillPlaying) {
+      setError('');
+      setQuestion('');
+      setInputOverlayOpen(true);
+
+      if (openInputTimerRef.current) window.clearTimeout(openInputTimerRef.current);
+      openInputTimerRef.current = window.setTimeout(() => {
+        if (!inputRef.current) return;
+        adjustInputHeight('');
+        inputRef.current.focus();
+      }, 60);
+      return;
+    }
+
     cancelPendingRequest();
+    await disableMicrophone();
+
     setError('');
-    setAnswer('');
-    setDisplayedAnswer('');
-    setVoicePlan(null);
     setQuestion('');
+    setInputOverlayOpen(false);
+    setResponseStopped(false);
+
+    if (voiceFinishedRef.current) {
+      setAnswer('');
+      setDisplayedAnswer('');
+      setVoicePlan(null);
+      setIsSpeakingAnswer(false);
+    }
+
     setState('input');
+
     if (openInputTimerRef.current) window.clearTimeout(openInputTimerRef.current);
     openInputTimerRef.current = window.setTimeout(() => {
       if (!inputRef.current) return;
       adjustInputHeight('');
       inputRef.current.focus();
     }, 60);
-  }, [adjustInputHeight, cancelPendingRequest]);
+  }, [adjustInputHeight, cancelPendingRequest, disableMicrophone]);
 
   useEffect(() => {
     if (microphoneDefaultRef.current) return;
@@ -968,6 +1245,8 @@ function DesktopMascotInner() {
     voiceTurnGuardRef.current.endAnswer();
     setState('passive');
     setQuestion('');
+    setInputOverlayOpen(false);
+    setMainChatSyncActive(false);
     setAnswer('');
     setDisplayedAnswer('');
     setError('');
@@ -1023,8 +1302,32 @@ function DesktopMascotInner() {
   }, [cancelPendingRequest]);
 
   useLayoutEffect(() => {
-    if (state === 'input') adjustInputHeight();
-  }, [adjustInputHeight, question, state, adaptivePanelWidth]);
+    if (state === 'input' || inputOverlayOpen) adjustInputHeight();
+  }, [adjustInputHeight, question, state, adaptivePanelWidth, inputOverlayOpen]);
+
+  useLayoutEffect(() => {
+    if (!inputOverlayOpen || !inputOverlayRef.current) {
+      setInputOverlayHeight(38);
+      return undefined;
+    }
+
+    const panel = inputOverlayRef.current;
+    const syncHeight = () => {
+      const nextHeight = Math.max(38, Math.ceil(panel.getBoundingClientRect().height));
+      setInputOverlayHeight((current) => current === nextHeight ? current : nextHeight);
+    };
+
+    syncHeight();
+
+    if (typeof ResizeObserver === 'undefined') {
+      const timer = window.setInterval(syncHeight, 120);
+      return () => window.clearInterval(timer);
+    }
+
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [inputOverlayOpen, question, inputLayout.width]);
 
   useEffect(() => {
     const resizeBubble = () => setBubbleViewportWidth(window.innerWidth || 700);
@@ -1037,23 +1340,70 @@ function DesktopMascotInner() {
   }, [disableMicrophone, isAuthenticated]);
 
   useEffect(() => {
-    const onVisibility = () => {
-      if (document.hidden && state !== 'processing') disableMicrophone();
+    const stopHiddenMascotActivity = () => {
+      cancelPendingRequest();
+      queuedTypedQuestionsRef.current = [];
+      pushedChatAnswerPendingRef.current = false;
+      screenAnswerPendingRef.current = false;
+      researchAnswerPendingRef.current = false;
+      resumeLiveAfterPushedChatRef.current = false;
+      resumeLiveAfterScreenRef.current = false;
+      resumeLiveAfterResearchRef.current = false;
+
+      liveVoiceControlRef.current?.interruptOutput?.();
+      stopEmySpeech();
+      voiceTurnGuardRef.current.endAnswer();
+
+      if (answerTimerRef.current) {
+        window.clearTimeout(answerTimerRef.current);
+        answerTimerRef.current = 0;
+      }
+      if (openInputTimerRef.current) {
+        window.clearTimeout(openInputTimerRef.current);
+        openInputTimerRef.current = 0;
+      }
+
+      setIsSpeakingAnswer(false);
+      setVoiceFinished(true);
+      setResponseStopped(true);
+      setVoicePlan(null);
+      setVoiceSyncAssistantId('');
+      setVoiceAssistantBubble('');
+      setVoiceUserBubble('');
+      setVoiceUserBubbleFading(false);
+      setVoiceUserActive(false);
+      setAnswer('');
+      setDisplayedAnswer('');
+      setQuestion('');
+      setInputOverlayOpen(false);
+      setMainChatSyncActive(false);
+      setState('passive');
+      void disableMicrophone();
     };
+
+    const onVisibility = () => {
+      if (document.hidden) stopHiddenMascotActivity();
+    };
+
     document.addEventListener('visibilitychange', onVisibility);
+
     const unsubscribe = subscribeDesktopMascotPreferences((preferences) => {
-      if (!preferences.mascotEnabled) disableMicrophone();
+      if (!preferences.mascotEnabled) stopHiddenMascotActivity();
     });
-    // Native hide does not consistently cause a WebView visibilitychange event.
-    const timer = api && microphone.enabled ? window.setInterval(async () => {
-      if (state !== 'processing' && !(await api.getCurrentWindow().isVisible().catch(() => false))) disableMicrophone();
-    }, 500) : null;
+
+    // Native hide does not consistently cause a WebView visibilitychange event,
+    // so also stop every pending audio/timer when the actual mascot window hides.
+    const timer = api ? window.setInterval(async () => {
+      const visible = await api.getCurrentWindow().isVisible().catch(() => true);
+      if (!visible) stopHiddenMascotActivity();
+    }, 700) : null;
+
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       unsubscribe();
       if (timer) window.clearInterval(timer);
     };
-  }, [api, disableMicrophone, microphone.enabled, state]);
+  }, [api, cancelPendingRequest, disableMicrophone]);
 
   useEffect(() => {
     document.documentElement.classList.add('is-emy-desktop-mascot');
@@ -1262,6 +1612,7 @@ function DesktopMascotInner() {
     let fallbackTimer = 0;
     let startTimer = 0;
     let typeTimer = 0;
+    let voiceEndWatchdog = 0;
     let stopAudioReveal = null;
     let playbackFinished = false;
 
@@ -1281,8 +1632,77 @@ function DesktopMascotInner() {
       const closeDelay = Math.min(28000, Math.max(readingTime, voiceReadingTime));
 
       answerTimerRef.current = window.setTimeout(() => {
+        if (stateRef.current !== 'answer') return;
+        if (inputOverlayOpenRef.current) return;
         closeToPassive();
       }, closeDelay);
+    };
+
+    const clearVoiceEndWatchdog = () => {
+      if (!voiceEndWatchdog) return;
+      window.clearTimeout(voiceEndWatchdog);
+      voiceEndWatchdog = 0;
+    };
+
+    const armVoiceEndWatchdog = (audioElement, durationMs = 0) => {
+      clearVoiceEndWatchdog();
+      if (!audioElement) return;
+
+      const checkFinished = () => {
+        if (cancelled) return;
+
+        const mediaDuration = Number(audioElement.duration);
+        const mediaTime = Number(audioElement.currentTime);
+        const hasReachedEnd =
+          audioElement.ended ||
+          (
+            Number.isFinite(mediaDuration) &&
+            mediaDuration > 0 &&
+            Number.isFinite(mediaTime) &&
+            mediaTime >= Math.max(0, mediaDuration - 0.08)
+          );
+
+        if (hasReachedEnd) {
+          voiceTurnGuardRef.current.endAnswer();
+          playbackFinished = true;
+          setIsSpeakingAnswer(false);
+          setVoiceFinished(true);
+          voiceAudioRef.current = null;
+          clearVoiceEndWatchdog();
+          return;
+        }
+
+        voiceEndWatchdog = window.setTimeout(checkFinished, 500);
+      };
+
+      const initialDelay = Math.max(
+        1400,
+        (Number.isFinite(durationMs) ? durationMs : 0) + 900,
+      );
+      voiceEndWatchdog = window.setTimeout(checkFinished, initialDelay);
+    };
+
+    const armStreamingVoiceEndWatchdog = (durationMs = 0) => {
+      clearVoiceEndWatchdog();
+
+      const expectedMs = Number.isFinite(durationMs) && durationMs > 0
+        ? durationMs
+        : Math.max(1800, safeAnswer.length * 65);
+      const safetyDelay = Math.max(7000, expectedMs + 5000);
+
+      voiceEndWatchdog = window.setTimeout(() => {
+        if (cancelled || playbackFinished) return;
+
+        stopEmySpeech();
+        voiceTurnGuardRef.current.endAnswer();
+        playbackFinished = true;
+        setIsSpeakingAnswer(false);
+        setVoiceFinished(true);
+        voiceAudioRef.current = null;
+        setDisplayedAnswer(safeAnswer);
+        scheduleAutoClose(0);
+        clearVoiceEndWatchdog();
+      }, safetyDelay);
     };
 
     const clearRevealTimers = () => {
@@ -1357,11 +1777,9 @@ function DesktopMascotInner() {
     };
     revealWithoutVoiceRef.current = revealWithoutVoice;
 
-    fallbackTimer = window.setTimeout(() => {
-      // Cancel a late voice request before switching to text-only playback.
-      stopEmySpeech();
-      revealWithoutVoice();
-    }, MASCOT_VOICE_START_FALLBACK_MS);
+    // Keep the bubble in its waiting state until audio really begins.
+    // onError is responsible for revealing text when voice generation fails.
+    fallbackTimer = 0;
 
     if (voiceMutedRef.current) {
       revealWithoutVoice();
@@ -1376,7 +1794,7 @@ function DesktopMascotInner() {
       onVoicePlan: (nextVoicePlan) => {
         if (!cancelled) setVoicePlan(nextVoicePlan);
       },
-      onStart: ({ audioElement, durationMs, voicePlan: startedVoicePlan } = {}) => {
+      onStart: ({ audioElement, durationMs, streaming, voicePlan: startedVoicePlan } = {}) => {
         if (cancelled) return;
         if (startedVoicePlan) setVoicePlan(startedVoicePlan);
         const safeDurationMs = Number.isFinite(durationMs) ? durationMs : 0;
@@ -1392,18 +1810,78 @@ function DesktopMascotInner() {
           revealStarted = true;
           window.clearTimeout(fallbackTimer);
           fallbackTimer = 0;
+          armVoiceEndWatchdog(audioElement, safeDurationMs);
           stopAudioReveal = followMascotAudio({
             audio: audioElement,
             text: safeAnswer,
             onText: (text) => { if (!cancelled) setDisplayedAnswer(text); },
             reducedMotion: prefersMascotReducedMotion(),
           });
+        } else if (streaming) {
+          revealStarted = true;
+          setDisplayedAnswer('');
+          armStreamingVoiceEndWatchdog(safeDurationMs);
         } else {
           startReveal(safeDurationMs);
         }
       },
+      onProgress: ({
+        progress,
+        elapsedMs,
+        totalDurationMs,
+        audibleFinished,
+        streaming,
+      } = {}) => {
+        if (
+          cancelled ||
+          !streaming ||
+          !Number.isFinite(progress)
+        ) return;
+
+        revealStarted = true;
+
+        if (audibleFinished && progress < 0.999) {
+          // The voice has audibly ended even if the network stream is still
+          // settling. Never leave the last one or two words crawling behind.
+          setDisplayedAnswer(safeAnswer);
+          return;
+        }
+
+        if (progress >= 0.999) {
+          clearVoiceEndWatchdog();
+          voiceTurnGuardRef.current.endAnswer();
+          playbackFinished = true;
+          setIsSpeakingAnswer(false);
+          setVoiceFinished(true);
+          setDisplayedAnswer(safeAnswer);
+          if (!inputOverlayOpenRef.current && !answerTimerRef.current) {
+            scheduleAutoClose(0);
+          }
+          return;
+        }
+
+        if (prefersMascotReducedMotion()) return;
+
+        const visualLagMs = 180;
+        const laggedProgress = (
+          Number.isFinite(elapsedMs) &&
+          Number.isFinite(totalDurationMs) &&
+          totalDurationMs > 0
+        )
+          ? Math.max(0, Math.min(
+              progress,
+              (Math.max(0, elapsedMs - visualLagMs) / totalDurationMs),
+            ))
+          : Math.max(0, progress - 0.06);
+
+        const nextText = getMascotTextForPlaybackProgress(safeAnswer, laggedProgress);
+        setDisplayedAnswer((currentText) => (
+          nextText.length >= currentText.length ? nextText : currentText
+        ));
+      },
       onEnd: () => {
         if (cancelled) return;
+        clearVoiceEndWatchdog();
         voiceTurnGuardRef.current.endAnswer();
         playbackFinished = true;
         setIsSpeakingAnswer(false);
@@ -1420,6 +1898,7 @@ function DesktopMascotInner() {
       },
       onError: () => {
         if (cancelled) return;
+        clearVoiceEndWatchdog();
         voiceFailed = true;
         clearRevealTimers();
         revealStarted = false;
@@ -1432,6 +1911,7 @@ function DesktopMascotInner() {
       cancelled = true;
       voiceTurnGuardRef.current.endAnswer();
       if (fallbackTimer) window.clearTimeout(fallbackTimer);
+      clearVoiceEndWatchdog();
       clearRevealTimers();
       clearAutoClose();
       setIsSpeakingAnswer(false);
@@ -1440,7 +1920,7 @@ function DesktopMascotInner() {
       revealWithoutVoiceRef.current = null;
       stopEmySpeech();
     };
-  }, [answer, closeToPassive, responseStopped, state]);
+  }, [answer, closeToPassive, responseStopped]);
 
   useEffect(() => {
     if (state !== 'answer') return;
@@ -1672,12 +2152,25 @@ function DesktopMascotInner() {
         return { ok: true, screen: true };
       }
 
-      const syncedResult = await sendQuestionThroughMainApp(
-        api,
-        cleanQuestion,
-        null,
-        { requestId: request.id, signal },
-      );
+      let syncedResult = null;
+      try {
+        syncedResult = await sendQuestionThroughMainApp(
+          api,
+          cleanQuestion,
+          null,
+          { requestId: request.id, signal },
+        );
+      } catch (bridgeFailure) {
+        assertMascotRequestActive(signal);
+        const bridgeCode = String(bridgeFailure?.code || '');
+        if (!['main_chat_busy', 'main_chat_timeout', 'main_chat_failed'].includes(bridgeCode)) {
+          throw bridgeFailure;
+        }
+        console.warn('[emy-mascot] main app bridge unavailable; using direct backend', {
+          code: bridgeCode,
+          requestId: request.id,
+        });
+      }
       assertMascotRequestActive(signal);
       if (syncedResult?.answer) {
         const assistantMessage = {
@@ -1816,8 +2309,56 @@ function DesktopMascotInner() {
   researchRequestRef.current = runMascotResearch;
 
   const sendQuestion = useCallback(() => {
-    sendMascotMessage(question);
+    const text = String(question || '').trim();
+    if (!text) return;
+
+    const queuedTurn = {
+      text,
+      screen: isExplicitScreenRequest(text),
+    };
+
+    if (
+      !voiceFinishedRef.current ||
+      stateRef.current === 'processing' ||
+      Boolean(activeRequestRef.current)
+    ) {
+      queuedTypedQuestionsRef.current.push(queuedTurn);
+      setQuestion('');
+      setInputOverlayOpen(false);
+      return;
+    }
+
+    if (queuedTurn.screen) {
+      inspectScreenRef.current?.(text);
+      return;
+    }
+
+    sendMascotMessage(text);
   }, [question, sendMascotMessage]);
+
+  useEffect(() => {
+    if (
+      !voiceFinished ||
+      state === 'processing' ||
+      activeRequestRef.current ||
+      queuedTypedQuestionsRef.current.length === 0
+    ) {
+      return undefined;
+    }
+
+    const nextTurn = queuedTypedQuestionsRef.current.shift();
+    if (!nextTurn?.text) return undefined;
+
+    const timer = window.setTimeout(() => {
+      if (nextTurn.screen) {
+        inspectScreenRef.current?.(nextTurn.text);
+      } else {
+        sendMascotMessage(nextTurn.text);
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [sendMascotMessage, state, voiceFinished]);
 
   const inspectScreen = useCallback(async (spokenPrompt = MASCOT_SCREEN_PROMPT) => {
 
@@ -1932,6 +2473,11 @@ function DesktopMascotInner() {
   const handleInputKeyDown = (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
+      if (inputOverlayOpen) {
+        setInputOverlayOpen(false);
+        setQuestion('');
+        return;
+      }
       closeToPassive();
       return;
     }
@@ -1999,6 +2545,11 @@ function DesktopMascotInner() {
   const handleCharacterClick = (event) => {
     if (dragMovedRef.current || suppressNextClickRef.current || state === 'processing') return;
     if (!getMascotClickRegion(event, rootRef.current)) return;
+    if (inputOverlayOpen) {
+      setInputOverlayOpen(false);
+      setQuestion('');
+      return;
+    }
     if (state === 'input') {
       closeToPassive();
       return;
@@ -2019,7 +2570,7 @@ function DesktopMascotInner() {
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <AnimatePresence initial={false}>
-              {voiceAssistantBubble && (
+              {voiceBubbleMode && voiceAssistantBubble && (
                 <motion.div
                   key="assistant-voice-bubble"
                   className="emy-mascot-voice-bubble emy-mascot-voice-bubble--assistant"
@@ -2063,7 +2614,7 @@ function DesktopMascotInner() {
           <motion.div
             key="mascot-panel"
             data-mascot-interactive="true"
-            className={`emy-mascot-panel emy-mascot-panel--${panelPlacement} emy-mascot-panel--${panelMode}${microphone.enabled ? ' emy-mascot-panel--microphone-active' : ''}`}
+            className={`emy-mascot-panel emy-mascot-panel--${panelPlacement} emy-mascot-panel--${panelMode}${microphone.enabled ? ' emy-mascot-panel--microphone-active' : ''}${inputOverlayOpen && panelMode === 'answer' ? ' emy-mascot-panel--stacked-answer' : ''}`}
             initial={{ opacity: 0, y: 10, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.97 }}
@@ -2079,7 +2630,7 @@ function DesktopMascotInner() {
             )}
 
             {state === 'input' && (
-              <div className={`emy-mascot-input-wrapper${inputLayout.showSend ? ' emy-mascot-input-wrapper--with-send' : ''}`}>
+              <div className={`emy-mascot-input-wrapper${inputLayout.showSend ? ' emy-mascot-input-wrapper--with-send' : ''}${inputLayout.sendExternal ? ' emy-mascot-input-wrapper--send-external' : ''}`}>
                 <textarea
                   ref={inputRef}
                   value={question}
@@ -2119,6 +2670,50 @@ function DesktopMascotInner() {
               </p>
             )}
 
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {inputOverlayOpen && state === 'answer' && (
+          <motion.div
+            ref={inputOverlayRef}
+            key="mascot-input-overlay"
+            data-mascot-interactive="true"
+            className="emy-mascot-panel emy-mascot-panel--input emy-mascot-panel--input-overlay"
+            initial={{ opacity: 0, y: 8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            style={{
+              width: `${inputLayout.width}px`,
+              left: `calc(50% - ${inputLayout.width / 2}px)`,
+            }}
+          >
+            <div className={`emy-mascot-input-wrapper${inputLayout.showSend ? ' emy-mascot-input-wrapper--with-send' : ''}${inputLayout.sendExternal ? ' emy-mascot-input-wrapper--send-external' : ''}`}>
+              <textarea
+                ref={inputRef}
+                value={question}
+                onChange={handleQuestionChange}
+                onKeyDown={handleInputKeyDown}
+                placeholder="Digite..."
+                aria-label="Pergunte para a Emy"
+                rows={1}
+                className="emy-mascot-input"
+              />
+              {inputLayout.showSend && (
+                <button
+                  className="emy-mascot-send"
+                  type="button"
+                  aria-label="Enviar"
+                  disabled={!question.trim()}
+                  onClick={sendQuestion}
+                >
+                  <Send size={17} />
+                </button>
+              )}
+              {error && <p className="emy-mascot-error">{error}</p>}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -2186,7 +2781,7 @@ function DesktopMascotInner() {
             emyMode="mind"
             poseState={poseState}
             visualState={visualState}
-            speaking={isSpeakingAnswer}
+            speaking={isSpeakingAnswer && !voiceFinished}
             bodyInteractEnabled
             externalLookTarget={lookTarget}
             layoutModeOverride="mascotPreview"

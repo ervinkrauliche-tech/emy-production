@@ -2874,6 +2874,28 @@ let responseMode =
       setMessages(finalMessages);
       startAutoScroll();
 
+      // Surfaces such as the desktop mascot need the answer as soon as it is
+      // visible in chat. Persistence/title/cache work below must not keep them
+      // stuck in "processing" after the assistant message already exists.
+      if (typeof extraOptions?.onAssistantReady === 'function') {
+        try {
+          const readyResult = extraOptions.onAssistantReady({
+            userMessage,
+            assistantMessage: emyMessage,
+            finalMessages,
+            mode: responseMode,
+          });
+          Promise.resolve(readyResult).catch(() => {});
+        } catch {}
+      }
+
+      // The assistant answer already exists at this point. For surfaces that
+      // explicitly opt in (desktop mascot), release the generation lock now so
+      // the next turn can start while persistence/cache work continues.
+      if (extraOptions?.releaseOnAssistantReady) {
+        releaseRequest();
+      }
+
       const usage = data?.usage && typeof data.usage === 'object' ? data.usage : {};
       const updatedLocalUser = applyLocalDevPlanOverride(buildUserFromUsage(updatedUser, usage));
       if (!isRequestStillActive()) return;

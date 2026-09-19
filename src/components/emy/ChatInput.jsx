@@ -144,7 +144,7 @@ function IdeasBar({ onModeSelect, onOpenText, disabled, fileRef, cameraRef, onSt
   const isMobile = useIsMobile() || getIsMobileViewport();
   const actionItems = [
     ...ACTION_ITEMS,
-    ...(isMobile && typeof onStartVoiceCall === 'function'
+    ...(typeof onStartVoiceCall === 'function'
       ? [{ id: 'voice_call', label: 'Conversa por voz' }]
       : []),
   ];
@@ -1828,9 +1828,9 @@ function SparksBar({
 
   const hasText = text.trim().length > 0;
   const sparksInputExpanded = focused || hasText;
-  const sparksInputWidth = sparksInputExpanded
-    ? '100%'
-    : 'min(175px, calc(100% - 48px))';
+  const sparksInputWidth = isMobile
+    ? (sparksInputExpanded ? '100%' : 'min(175px, calc(100% - 48px))')
+    : (sparksInputExpanded ? 342 : 175);
 
   const closeAll = () => {
     setPanelOpen(false);
@@ -1923,7 +1923,7 @@ function SparksBar({
   const compactQuickActions = showQuickControls ? visibleQuickActions.slice(0, 3) : [];
   const sparksAttachActions = [
     { id: 'shortcuts', label: 'Atalhos', icon: Sparkles, onClick: showShortcutChips, tone: 'purple' },
-    ...(isMobile && typeof onStartVoiceCall === 'function'
+    ...(typeof onStartVoiceCall === 'function'
       ? [
           {
             id: 'voice_call',
@@ -1963,7 +1963,7 @@ function SparksBar({
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
             <div
-              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
+              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px] sm:translate-x-[18px]"
               style={{
                 minHeight: 44,
               }}
@@ -2118,7 +2118,7 @@ function SparksBar({
           whileTap={{ scale: 0.88 }}
           onClick={toggleSparksPanel}
           disabled={disabled}
-          className="absolute bottom-0 right-3 z-40 flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full"
+          className="absolute bottom-0 right-3 z-40 flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full sm:right-[-6px]"
           style={{
             background: panelOpen ? 'transparent' : CHAT_MENU_BUBBLE_BACKGROUND,
             border: panelOpen ? '1px solid transparent' : CHAT_MENU_BUBBLE_BORDER,
@@ -2147,7 +2147,7 @@ function SparksBar({
             animate={{ opacity: 1, y: 0, scaleY: 1 }}
             exit={{ opacity: 0, y: 10, scaleY: 0.78 }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-0 right-3 z-50 w-[40px]"
+            className="absolute bottom-0 right-3 z-50 w-[40px] sm:right-[-6px]"
             style={{ transformOrigin: 'right bottom' }}
           >
             <div
@@ -2242,7 +2242,7 @@ function SparksBar({
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
             <div
-              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
+              className="ml-[58px] mr-3 flex w-auto max-w-none items-center justify-end gap-2 px-0 pt-2 pr-[48px] sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px] sm:translate-x-[18px]"
               style={{
                 minHeight: 44,
               }}
@@ -2523,21 +2523,22 @@ function AttachPanel({
   hasSparksMemory = false,
 }) {
   const isMobile = useIsMobile() || getIsMobileViewport();
+  const useVerticalLayout = true;
   const options = [
     { id: 'memory', icon: Brain, label: 'Memória' },
     ...(includeSparksHome ? [{ id: 'sparks_home', icon: Sparkles, label: 'Atalhos' }] : []),
     ...(includeCamera ? [{ id: 'camera', icon: Camera, label: 'Câmera' }] : []),
     ...ATTACH_OPTIONS,
-    ...(isMobile && includeVoiceCall ? [{ id: 'voice_call', icon: PhoneCall, label: 'Conversa por voz' }] : []),
+    ...(includeVoiceCall ? [{ id: 'voice_call', icon: PhoneCall, label: 'Conversa por voz' }] : []),
   ];
 
   return (
     <motion.div
-      initial={isMobile ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 8, scale: 0.94 }}
-      animate={isMobile ? { opacity: 1, y: 0, scaleY: 1 } : { opacity: 1, x: 0, scale: 1 }}
-      exit={isMobile ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
-      transition={{ duration: isMobile ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className={isMobile
+      initial={useVerticalLayout ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 8, scale: 0.94 }}
+      animate={useVerticalLayout ? { opacity: 1, y: 0, scaleY: 1 } : { opacity: 1, x: 0, scale: 1 }}
+      exit={useVerticalLayout ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
+      transition={{ duration: useVerticalLayout ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className={useVerticalLayout
         ? 'absolute bottom-0 right-0 z-40 w-auto flex-shrink-0'
         : 'absolute bottom-full left-0 z-50 mb-2 w-auto flex-shrink-0'
       }
@@ -2545,18 +2546,16 @@ function AttachPanel({
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
-        transformOrigin: isMobile ? 'right bottom' : 'left bottom',
+        transformOrigin: useVerticalLayout ? 'right bottom' : 'left bottom',
       }}
     >
-      {isMobile ? (
+      {useVerticalLayout ? (
         <div
-          className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-0.5 overflow-hidden rounded-full px-1 py-1.5"
+          className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-2"
           style={{
-            background: CHAT_MENU_BUBBLE_BACKGROUND,
-            border: CHAT_MENU_BUBBLE_BORDER,
-            boxShadow: CHAT_MENU_BUBBLE_SHADOW,
-            backdropFilter: 'blur(18px)',
-            WebkitBackdropFilter: 'blur(18px)',
+            background: 'transparent',
+            border: 'none',
+            boxShadow: 'none',
           }}
         >
           {options.map((opt, i) => {
@@ -2576,10 +2575,14 @@ function AttachPanel({
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 onClick={() => onSelect(opt.id)}
-                className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
+                className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none"
                 style={{
-                  background: 'transparent',
+                  background: CHAT_MENU_BUBBLE_BACKGROUND,
+                  border: CHAT_MENU_BUBBLE_BORDER,
+                  boxShadow: CHAT_MENU_BUBBLE_SHADOW,
                   color: '#F1F2F6',
+                  backdropFilter: 'blur(18px)',
+                  WebkitBackdropFilter: 'blur(18px)',
                   WebkitTapHighlightColor: 'transparent',
                 }}
                 aria-label={opt.label}
@@ -2611,10 +2614,14 @@ function AttachPanel({
               ease: [0.22, 1, 0.36, 1],
             }}
             onClick={onClose}
-            className="flex h-[32px] w-[32px] items-center justify-center rounded-full focus:outline-none"
+            className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none"
             style={{
-              background: 'transparent',
+              background: CHAT_MENU_BUBBLE_BACKGROUND,
+              border: CHAT_MENU_BUBBLE_BORDER,
+              boxShadow: CHAT_MENU_BUBBLE_SHADOW,
               color: '#C4B5FD',
+              backdropFilter: 'blur(18px)',
+              WebkitBackdropFilter: 'blur(18px)',
               WebkitTapHighlightColor: 'transparent',
             }}
             aria-label="Recolher atalhos"
@@ -3141,15 +3148,16 @@ function NormalBar({
   const isMobile = useIsMobile() || getIsMobileViewport();
   const inputExpanded = !hideTextInput && (autoFocus || focused || hasText || attachedImage || pendingContextMode || attachInputExpandedLock);
   const inputFocusVisual = focused || attachInputExpandedLock;
-  const multilineInputActive = !hideTextInput && isMobile && hasTypedText && textareaHeight > 30;
-  const mobileInputWidth = inputExpanded
+  const multilineInputActive = !hideTextInput && hasTypedText && textareaHeight > 30;
+  const compactInputWidth = inputExpanded
     ? 'calc(100% - 48px)'
     : 'min(175px, calc(100% - 48px))';
-  const sendButtonClassName = 'flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center self-center';
+  const sendButtonClassName = `flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center ${multilineInputActive ? 'self-end' : 'self-center'}`;
   const sendButtonStyle = {
     background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
     boxShadow: '0 0 14px rgba(167,139,250,0.18)',
-    alignSelf: 'center',
+    alignSelf: multilineInputActive ? 'flex-end' : 'center',
+    marginBottom: multilineInputActive ? 1 : 0,
     opacity: sendBlocked ? 0.55 : 1,
   };
 
@@ -3215,7 +3223,7 @@ function NormalBar({
   return (
     <div className="relative w-full">
       <div
-        className="ml-[58px] mr-3 w-auto max-w-none px-0 pt-2 sm:mx-auto sm:w-[calc(100%-170px)] sm:max-w-[390px]"
+        className="ml-[58px] mr-[18px] w-auto max-w-none px-0 pt-2 sm:ml-auto sm:mr-[24px] sm:w-[430px] sm:max-w-[calc(100%-120px)] sm:translate-x-0"
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
           background: 'transparent',
@@ -3309,7 +3317,7 @@ function NormalBar({
           )}
         </AnimatePresence>
 
-        <div className={`relative flex justify-end gap-2 md:justify-start ${multilineInputActive ? 'items-stretch' : 'items-center'}`}>
+        <div className={`relative flex justify-end gap-2 ${multilineInputActive ? 'items-stretch' : 'items-center'}`}>
           <AnimatePresence initial={false}>
             {attachOpen && (
               <AttachPanel
@@ -3320,7 +3328,7 @@ function NormalBar({
                 }}
                 includeSparksHome={isSparksSession}
                 includeCamera={!isSparksSession}
-                includeVoiceCall={!hideTextInput && isMobile && typeof onStartVoiceCall === 'function'}
+                includeVoiceCall={!hideTextInput && typeof onStartVoiceCall === 'function'}
                 hasSparksMemory={hasSparksMemory}
               />
             )}
@@ -3329,9 +3337,9 @@ function NormalBar({
           {!hideTextInput && (
           <motion.div
             animate={{
-              ...(isMobile ? { width: mobileInputWidth } : {}),
-              scale: isMobile && inputFocusVisual ? 1.018 : isMobile && inputExpanded ? 1.006 : 1,
-              y: isMobile && inputFocusVisual ? -1 : 0,
+              width: compactInputWidth,
+              scale: inputFocusVisual ? 1.018 : inputExpanded ? 1.006 : 1,
+              y: inputFocusVisual ? -1 : 0,
               boxShadow: inputFocusVisual
                 ? '0 0 14px rgba(122,62,255,0.13), 0 6px 24px rgba(0,0,0,0.34)'
                 : '0 2px 16px rgba(0,0,0,0.26)',
@@ -3343,7 +3351,7 @@ function NormalBar({
               y: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
               boxShadow: { duration: 0.22 },
             }}
-            className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30 md:flex-1"
+            className="flex min-h-[40px] min-w-0 items-center gap-2 rounded-[24px] px-2.5 relative z-30 flex-shrink-0"
             style={{
               minHeight: multilineInputActive ? 76 : 40,
               background: 'rgba(17,19,26,0.90)',
@@ -3374,7 +3382,7 @@ function NormalBar({
             disabled={false}
             animate={attachOpen || pendingContextMode ? { rotate: pendingContextMode ? 0 : 45, backgroundColor: 'rgba(122,62,255,0.12)' } : { rotate: 0, backgroundColor: 'transparent' }}
             transition={{ duration: 0.22 }}
-            className="hidden flex-shrink-0 w-[28px] h-[28px] rounded-full md:flex items-center justify-center self-center"
+            className="hidden flex-shrink-0 w-[28px] h-[28px] rounded-full items-center justify-center self-center"
             aria-label={pendingContextMode ? 'Cancelar contexto' : 'Anexar'}
           >
             {pendingContextMode ? (
@@ -3424,7 +3432,7 @@ function NormalBar({
           />
 
           <AnimatePresence mode="wait" initial={false}>
-            {hasText && !multilineInputActive ? (
+            {hasText ? (
               <motion.button
                 key="send"
                 layoutId={isMobile ? 'emy-chat-send-button' : undefined}
@@ -3580,7 +3588,7 @@ function NormalBar({
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: 14, scale: 0.92 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-30 flex w-[40px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch md:hidden"
+                className="relative z-30 flex w-[40px] flex-shrink-0 flex-col items-center justify-between gap-2 self-stretch"
               >
                 <div className="relative h-[40px] w-[40px] flex-shrink-0">
                   <AnimatePresence initial={false}>
@@ -3620,7 +3628,7 @@ function NormalBar({
                         aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
                       >
                         <motion.span
-                          animate={{ rotate: pendingContextMode ? 45 : 0 }}
+                          animate={{ rotate: pendingContextMode || attachOpen ? 45 : 0 }}
                           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                           className="flex items-center justify-center"
                         >
@@ -3659,7 +3667,7 @@ function NormalBar({
             ) : (
               <div
                 key="mobile-attach-slot"
-                className="relative z-30 h-[40px] w-[40px] flex-shrink-0 md:hidden"
+                className="relative z-30 h-[40px] w-[40px] flex-shrink-0"
               >
                 <AnimatePresence initial={false}>
                   {(!attachOpen || pendingContextMode) && (
@@ -3700,7 +3708,7 @@ function NormalBar({
                       aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
                     >
                       <motion.span
-                        animate={{ rotate: pendingContextMode ? 45 : 0 }}
+                        animate={{ rotate: pendingContextMode || attachOpen ? 45 : 0 }}
                         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                         className="flex items-center justify-center"
                       >
@@ -3942,7 +3950,38 @@ export default function ChatInput({
       />
 
       <AnimatePresence mode="wait" initial={false}>
-        {!voiceCallCompactBar && !isResponding && ideas ? (
+        {voiceCallCompactBar ? (
+          <motion.div
+            key="voice-call-compact-bar"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <NormalBar
+              onSend={handleSendWithImage}
+              disabled={disabled}
+              disabledPlaceholder={disabledPlaceholder}
+              fileRef={fileRef}
+              cameraRef={cameraRef}
+              emyMode={emyMode}
+              isSparksSession={emyMode === 'sparks'}
+              onBackToSparks={handleBackToSparks}
+              attachedImage={attachedImage}
+              onClearImage={() => setAttachedImage(null)}
+              hasSparksMemory={hasSparksMemory}
+              memoryOpen={sparksMemoryOpen}
+              onToggleMemory={() => setSparksMemoryOpen((v) => !v)}
+              onFeatureAction={onFeatureAction}
+              targetGender={targetGender}
+              onTargetGenderChange={onTargetGenderChange}
+              relationshipType={relationshipType}
+              onRelationshipTypeChange={onRelationshipTypeChange}
+              onStartVoiceCall={onStartVoiceCall}
+              hideTextInput
+            />
+          </motion.div>
+        ) : !isResponding && ideas ? (
           <motion.div
             key="ideas-bar"
             initial={{ opacity: 0, y: 20 }}

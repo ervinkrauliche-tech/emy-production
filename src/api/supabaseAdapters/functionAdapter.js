@@ -283,9 +283,39 @@ async function invokeEmyVoice(payload = {}, options = {}) {
     throw buildFunctionError('emy-voice', error, data);
   }
 
+  const contentType = response.headers.get('content-type') || '';
+
   if (import.meta.env.DEV) {
     console.log('[emyVoice] status:', response.status);
-    console.log('[emyVoice] content-type:', response.headers.get('content-type'));
+    console.log('[emyVoice] content-type:', contentType);
+  }
+
+  if (contentType.includes('audio/pcm')) {
+    const metadata = {
+      sampleRate: Number(response.headers.get('x-emy-audio-rate')) || 24000,
+      durationMs: Number(response.headers.get('x-emy-audio-duration-ms')) || 0,
+      contentType,
+      provider: response.headers.get('x-emy-voice-provider') || 'openai',
+      model: response.headers.get('x-emy-voice-model') || '',
+      voice: response.headers.get('x-emy-voice') || '',
+    };
+
+    if (response.body?.getReader) {
+      return {
+        data: {
+          ...metadata,
+          audioStream: response.body,
+        },
+      };
+    }
+
+    const pcmBuffer = await response.arrayBuffer();
+    return {
+      data: {
+        ...metadata,
+        pcmBytes: new Uint8Array(pcmBuffer),
+      },
+    };
   }
 
   const audioBlob = await response.blob();
@@ -297,7 +327,7 @@ async function invokeEmyVoice(payload = {}, options = {}) {
   return {
     data: {
       audioBlob,
-      contentType: response.headers.get('content-type') || audioBlob.type || 'audio/mpeg',
+      contentType: contentType || audioBlob.type || 'audio/mpeg',
       provider: response.headers.get('x-emy-voice-provider') || 'openai',
       model: response.headers.get('x-emy-voice-model') || '',
       voice: response.headers.get('x-emy-voice') || '',

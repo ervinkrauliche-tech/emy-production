@@ -72,16 +72,13 @@ export function getStoredEmyDayWeatherOverride() {
 }
 
 export function getActiveEmyDate(date = new Date()) {
-  const timeOverride = getStoredEmyDayTimeOverride();
-  if (!timeOverride) return date;
-
-  const nextDate = new Date(date);
-  nextDate.setHours(timeOverride.hour, timeOverride.minute, 0, 0);
-  return nextDate;
+  // Production scene time always follows the device clock. Manual time overrides
+  // were only used by the old visual preview control.
+  return date;
 }
 
 export function getActiveEmyDayState(date = new Date()) {
-  return getStoredEmyDayStateOverride() || getEmyDayState(getActiveEmyDate(date));
+  return getEmyDayState(getActiveEmyDate(date));
 }
 
 export function getEmyDayPeriodProgress(date = new Date(), dayState = getEmyDayState(date)) {
@@ -103,7 +100,9 @@ export function getActiveEmyDaySnapshot(date = new Date()) {
   const dayState = getActiveEmyDayState(activeDate);
   const periodProgress = getEmyDayPeriodProgress(activeDate, dayState);
   const skyIndex = getEmyDaySkyIndex(periodProgress);
-  const weatherState = getStoredEmyDayWeatherOverride();
+  // The manual weather selector was a preview-only control. Keep the room in
+  // its neutral sky variant while sun/moon/day period follow the real clock.
+  const weatherState = 'normal';
   const minuteOfDay = getMinuteOfDay(activeDate);
 
   return {

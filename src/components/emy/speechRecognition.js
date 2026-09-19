@@ -27,7 +27,7 @@ export function getMicrophoneErrorMessage(errorName = '') {
   const normalized = String(errorName || '').toLowerCase();
 
   if (normalized.includes('insecurecontext')) {
-    return '';
+    return 'O modo de ligação precisa de uma conexão segura (HTTPS) para acessar o microfone.';
   }
 
   if (

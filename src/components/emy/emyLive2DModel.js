@@ -47,6 +47,27 @@ const EMY_V2_ACCESSORY_LAYERS = [
   'colar-mind.png',
 ];
 
+const EMY_V2_BORED_LAYERS = [
+  'noite-pose-entediada.png',
+  'noite-entediada-braco-apoiado-frente.png',
+  'noite-entediada-braco-apoiado-esq.png',
+  'noite-entediada-cabelo-atras.png',
+  'noite-entediada-franja-atras.png',
+  'noite-entediada-rosto.png',
+  'noite-entediada-sobrancelha-principal.png',
+  'noite-entediada-nariz.png',
+  'noite-entediada-olho-principal-esq-branco.png',
+  'noite-entediada-olho-principal-esq-cilios.png',
+  'noite-entediada-olho-principal-esq-iris.png',
+  'noite-entediada-olho-principal-dir-branco.png',
+  'noite-entediada-olho-principal-dir-cilios.png',
+  'noite-entediada-olho-principal-dir-iris.png',
+  'noite-entediada-boca-triste.png',
+  'noite-entediada-franja-frente.png',
+  'noite-entediada-franja-esq.png',
+  'noite-entediada-franja-dir.png',
+];
+
 const EMY_V2_HEAD_BLINK_ZONES = {
   mobile: {
     left: { left: 0.18, right: 0.43, top: 0.01, bottom: 0.18 },
@@ -327,18 +348,51 @@ export const emyLive2DModel = {
             frontLayers: ['noite-braco-tchau.png'],
           },
           bored: {
-            body: 'noite-pose-entediada.png',
-            frontLayers: [
-              'noite-entediada-braco-apoiado-esq.png',
-              'noite-entediada-braco-apoiado-frente.png',
+            // Dedicated ENTEDIADA.pngRemix assets. These are intentionally
+            // independent from the manhã/tarde/noite rig.
+            assetBasePath: '/emy/pngremix/emyreal/entediada',
+            body: 'pose.png',
+            backLayers: [
+              'cabelo-atras.png',
             ],
-            look: {
-              x: -0.12,
-              y: 0.2,
-            },
+            faceLayers: [
+              'rosto.png',
+              'sobrancelha-principal.png',
+              'nariz.png',
+              'olho-esq-branco.png',
+              'olho-esq-iris.png',
+              'olho-esq-cilios.png',
+              'olho-dir-branco.png',
+              'olho-dir-iris.png',
+              'olho-dir-cilios.png',
+              'boca-triste.png',
+            ],
+            // Hair/fringe stays in front of the face, but the arms are
+            // a separate top-most group so they can overlap the input capsule.
+            frontLayers: [
+              // Rear/top fringe closes the visible gap at the crown and must
+              // render above the face/body hair, while remaining below arms.
+              'franja-atras.png',
+              'franja.png',
+              // Left fringe stays behind the arms.
+              'franja-esq.png',
+            ],
+            armLayers: [
+              'braco-esq.png',
+              'braco-dir.png',
+            ],
+            topHairLayers: [
+              // Right fringe remains above the arms.
+              'franja-dir.png',
+            ],
+            sleepEyeLayers: [
+              'olho-fechado-esq.png',
+              'olho-fechado-dir.png',
+            ],
+            useOwnHead: true,
             alignment: {
-              x: -10,
-              y: 12,
+              x: 0,
+              y: 0,
             },
           },
         },
@@ -371,7 +425,8 @@ export const emyLive2DModel = {
       layers: {
         ...buildLayerConfig(EMY_V2_THINKING_LAYERS, { x: 1, y: -6 }),
         ...buildLayerConfig(EMY_V2_POSE_LAYERS, { x: 0, y: 0 }),
-        ...buildLayerConfig(EMY_V2_ACCESSORY_LAYERS, { x: 0, y: -14 }),
+                ...buildLayerConfig(EMY_V2_BORED_LAYERS, { x: 0, y: 0 }),
+...buildLayerConfig(EMY_V2_ACCESSORY_LAYERS, { x: 0, y: -14 }),
       },
     },
     layout: {
@@ -414,7 +469,7 @@ export const emyLive2DModel = {
       desktop: {
         left: 0.18,
         right: 0.82,
-        top: 0.18,
+        top: 0.34,
         bottom: 0.98,
       },
       mascotPreview: {

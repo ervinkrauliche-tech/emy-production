@@ -21,16 +21,26 @@ export function getMascotBubbleWidth(text = '', { mode = 'input', availableWidth
   return Math.ceil(Math.min(maxWidth, Math.max(minWidth, longestLine + 34)));
 }
 
-// Reserve the send button only while one line fits at the maximum width.
-// Decide before measuring textarea height, avoiding a show/hide/rewrap feedback loop.
+// Keep the send button visible at all times. While a short single line fits,
+// reserve space inside the bubble. Once the text needs the full bubble width
+// (or becomes multiline), move only the send button outside to the right.
 export function getMascotInputLayout(text = '', { availableWidth = 700, measureText = measureLine } = {}) {
   const value = String(text);
   const maxWidth = Math.max(44, Math.min(360, Number(availableWidth) - 40));
+  const hasExplicitLineBreak = /[\r\n]/.test(value);
   const longest = value.split(/\r?\n/).reduce((width, line) => Math.max(width, measureText(line)), 0);
-  const showSend = !/[\r\n]/.test(value) && longest + 66 <= maxWidth;
-  const width = longest + 66 > maxWidth ? maxWidth
-    : Math.min(maxWidth, Math.max(124, longest + (showSend ? 66 : 34)));
-  return { width: Math.ceil(width), showSend };
+  const sendExternal = hasExplicitLineBreak || longest + 66 > maxWidth;
+  const width = sendExternal
+    ? (hasExplicitLineBreak
+      ? Math.min(maxWidth, Math.max(124, longest + 34))
+      : maxWidth)
+    : Math.min(maxWidth, Math.max(124, longest + 66));
+
+  return {
+    width: Math.ceil(width),
+    showSend: true,
+    sendExternal,
+  };
 }
 
 export function getMascotWindowHeight(areaHeight, scaleFactor = 1, bottomExtension = 0) {

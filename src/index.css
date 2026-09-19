@@ -333,3 +333,12 @@ html.is-capacitor.is-android .emy-login-screen .emy-login-logo-mark {
     drop-shadow(0 0 22px rgba(122,62,255,0.12)) !important;
   will-change: transform, opacity;
 }
+
+@keyframes emyBoredSleepZ {
+  0%   { transform: translate3d(0, 12px, 0) scale(.58); opacity: 0; }
+  10%  { opacity: .35; }
+  22%  { opacity: 1; }
+  68%  { transform: translate3d(8px, -22px, 0) scale(1.02); opacity: .92; }
+  88%  { transform: translate3d(13px, -38px, 0) scale(1.18); opacity: .18; }
+  100% { transform: translate3d(16px, -48px, 0) scale(1.24); opacity: 0; }
+}

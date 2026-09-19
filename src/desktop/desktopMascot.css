@@ -123,6 +123,43 @@
   border-radius: 19px;
 }
 
+.emy-mascot-panel--input-overlay {
+  /* Keep the typing bubble in the normal above-head position. */
+  bottom: calc(620px - var(--emy-mascot-bottom-extension, 0px));
+  max-height: 64px;
+  z-index: 4;
+}
+
+.emy-mascot-panel--input {
+  color: #171305;
+  background: linear-gradient(135deg, rgba(238, 203, 61, 0.96), rgba(202, 157, 24, 0.94));
+  border-color: rgba(255, 236, 142, 0.3);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.26), 0 4px 18px rgba(212, 175, 55, 0.13);
+}
+
+.emy-mascot-panel--input::after {
+  display: none;
+}
+
+.emy-mascot-panel--input .emy-mascot-input {
+  color: #171305;
+}
+
+.emy-mascot-panel--input .emy-mascot-input::placeholder {
+  color: rgba(23, 19, 5, 0.58);
+}
+
+.emy-mascot-panel--input .emy-mascot-send {
+  color: #171305;
+  background: rgba(23, 19, 5, 0.12);
+  box-shadow: none;
+}
+
+.emy-mascot-panel--answer.emy-mascot-panel--stacked-answer {
+  /* Vertical position is measured from the real typing-bubble height in React. */
+  z-index: 5;
+}
+
 /* Microphone, stop and send controls live outside the text column. */
 
 .emy-mascot-voice-status {
@@ -262,6 +299,29 @@
 
 .emy-mascot-input::placeholder {
   color: rgba(226, 232, 240, 0.5);
+}
+
+.emy-mascot-input-wrapper--send-external .emy-mascot-send {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: auto;
+  bottom: 0;
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+  transform: none;
+  z-index: 7;
+  background: linear-gradient(135deg, #d7b52f, #f1d45d);
+  box-shadow: 0 8px 18px rgba(215, 181, 47, 0.3);
+}
+
+.emy-mascot-input-wrapper--send-external .emy-mascot-send svg {
+  width: 20px;
+  height: 20px;
+}
+
+.emy-mascot-input-wrapper--send-external .emy-mascot-send:active {
+  transform: scale(0.96);
 }
 
 .emy-mascot-send {

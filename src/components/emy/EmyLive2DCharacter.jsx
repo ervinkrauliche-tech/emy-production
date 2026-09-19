@@ -424,8 +424,13 @@ function isPointInsideHitArea(point, rect, area) {
 }
 
 const MOBILE_BODY_REACTION_ZONES = [
-  { left: 0.32, right: 0.68, top: 0.36, bottom: 0.55 },
-  { left: 0.2, right: 0.8, top: 0.55, bottom: 0.78 },
+  // Neck / shoulders / upper chest.
+  { left: 0.34, right: 0.66, top: 0.24, bottom: 0.40 },
+  // Chest / torso.
+  { left: 0.24, right: 0.76, top: 0.40, bottom: 0.58 },
+  // Waist / hips.
+  { left: 0.18, right: 0.82, top: 0.58, bottom: 0.78 },
+  // Lower visible body.
   { left: 0.14, right: 0.86, top: 0.78, bottom: 0.98 },
 ];
 
@@ -641,6 +646,7 @@ export default function EmyLive2DCharacter({
   emyMode = 'sparks',
   poseState = 'default',
   visualState = 'idle',
+  boredSleeping = false,
   bodyInteractEnabled = false,
   onBodyInteract = null,
   externalLookTarget = null,
@@ -758,27 +764,36 @@ export default function EmyLive2DCharacter({
   };
   const bodyLayer = poseConfig.body;
   const accessoryLayer = getPngRemixAccessoryLayer(pngRemix, renderedPoseState, emyMode);
+  const usePoseOwnHead = Boolean(poseConfig.useOwnHead);
   const pngRemixLayers = pngRemix?.enabled
     ? [
-      ...(pngRemix.layers?.back || []).map((layer) => ({ layer, visible: true })),
+      ...(usePoseOwnHead ? (poseConfig.backLayers || []) : (pngRemix.layers?.back || []))
+        .map((layer) => ({ layer, visible: true })),
       { layer: bodyLayer, visible: true, slot: 'body' },
       { layer: accessoryLayer, visible: true },
-      ...(pngRemix.layers?.face || []).map((layer) => ({ layer, visible: true })),
-      ...(pngRemix.layers?.eyesOpen || []).map((layer) => ({
+      ...(usePoseOwnHead ? (poseConfig.faceLayers || []) : (pngRemix.layers?.face || []))
+        .map((layer) => ({
+          layer,
+          visible: !(boredSleeping && /^olho-(?:esq|dir)-(?:branco|iris|cilios)\.png$/i.test(layer)),
+        })),
+      ...(boredSleeping ? (poseConfig.sleepEyeLayers || []).map((layer) => ({ layer, visible: true })) : []),
+      ...(!usePoseOwnHead ? (pngRemix.layers?.eyesOpen || []).map((layer) => ({
         layer,
         visible: isOpenEyeLayerVisible(layer, closedEyes),
-      })),
-      ...(pngRemix.layers?.eyesClosed || []).map((layer) => ({
+      })) : []),
+      ...(!usePoseOwnHead ? (pngRemix.layers?.eyesClosed || []).map((layer) => ({
         layer,
         visible: isClosedEyeLayerVisible(layer, closedEyes),
-      })),
-      ...Object.entries(mouthShapes).map(([shape, layer]) => ({
+      })) : []),
+      ...(!usePoseOwnHead ? Object.entries(mouthShapes).map(([shape, layer]) => ({
         layer,
         visible: shape === activeMouthShape,
-      })),
+      })) : []),
       ...(poseConfig.frontLayers || []).map((layer) => ({ layer, visible: true })),
-      ...(pngRemix.layers?.front || []).map((layer) => ({ layer, visible: true })),
+      ...(!usePoseOwnHead ? (pngRemix.layers?.front || []).map((layer) => ({ layer, visible: true })) : []),
       ...(poseConfig.overlayLayers || []).map((layer) => ({ layer, visible: true })),
+      ...(poseConfig.armLayers || []).map((layer) => ({ layer, visible: true })),
+      ...(poseConfig.topHairLayers || []).map((layer) => ({ layer, visible: true })),
     ].filter(({ layer }) => Boolean(layer))
     : [];
 
@@ -1913,17 +1928,29 @@ export default function EmyLive2DCharacter({
               hairPhysicsOffset,
               layoutMode,
             );
-            const idleMotionStyle = getLayerIdleMotionStyle(layer, layoutMode, index, visualState === 'sleepy');
+            const idleMotionStyle = poseConfig.useOwnHead
+              ? {}
+              : getLayerIdleMotionStyle(layer, layoutMode, index, visualState === 'sleepy');
             const layerMouseTransform = layoutMode === 'mobile' && playDragOffset.active
               ? undefined
               : mouseFollowTransform;
-            const layerTransform = [
-              fixedOffsetTransform,
-              alignmentTransform,
-              poseLayerOffsetTransform,
-              layerMouseTransform,
-              hairPhysicsTransform,
-            ].filter(Boolean).join(' ') || undefined;
+            const layerTransform = (
+              poseConfig.useOwnHead
+                ? [
+                    // ENTEDIADA is a separate PNGTuber Remix project whose
+                    // exported layers already share one 1024x2000 canvas.
+                    // Never reapply the normal model's per-layer offsets.
+                    alignmentTransform,
+                    poseLayerOffsetTransform,
+                  ]
+                : [
+                    fixedOffsetTransform,
+                    alignmentTransform,
+                    poseLayerOffsetTransform,
+                    layerMouseTransform,
+                    hairPhysicsTransform,
+                  ]
+            ).filter(Boolean).join(' ') || undefined;
 
             return (
               <span
@@ -1950,7 +1977,7 @@ export default function EmyLive2DCharacter({
                   alt=""
                   src={layoutMode === 'mascotPreview' && loadedMascotPose?.sources?.[layer]
                     ? loadedMascotPose.sources[layer]
-                    : `${pngRemix.basePath}/${layer}`}
+                    : `${poseConfig.assetBasePath || pngRemix.basePath}/${layer}`}
                   data-emy-layer={layer}
                   draggable="false"
                   loading="eager"
@@ -1968,6 +1995,9 @@ export default function EmyLive2DCharacter({
                     height: '100%',
                     objectFit: 'contain',
                     objectPosition: 'center bottom',
+                    // Some source PNGs contain opaque pixels at the canvas edge.
+                    // Keep the rendered layer clipped to the character viewport.
+                    clipPath: poseConfig.useOwnHead ? 'inset(1px 0 1px 0)' : undefined,
                     transformOrigin: 'center bottom',
                     pointerEvents: 'none',
                   userSelect: 'none',

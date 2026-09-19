@@ -6,6 +6,8 @@ export const DESKTOP_MASCOT_VOICE_PREVIEW_EVENT = 'emy:desktop-mascot-voice-prev
 export const DESKTOP_MASCOT_ASSISTANT_REVEAL_EVENT = 'emy:desktop-mascot-assistant-reveal';
 export const DESKTOP_MASCOT_LIVE_TURN_EVENT = 'emy:desktop-mascot-live-turn';
 export const DESKTOP_MASCOT_PUSH_ASSISTANT_EVENT = 'emy:desktop-mascot-push-assistant';
+export const DESKTOP_MASCOT_PUSH_USER_EVENT = 'emy:desktop-mascot-push-user';
+export const DESKTOP_MASCOT_BROADCAST_CHANNEL = 'emy-desktop-mascot-sync-v1';
 
 function waitForMascotEvent(api, eventName, requestId, timeoutMs, signal) {
   let settle;
