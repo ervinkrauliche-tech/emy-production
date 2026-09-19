@@ -13913,7 +13913,8 @@ return (
                     width: voiceCallTypingTransition
                       ? (sceneIsMobileLayout ? 250 : 220)
                       : 40,
-                    right: sceneIsMobileLayout ? 70 : 78,
+                    // Stay beside the fixed +/X button, never in the centered call controls.
+                    right: sceneIsMobileLayout ? 66 : 72,
                   }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   style={{
