@@ -181,6 +181,33 @@ export const emyLive2DModel = {
     enabled: true,
     basePath: '/emy/pngremix/emyreal/emy-v2',
     project: '/emy/pngremix/emyreal/emy-v2/projects/emy-tarde.pngRemix',
+    // One global bored pose for every time of day. It intentionally keeps the
+    // authored night/pajama outfit even when the current room is morning or afternoon.
+    globalPoses: {
+      bored: {
+        assetBasePath: '/emy/pngremix/emyreal/entediada',
+        body: 'pose.png',
+        backLayers: ['cabelo-atras.png'],
+        faceLayers: [
+          'rosto.png',
+          'sobrancelha-principal.png',
+          'nariz.png',
+          'olho-esq-branco.png',
+          'olho-esq-iris.png',
+          'olho-esq-cilios.png',
+          'olho-dir-branco.png',
+          'olho-dir-iris.png',
+          'olho-dir-cilios.png',
+          'boca-triste.png',
+        ],
+        frontLayers: ['franja-atras.png', 'franja.png', 'franja-esq.png'],
+        armLayers: ['braco-esq.png', 'braco-dir.png'],
+        topHairLayers: ['franja-dir.png'],
+        sleepEyeLayers: ['olho-fechado-esq.png', 'olho-fechado-dir.png'],
+        useOwnHead: true,
+        alignment: { x: 0, y: 0 },
+      },
+    },
     dayStates: {
       morning: {
         project: '/emy/pngremix/emyreal/emy-v2/projects/emy-manha.pngRemix',

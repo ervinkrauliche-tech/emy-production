@@ -167,7 +167,7 @@ const EMY_CHAT_LAYOUT = {
     transform: 'translate3d(clamp(-128px, -22vw, -74px), 0, 0) scale(0.86)',
     width: 'min(98vw, 440px)',
     height: 'clamp(410px, 72vh, 760px)',
-    bottom: 'calc(var(--emy-safe-bottom) + 58px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 38px)',
     messageLift: {
       withHistory: '1vh',
       withoutHistory: '-1vh',
@@ -9427,7 +9427,9 @@ const sceneShouldStartReplyOptions =
   activeAssistantMode === 'sparks' &&
   !shouldHoldSceneResponseForReveal &&
   !isTyping &&
-  sceneAssistantTextProgress >= 0.78;
+  sceneVoiceStartedKey === activeAssistantSequenceKey &&
+  Number.isFinite(Number(sceneVoiceProgress)) &&
+  Number(sceneVoiceProgress) >= 0.82;
 const sceneAssistantResponseInProgress =
   isTyping ||
   shouldHoldSceneResponseForReveal ||
@@ -9525,9 +9527,16 @@ const sceneCharacterLayout =
         ...baseSceneCharacterLayout,
         // Preserve the exact Remix pose proportions. Move the complete pose as
         // one unit only, until the authored forearms rest on the input capsule.
-        transform: `${baseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '82px' : '58px'}, 0)`,
+        transform: `${baseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '112px' : '78px'}, 0)`,
       }
-    : baseSceneCharacterLayout;
+    : sceneEmyFocusActive && sceneIsMobileLayout
+      ? {
+          ...baseSceneCharacterLayout,
+          // Focus mode keeps the same scale/x composition, but sits slightly
+          // lower so Emy's hair does not touch the conversation bubbles.
+          transform: `${baseSceneCharacterLayout.transform} translate3d(0, 52px, 0)`,
+        }
+      : baseSceneCharacterLayout;
 const sceneShouldReduceMotion = prefersReducedMotion();
 const sceneChatLayoutTransition = sceneShouldReduceMotion
   ? 'transform 80ms ease, opacity 120ms ease'
@@ -10215,8 +10224,19 @@ useEffect(() => {
     return undefined;
   }
 
-  // Reply buttons belong after Emy's message, never before or during its reveal.
-  if (sceneAssistantResponseInProgress) {
+  // Keep Sparks actions hidden until the actual audio playback reaches the
+  // final stretch. Text reveal is driven by the same playback progress.
+  if (
+    activeAssistantMode === 'sparks' &&
+    sceneResponseSequence.animate &&
+    !activeAssistantVoiceInMascot &&
+    !sceneShouldStartReplyOptions
+  ) {
+    setSceneRevealedActionCount(0);
+    return undefined;
+  }
+
+  if (sceneAssistantResponseInProgress && !sceneShouldStartReplyOptions) {
     setSceneRevealedActionCount(0);
     return undefined;
   }
@@ -10250,6 +10270,8 @@ useEffect(() => {
   };
 }, [
   activeAssistantSequenceKey,
+  activeAssistantMode,
+  activeAssistantVoiceInMascot,
   activeSceneActionTotal,
   sceneAssistantResponseInProgress,
   sceneResponseSequence.animate,
@@ -10582,7 +10604,9 @@ const emySceneReaction = resolveEmyReactionState({
     (!activeAssistantBehavior && activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
   confused: emySceneConfused,
   idea: emySceneIdeaPoseActive && !activeAssistantBehavior,
-  bored: sceneEmyBored && canUseSceneEmyFocus && Boolean(emyDayStateConfig.poses?.bored),
+  bored: sceneEmyBored && canUseSceneEmyFocus && Boolean(
+    emyLive2DModel.pngRemix?.globalPoses?.bored || emyDayStateConfig.poses?.bored
+  ),
   behaviorPose: sceneEmyBored ? 'default' : emyScenePerformance?.pose || '',
   introPose: isSparksInitialEmptyState && sceneIntroPoseActive
     ? sceneIntroMessage.pose || 'explaining'

@@ -539,12 +539,16 @@ function normalizePoseState(poseState) {
   return 'default';
 }
 
-function getPngRemixPoseConfig(dayStateConfig, poseState) {
+function getPngRemixPoseConfig(dayStateConfig, poseState, pngRemix = null) {
   const normalizedPose = normalizePoseState(poseState);
   const poses = dayStateConfig?.poses || {};
+  // The bored pose is a dedicated rig currently authored under the night
+  // state. Reuse that rig for morning/afternoon too instead of silently
+  // falling back to the current day's default body.
+  const sharedBoredPose = pngRemix?.globalPoses?.bored || pngRemix?.dayStates?.night?.poses?.bored;
 
   return (
-    poses[normalizedPose] ||
+    (normalizedPose === 'bored' ? sharedBoredPose : poses[normalizedPose]) ||
     poses.default ||
     {
       body: dayStateConfig?.body,
@@ -742,14 +746,14 @@ export default function EmyLive2DCharacter({
     playDragOffset,
   );
   const wholeBodyReactionTransform = getWholeBodyReactionTransform(bodyReaction);
-  const requestedPoseConfig = getPngRemixPoseConfig(dayStateConfig, poseState);
+  const requestedPoseConfig = getPngRemixPoseConfig(dayStateConfig, poseState, pngRemix);
   const renderedPoseState = layoutMode === 'mascotPreview'
     ? loadedMascotPose?.poseState || 'default'
     : poseState;
   const normalizedPoseState = normalizePoseState(renderedPoseState);
   const poseLookLocked = normalizedPoseState === 'thinking' || normalizedPoseState === 'idea';
   const poseConfig = layoutMode === 'mascotPreview'
-    ? loadedMascotPose?.config || getPngRemixPoseConfig(dayStateConfig, 'default')
+    ? loadedMascotPose?.config || getPngRemixPoseConfig(dayStateConfig, 'default', pngRemix)
     : requestedPoseConfig;
   const mouthShapes = getPngRemixMouthShapes(pngRemix);
   const activeMouthShape = speaking
