@@ -2997,8 +2997,18 @@ let responseMode =
           window.dispatchEvent(new CustomEvent('emy:user-updated', { detail: updatedLocalUser }));
         }
 
+        const errorPlan = String(updatedLocalUser?.plan || 'free').toLowerCase();
+        const errorDailyLimit = typeof getDailyLimit === 'function' ? Number(getDailyLimit(errorPlan)) : 0;
+        const errorMessagesToday = Number(updatedLocalUser?.messages_today || updatedLocalUser?.messagesToday || 0);
+        const errorCredits = Number(updatedLocalUser?.credits || 0);
+        const trulyOutOfUsage =
+          errorPlan !== 'deluxe' &&
+          errorDailyLimit > 0 &&
+          errorMessagesToday >= errorDailyLimit &&
+          errorCredits <= 0;
+
         pendingCreditMessageRef.current = null;
-        setLimitModalOpen(true);
+        if (trulyOutOfUsage) setLimitModalOpen(true);
         return {
           userMessage,
           assistantMessage: fallbackEmyMessage,

@@ -11826,9 +11826,10 @@ return (
       />
 
       <LimitReachedModal
-        isOpen={currentPlan !== 'deluxe' && limitModalOpen}
+        isOpen={usageInputBlocked && limitModalOpen}
         onClose={() => setLimitModalOpen(false)}
         onOpenSubscription={() => setSubscriptionOpen(true)}
+        onBuyCredits={() => setSubscriptionOpen(true)}
         credits={user?.credits || 0}
         plan={currentPlan}
         messagesToday={safeUsedToday}

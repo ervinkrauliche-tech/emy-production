@@ -1,8 +1,6 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, ArrowRight, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { createPageUrl } from '@/utils';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Clock3, Coins, Crown, X } from 'lucide-react';
 
 export default function LimitReachedModal({
   isOpen,
@@ -12,152 +10,103 @@ export default function LimitReachedModal({
   resetCountdown = '',
   onUseCredits,
   onOpenSubscription,
+  onBuyCredits,
 }) {
-  if (!isOpen) return null;
-
   const safeCredits = Number(credits || 0);
   const normalizedPlan = String(plan || 'free').toLowerCase();
   const hasCredits = safeCredits > 0;
-  const detailText =
-    normalizedPlan === 'free'
-      ? 'Voce usou suas mensagens gratis de hoje.'
-      : hasCredits
-        ? `Voce ainda tem ${safeCredits} credito${safeCredits === 1 ? '' : 's'} disponivel${safeCredits === 1 ? '' : 's'}.`
-        : 'Seus creditos acabaram.';
 
-  const plansButton = (
-    <motion.span
-      whileTap={{ scale: 0.97 }}
-      className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center gap-2"
-      style={{
-        background: 'linear-gradient(135deg, rgba(212,175,55,0.18), rgba(184,150,31,0.14))',
-        border: '1px solid rgba(212,175,55,0.28)',
-        color: '#D4AF37',
-      }}
-    >
-      Ver planos
-      <ArrowRight className="w-4 h-4" />
-    </motion.span>
-  );
+  const message = normalizedPlan === 'free'
+    ? 'Chegamos no limite de hoje. Eu volto a responder normalmente quando suas mensagens renovarem.'
+    : 'Chegamos no limite disponível agora. Quando renovar, a gente continua daqui.';
 
   return (
     <AnimatePresence>
-      <motion.div
-        className="fixed inset-0 z-50 flex items-end justify-center"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-      >
+      {isOpen && (
         <motion.div
-          className="absolute inset-0"
-          style={{ backgroundColor: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)' }}
-          onClick={onClose}
-        />
-
-        <motion.div
-          initial={{ y: 80, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 80, opacity: 0 }}
-          transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-          className="relative z-10 w-full max-w-md rounded-t-[28px] p-6 pb-10"
-          style={{
-            background: 'linear-gradient(160deg, #13151E 0%, #0F1115 100%)',
-            border: '1px solid rgba(212,175,55,0.2)',
-            borderBottom: 'none',
-            boxShadow: '0 -8px 40px rgba(0,0,0,0.6)',
-          }}
+          className="fixed inset-0 z-[90] pointer-events-none"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
         >
-          <button
-            onClick={onClose}
-            aria-label="Fechar aviso de limite"
-            className="absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center"
-            style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.985 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-auto absolute left-4 right-4 mx-auto max-w-[560px]"
+            style={{ top: 'calc(var(--emy-safe-top) + 250px)' }}
           >
-            <X className="w-4 h-4" style={{ color: '#5A6070' }} />
-          </button>
-
-          <div className="flex justify-center mb-4">
             <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center"
+              className="relative rounded-[26px] px-5 py-4"
               style={{
-                background: 'linear-gradient(135deg, rgba(212,175,55,0.2), rgba(212,175,55,0.08))',
-                border: '1.5px solid rgba(212,175,55,0.35)',
-                boxShadow: '0 0 28px rgba(212,175,55,0.15)',
+                background: 'linear-gradient(155deg, rgba(28,24,25,0.92), rgba(15,16,22,0.94))',
+                border: '1px solid rgba(255,255,255,0.10)',
+                boxShadow: '0 16px 42px rgba(0,0,0,0.42)',
+                backdropFilter: 'blur(20px)',
+                WebkitBackdropFilter: 'blur(20px)',
               }}
             >
-              <Zap className="w-7 h-7" style={{ color: '#D4AF37' }} />
-            </div>
-          </div>
-
-          <h2 className="text-[18px] font-bold text-white text-center mb-2">
-            Limite diario atingido
-          </h2>
-          <p className="text-[13px] text-center mb-6 leading-relaxed" style={{ color: '#8E95A8' }}>
-            {detailText} As mensagens renovam no proximo reset diario.
-            {resetCountdown ? ` Reset em ${resetCountdown}.` : ''}
-          </p>
-
-          <div className="flex flex-col gap-3">
-            {hasCredits && (
-              <motion.button
-                whileTap={{ scale: 0.97 }}
-                onClick={() => {
-                  onUseCredits?.();
-                  onClose();
-                }}
-                className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center gap-2"
-                style={{
-                  background: 'linear-gradient(135deg, #7A3EFF, #5B21B6)',
-                  color: '#fff',
-                  boxShadow: '0 4px 18px rgba(122,62,255,0.35)',
-                }}
-              >
-                <Zap className="w-4 h-4" />
-                Usar creditos ({safeCredits})
-              </motion.button>
-            )}
-
-            {typeof onOpenSubscription === 'function' ? (
               <button
                 type="button"
-                className="w-full text-left"
-                onClick={() => {
-                  onClose();
-                  onOpenSubscription();
-                }}
+                onClick={onClose}
+                aria-label="Fechar"
+                className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full"
+                style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.62)' }}
               >
-                {plansButton}
+                <X size={15} />
               </button>
-            ) : (
-              <Link to={createPageUrl('Subscription')} className="no-underline" onClick={onClose}>
-                {plansButton}
-              </Link>
-            )}
 
-            <Link to={createPageUrl('Subscription') + '?tab=credits'} className="no-underline" onClick={onClose}>
-              <motion.span
-                whileTap={{ scale: 0.97 }}
-                className="w-full py-3.5 rounded-2xl text-[14px] font-semibold flex items-center justify-center"
-                style={{
-                  background: 'rgba(255,255,255,0.045)',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                  color: '#E8EAF0',
-                }}
-              >
-                Comprar creditos
-              </motion.span>
-            </Link>
+              <div className="pr-9">
+                <div className="mb-1 text-[12px] font-semibold tracking-wide" style={{ color: '#D8B75A' }}>
+                  Emy
+                </div>
+                <p className="text-[15px] font-medium leading-relaxed text-white">{message}</p>
+                <div className="mt-2 flex items-center gap-1.5 text-[12px]" style={{ color: 'rgba(255,255,255,0.60)' }}>
+                  <Clock3 size={13} />
+                  {resetCountdown ? `Renova em ${resetCountdown}` : 'Renova no próximo reset diário'}
+                </div>
+              </div>
 
-            <button
-              onClick={onClose}
-              className="w-full py-3 text-[13px]"
-              style={{ color: '#5A6070' }}
-            >
-              Entendi
-            </button>
-          </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {hasCredits && (
+                  <motion.button
+                    whileTap={{ scale: 0.96 }}
+                    type="button"
+                    onClick={onUseCredits}
+                    className="flex h-10 items-center gap-2 rounded-full px-4 text-[12px] font-bold text-white"
+                    style={{ background: 'rgba(122,62,255,0.88)', border: '1px solid rgba(167,139,250,0.32)' }}
+                  >
+                    <Coins size={15} />
+                    Usar créditos ({safeCredits})
+                  </motion.button>
+                )}
+
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  type="button"
+                  onClick={onOpenSubscription}
+                  className="flex h-10 items-center gap-2 rounded-full px-4 text-[12px] font-bold"
+                  style={{ background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.28)', color: '#E4C764' }}
+                >
+                  <Crown size={15} />
+                  Ver planos
+                </motion.button>
+
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  type="button"
+                  onClick={onBuyCredits || onOpenSubscription}
+                  className="h-10 rounded-full px-4 text-[12px] font-semibold"
+                  style={{ background: 'rgba(255,255,255,0.055)', border: '1px solid rgba(255,255,255,0.10)', color: '#ECEEF5' }}
+                >
+                  Comprar créditos
+                </motion.button>
+              </div>
+            </div>
+          </motion.div>
         </motion.div>
-      </motion.div>
+      )}
     </AnimatePresence>
   );
 }
