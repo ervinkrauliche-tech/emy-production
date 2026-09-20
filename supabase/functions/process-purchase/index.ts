@@ -3,13 +3,17 @@ import { createClient } from 'npm:@supabase/supabase-js@2.99.3';
 const CREDIT_AMOUNTS: Record<string, number> = {
   emy_credits_50: 50,
   emy_credits_150: 150,
-  emy_credits_500: 500,
+  emy_credits_500_v2: 500,
 };
 
-const PLAN_MAP: Record<string, 'premium' | 'deluxe'> = {
-  emy_plus_monthly: 'premium',
-  emy_plus_yearly: 'premium',
+const PLAN_MAP: Record<string, 'plus' | 'premium' | 'deluxe'> = {
+  emy_plus: 'plus',
+  emy_premium: 'premium',
+  emy_deluxe: 'deluxe',
 };
+
+const GOOGLE_PLAY_PACKAGE_NAME = 'com.base69acd7590b31bc48d103fbcf.app';
+const GOOGLE_PLAY_SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -48,6 +52,64 @@ function isUnverifiedSandboxAllowed() {
   return Deno.env.get('ALLOW_UNVERIFIED_PURCHASES') === 'true' && !isProductionEnvironment();
 }
 
+function b64url(bytes: Uint8Array) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function encodeB64url(value: string) {
+  return b64url(new TextEncoder().encode(value));
+}
+
+function pkcs8FromPem(value: string) {
+  const pem = value.replace(/\\n/g, '\n');
+  const raw = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
+  const binary = atob(raw);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+async function getGooglePlayAccessToken() {
+  const account = JSON.parse(getRequiredEnv('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'));
+  const tokenUri = account.token_uri || 'https://oauth2.googleapis.com/token';
+  const now = Math.floor(Date.now() / 1000);
+  const header = encodeB64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claims = encodeB64url(JSON.stringify({
+    iss: account.client_email,
+    scope: GOOGLE_PLAY_SCOPE,
+    aud: tokenUri,
+    iat: now,
+    exp: now + 3600,
+  }));
+  const unsigned = header + '.' + claims;
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    pkcs8FromPem(account.private_key),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    key,
+    new TextEncoder().encode(unsigned),
+  );
+  const assertion = unsigned + '.' + b64url(new Uint8Array(signature));
+  const response = await fetch(tokenUri, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+  const data = await response.json();
+  if (!response.ok || !data?.access_token) throw new Error('Google Play OAuth failed');
+  return String(data.access_token);
+}
+
 async function sha256Hex(value: string) {
   if (!value) return '';
 
@@ -59,6 +121,45 @@ async function sha256Hex(value: string) {
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
+}
+
+async function validateGooglePlayPurchase(
+  purchaseType: string,
+  productId: string,
+  purchaseToken: string,
+) {
+  if (!purchaseToken) return { valid: false, reason: 'missing_purchase_token' };
+  const accessToken = await getGooglePlayAccessToken();
+  let url: string;
+
+  if (purchaseType === 'subscription') {
+    url = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
+      encodeURIComponent(GOOGLE_PLAY_PACKAGE_NAME) +
+      '/purchases/subscriptionsv2/tokens/' + encodeURIComponent(purchaseToken);
+  } else {
+    url = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
+      encodeURIComponent(GOOGLE_PLAY_PACKAGE_NAME) +
+      '/purchases/products/' + encodeURIComponent(productId) +
+      '/tokens/' + encodeURIComponent(purchaseToken);
+  }
+
+  const response = await fetch(url, {
+    headers: { Authorization: 'Bearer ' + accessToken },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) return { valid: false, reason: 'google_play_rejected', status: response.status };
+
+  if (purchaseType === 'subscription') {
+    const allowed = new Set([
+      'SUBSCRIPTION_STATE_ACTIVE',
+      'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
+    ]);
+    const items = Array.isArray(data?.lineItems) ? data.lineItems : [];
+    const productMatches = items.some((item: { productId?: string }) => item?.productId === productId);
+    return { valid: allowed.has(String(data?.subscriptionState || '')) && productMatches, data };
+  }
+
+  return { valid: Number(data?.purchaseState) === 0, data };
 }
 
 function buildSafePurchaseMetadata(body: Record<string, unknown>, providerTransactionHash: string) {
@@ -256,8 +357,8 @@ Deno.serve(async (req) => {
         );
       }
       nextPlan = plan;
-      creditsDelta = plan === 'premium' ? 250 : 0;
-      nextCredits = currentCredits + creditsDelta;
+      creditsDelta = 0;
+      nextCredits = currentCredits;
       profilePatch = {
         plan,
         credits: nextCredits,
@@ -271,32 +372,38 @@ Deno.serve(async (req) => {
       );
     }
 
+    let verifiedByGoogle = false;
+    if (!allowUnverified) {
+      const validation = await validateGooglePlayPurchase(
+        purchaseType,
+        productId,
+        providerTransactionId,
+      );
+      if (!validation.valid) {
+        return jsonResponse(
+          { success: false, error: 'Google Play purchase validation failed' },
+          402,
+        );
+      }
+      verifiedByGoogle = true;
+    }
+
     const purchasePayload = {
       user_id: authUser.id,
       purchase_type: purchaseType,
       product_id: productId || null,
       provider: body?.provider || 'google_play',
       provider_transaction_id: providerTransactionHash || null,
-      status: allowUnverified ? 'completed' : 'pending',
+      status: 'completed',
       credits_delta: creditsDelta,
       plan: nextPlan,
-      raw_payload: buildSafePurchaseMetadata(body, providerTransactionHash),
+      raw_payload: {
+        ...buildSafePurchaseMetadata(body, providerTransactionHash),
+        validation: verifiedByGoogle ? 'google_play_verified' : 'local_sandbox_unverified',
+      },
     };
 
     const purchase = await insertPurchase(supabase, purchasePayload);
-
-    if (!allowUnverified) {
-      return jsonResponse(
-        {
-          success: false,
-          error: 'Purchase validation is not configured',
-          details:
-            'Finalize Google Play Billing validation server-side before enabling profile credit/plan updates. ALLOW_UNVERIFIED_PURCHASES is restricted to non-production sandbox environments.',
-          purchase,
-        },
-        501,
-      );
-    }
 
     const { data: updatedProfile, error: updateError } = await supabase
       .from('profiles')

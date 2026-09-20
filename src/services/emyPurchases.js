@@ -4,19 +4,21 @@ import {
   isPlayBillingPlatform,
   purchasePlayCredits,
   purchasePlaySubscription,
+  finalizeValidatedPlayPurchase,
   queryPlayBillingProducts,
   restorePlayPurchases,
 } from '@/services/playBilling';
 
 export const SUBSCRIPTION_PRODUCT_IDS = Object.freeze({
-  monthly: 'emy_plus_monthly',
-  yearly: 'emy_plus_yearly',
+  plus: 'emy_plus',
+  premium: 'emy_premium',
+  deluxe: 'emy_deluxe',
 });
 
 export const CREDIT_PRODUCT_IDS = Object.freeze({
   credits50: 'emy_credits_50',
   credits150: 'emy_credits_150',
-  credits500: 'emy_credits_500',
+  credits500: 'emy_credits_500_v2',
 });
 
 const CANCELLED_PURCHASE_MESSAGE = 'Compra cancelada. Nenhuma cobrança foi feita.';
@@ -147,12 +149,14 @@ async function processPurchaseOnServer({ user, purchaseType, productId, purchase
 export async function buySubscription({ user, productId }) {
   try {
     const purchaseResult = await purchasePlaySubscription(productId);
-    return await processPurchaseOnServer({
+    const data = await processPurchaseOnServer({
       user,
       purchaseType: 'subscription',
       productId,
       purchaseResult,
     });
+    await finalizeValidatedPlayPurchase('subscription', purchaseResult);
+    return data;
   } catch (error) {
     throw new Error(normalizePurchaseError(error));
   }
@@ -161,12 +165,14 @@ export async function buySubscription({ user, productId }) {
 export async function buyCredits({ user, productId }) {
   try {
     const purchaseResult = await purchasePlayCredits(productId);
-    return await processPurchaseOnServer({
+    const data = await processPurchaseOnServer({
       user,
       purchaseType: 'credits',
       productId,
       purchaseResult,
     });
+    await finalizeValidatedPlayPurchase('credits', purchaseResult);
+    return data;
   } catch (error) {
     throw new Error(normalizePurchaseError(error));
   }

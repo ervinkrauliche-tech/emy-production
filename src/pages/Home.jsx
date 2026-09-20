@@ -4851,7 +4851,9 @@ export default function Home() {
 
   const getDailyLimit = useCallback((plan) => {
     if (plan === 'free') return 10;
-    if (plan === 'premium') return 200;
+    if (plan === 'plus') return 50;
+    if (plan === 'premium') return 120;
+    if (plan === 'deluxe') return 250;
     return 10;
   }, []);
 
@@ -5856,19 +5858,6 @@ const saveEditedTitle = useCallback(async () => {
   const credits = Number(user?.credits || 0);
   const usedToday = Number(user?.messages_today || 0);
   const dailyLimit = getDailyLimit(plan);
-  const isDeluxePlan = plan === 'deluxe';
-
-  if (isDeluxePlan) {
-    setShowCreditWarning(false);
-    setLimitModalOpen(false);
-
-    if (creditWarningTimeoutRef.current) {
-      clearTimeout(creditWarningTimeoutRef.current);
-    }
-
-    return;
-  }
-
   const isFreePlan = plan === 'free';
   const hasFreeMessagesLeft =
     isFreePlan &&
@@ -8824,7 +8813,6 @@ Se precisar de gancho, use abertura neutra de conversa.`
     : Infinity;
   const hasCreditsAvailable = Number(user?.credits || 0) > 0;
   const usageInputBlocked =
-    currentPlan !== 'deluxe' &&
     remainingDailyMessages <= 0 &&
     !hasCreditsAvailable;
   const limitInputPlaceholder = hasCreditsAvailable

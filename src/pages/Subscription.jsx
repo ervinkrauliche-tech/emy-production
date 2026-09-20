@@ -30,6 +30,17 @@ const PLAN_THEME = {
     button: 'rgba(255,255,255,0.055)',
     buttonText: '#8E95A8',
   },
+  plus: {
+    icon: Zap,
+    tone: 'Essencial',
+    accent: '#7DD3FC',
+    soft: 'rgba(56,189,248,0.09)',
+    soft2: 'rgba(56,189,248,0.03)',
+    border: 'rgba(125,211,252,0.22)',
+    glow: 'rgba(56,189,248,0.11)',
+    button: 'linear-gradient(135deg, rgba(14,165,233,0.82), rgba(2,132,199,0.94))',
+    buttonText: '#FFFFFF',
+  },
   premium: {
     icon: Zap,
     tone: 'Mais popular',
@@ -71,35 +82,56 @@ const PLANS = [
     ],
   },
   {
-    id: 'premium',
-    name: 'Emy Plus mensal',
+    id: 'plus',
+    name: 'Emy Plus',
     price: 'Carregando preço...',
-    period: '/mês',
-    highlight: 'Mais mensagens e recursos premium',
+    period: '/semana',
+    highlight: '50 mensagens por dia + voz da Emy',
+    badge: 'Essencial',
+    productId: SUBSCRIPTION_PRODUCT_IDS.plus,
+    features: [
+      '50 mensagens por dia',
+      'Voz da Emy nas respostas',
+      'Até 30 min de conversa por voz por mês',
+      'Respostas mais completas',
+      'Histórico completo',
+      'Projetos ilimitados',
+    ],
+  },
+  {
+    id: 'premium',
+    name: 'Emy Premium mensal',
+    price: 'Carregando preço...',
+    period: '/semana',
+    highlight: '50 mensagens por dia + voz da Emy',
     badge: 'Mais popular',
-    productId: SUBSCRIPTION_PRODUCT_IDS.monthly,
+    productId: SUBSCRIPTION_PRODUCT_IDS.premium,
     features: [
       'Análise avançada de mensagens',
       'Projetos ilimitados',
       'Histórico completo',
-      'Respostas prioritárias',
-      'Análise de padrões emocionais',
+      'Voz da Emy nas respostas',
+      'Até 90 min de conversa por voz por mês',
+      'Respostas mais completas',
+      'Memória e histórico ampliados',
       'Suporte prioritário',
     ],
   },
   {
     id: 'deluxe',
-    name: 'Emy Plus anual',
+    name: 'Emy Deluxe',
     price: 'Carregando preço...',
-    period: '/ano',
+    period: '/semana',
     highlight: 'Ilimitado + funções avançadas',
     badge: 'Avançado',
-    productId: SUBSCRIPTION_PRODUCT_IDS.yearly,
+    productId: SUBSCRIPTION_PRODUCT_IDS.deluxe,
     features: [
-      'Mensagens ilimitadas',
-      'Análise preditiva de relacionamentos',
-      'Modo de crise emocional 24h',
-      'Relatórios semanais personalizados',
+      '250 mensagens por dia',
+      'Voz da Emy nas respostas',
+      'Até 4 horas de conversa por voz por mês',
+      'Respostas detalhadas',
+      'Memória e histórico ampliados',
+      'Recursos avançados da Emy',
       'Integração com diário emocional',
       'Coach de comunicação avançado',
       'Acesso antecipado a novidades',
@@ -113,7 +145,7 @@ const CREDIT_PACKS = [
     credits: 50,
     name: '50 créditos Emy',
     price: 'Carregando preço...',
-    description: 'Para usar quando acabar o limite diário.',
+    description: '50 mensagens extras após o limite diário, com voz da Emy incluída.',
     badge: null,
   },
   {
@@ -121,7 +153,7 @@ const CREDIT_PACKS = [
     credits: 150,
     name: '150 créditos Emy',
     price: 'Carregando preço...',
-    description: 'Mais liberdade para continuar conversando.',
+    description: '150 mensagens extras após o limite diário, com voz da Emy incluída.',
     badge: null,
   },
   {
@@ -129,7 +161,7 @@ const CREDIT_PACKS = [
     credits: 500,
     name: '500 créditos Emy',
     price: 'Carregando preço...',
-    description: 'Pacote ideal para uso frequente.',
+    description: '500 mensagens extras após o limite diário, com voz da Emy incluída.',
     badge: 'Popular',
   },
 ];
@@ -137,6 +169,7 @@ const CREDIT_PACKS = [
 function normalizePlan(plan = 'free') {
   const value = String(plan || 'free').toLowerCase();
 
+  if (value === 'plus') return 'plus';
   if (value === 'premium') return 'premium';
   if (value === 'deluxe') return 'deluxe';
 

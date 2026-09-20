@@ -3,13 +3,14 @@ import { NativePurchases, PURCHASE_TYPE } from '@capgo/native-purchases';
 
 export const PLAY_BILLING_PRODUCTS = Object.freeze({
   subscriptions: Object.freeze({
-    monthly: 'emy_plus_monthly',
-    yearly: 'emy_plus_yearly',
+    plus: 'emy_plus',
+    premium: 'emy_premium',
+    deluxe: 'emy_deluxe',
   }),
   credits: Object.freeze({
     emy_credits_50: 'emy_credits_50',
     emy_credits_150: 'emy_credits_150',
-    emy_credits_500: 'emy_credits_500',
+    emy_credits_500_v2: 'emy_credits_500_v2',
   }),
 });
 
@@ -120,14 +121,28 @@ export async function purchasePlayCredits(productId) {
       productIdentifier: productId,
       productType: PURCHASE_TYPE.INAPP,
       quantity: 1,
+      // Keep ownership until our backend validates and grants the credits.
+      // After a successful grant, consumePurchase() allows buying the pack again.
       isConsumable: false,
-      // Credits are consumed only after server validation and an idempotent grant.
       autoAcknowledgePurchases: false,
     });
     return pendingServerValidation(transaction, { kind: 'credits', productId });
   } catch (error) {
     throw new PlayBillingError(getPlayBillingErrorMessage(error), error?.code, error);
   }
+}
+
+export async function finalizeValidatedPlayPurchase(purchaseType, purchaseResult) {
+  const transaction = purchaseResult?.transaction || purchaseResult?.purchase || purchaseResult;
+  const purchaseToken = String(transaction?.purchaseToken || transaction?.token || '').trim();
+  if (!purchaseToken || !isPlayBillingPlatform()) return;
+
+  if (purchaseType === 'credits') {
+    await NativePurchases.consumePurchase({ purchaseToken });
+    return;
+  }
+
+  await NativePurchases.acknowledgePurchase({ purchaseToken });
 }
 
 export async function restorePlayPurchases() {

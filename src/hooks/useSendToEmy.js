@@ -2327,7 +2327,6 @@ const isRequestStillActive = () => (
       ? Math.max(0, currentDailyLimit - Math.min(currentMessagesToday, currentDailyLimit))
       : Infinity;
     const isUsageBlocked =
-      currentPlan !== 'deluxe' &&
       remainingDailyMessages <= 0 &&
       currentCredits <= 0 &&
       !extraOptions.forceUseCredits;
