@@ -10,7 +10,7 @@ import {
   Eye,
   MessageSquare,
   MessagesSquare,
-  MoreVertical,
+  Trash2,
   Pencil,
   Search,
   SearchX,
@@ -282,28 +282,32 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
       <motion.div
         whileTap={{ scale: 0.985 }}
         whileHover={{ y: -1 }}
-        className="group relative flex items-center gap-3 overflow-hidden rounded-[24px] px-3.5 py-3"
+        className="group relative flex items-start gap-2.5 overflow-hidden rounded-[18px] px-3 py-3"
         style={{
           background:
-            'radial-gradient(circle at 0% 0%, rgba(122,62,255,0.075), transparent 34%), linear-gradient(135deg, rgba(25,28,37,0.82), rgba(11,13,19,0.88))',
+            'radial-gradient(ellipse at -8% -18%, rgba(212,175,55,0.30) 0%, rgba(212,175,55,0.13) 20%, rgba(212,175,55,0.045) 42%, transparent 70%), rgba(9,11,16,0.52)',
           border: editingMode
             ? '1px solid rgba(212,175,55,0.18)'
             : '1px solid rgba(255,255,255,0.065)',
-          boxShadow: editingMode
+          borderColor: editingMode ? 'rgba(212,175,55,0.20)' : 'rgba(255,255,255,0.065)',
+          legacyBoxShadow: editingMode
             ? '0 14px 28px rgba(0,0,0,0.22), 0 0 18px rgba(212,175,55,0.06)'
             : '0 12px 28px rgba(0,0,0,0.20)',
-          backdropFilter: 'blur(12px)',
+          boxShadow: 'none',
+          backdropFilter: 'none',
           WebkitBackdropFilter: 'blur(12px)',
         }}
       >
         <div
-          className="w-10 h-10 rounded-[16px] flex-shrink-0 flex items-center justify-center"
+          className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center"
           style={{
             background: modeMeta.bg,
             border: isPinned
               ? '1px solid rgba(212,175,55,0.18)'
               : `1px solid ${modeMeta.border}`,
-            boxShadow: `0 0 18px ${modeMeta.bg}`,
+            boxShadow: 'none',
+            border: 'none',
+            background: 'transparent',
           }}
         >
           <ModeIcon className="w-[18px] h-[18px]" style={{ color: modeMeta.color }} strokeWidth={2.05} />
@@ -373,15 +377,15 @@ function ConversationCard({ conv, onOpenMenu, editingMode = false }) {
             event.stopPropagation();
             onOpenMenu?.(conv.id);
           }}
-          className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+          className="w-8 h-8 flex items-center justify-center flex-shrink-0"
           style={{
-            background: editingMode ? 'rgba(212,175,55,0.065)' : 'rgba(255,255,255,0.032)',
-            border: editingMode ? '1px solid rgba(212,175,55,0.14)' : '1px solid rgba(255,255,255,0.060)',
+            background: 'transparent',
+            border: 'none',
             color: editingMode ? '#D4AF37' : '#A0A6B0',
           }}
           aria-label="Abrir menu da conversa"
         >
-          {editingMode ? <Pencil className="w-3 h-3" /> : <MoreVertical className="w-3.5 h-3.5" />}
+          <Pencil className="w-3.5 h-3.5" />
         </motion.button>
       </motion.div>
     </Link>
@@ -508,6 +512,7 @@ export default function ChatHistory() {
   const [menuOpen, setMenuOpen] = React.useState(null);
   const [editingMode, setEditingMode] = React.useState(false);
   const searchInputRef = React.useRef(null);
+  const [searchOpen, setSearchOpen] = React.useState(false);
 
   React.useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
@@ -617,16 +622,16 @@ export default function ChatHistory() {
         className="relative z-10 flex h-full max-h-full min-h-0 w-full flex-col overflow-hidden md:h-[min(760px,calc(100dvh-48px))] md:max-w-[470px] md:rounded-[34px]"
         style={{
           background:
-            'linear-gradient(180deg, rgba(19,22,30,0.98), rgba(8,10,15,0.99))',
-          border: '1px solid rgba(255,255,255,0.075)',
+            'transparent',
+          border: 'none',
           boxShadow:
-            '0 26px 80px rgba(0,0,0,0.58), 0 0 34px rgba(122,62,255,0.045)',
+            'none',
         }}
       >
-        <div className="px-5 pt-5 pb-3 md:pt-[86px] flex-shrink-0">
+        <div className="absolute inset-x-0 top-0 z-30 px-5 pt-5 pb-8 md:pt-[86px] pointer-events-none" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.14) 76%, transparent 100%)' }}>
           <div className="mb-4 flex items-end justify-between gap-3">
             <div className="min-w-0">
-              <div className="mb-1.5 flex items-center gap-2">
+              <div className="hidden">
                 <span
                   className="inline-flex h-7 w-7 items-center justify-center rounded-full"
                   style={{
@@ -639,7 +644,7 @@ export default function ChatHistory() {
                   <MessagesSquare size={14} strokeWidth={2.15} />
                 </span>
                 <span className="text-[10px] font-bold uppercase tracking-[0.18em]" style={{ color: '#7C8497' }}>
-                  Central Emy
+
                 </span>
               </div>
 
@@ -652,15 +657,15 @@ export default function ChatHistory() {
             </div>
 
             <div
-              className="flex-shrink-0 rounded-full px-3 py-2 text-right"
+              className="pointer-events-auto flex flex-shrink-0 items-center gap-3"
               style={{
-                background: 'rgba(255,255,255,0.035)',
-                border: '1px solid rgba(255,255,255,0.060)',
+                background: 'transparent',
+                border: 'none',
               }}
             >
-              <span className="block text-[13px] font-black text-white">{conversations.length}</span>
+              <span className="text-[11px] font-semibold" style={{ color: '#8E95A8' }}><strong className="font-extrabold text-white">{conversations.length}</strong> mensagens</span>
               <span className="block text-[9px] font-bold uppercase tracking-[0.08em]" style={{ color: '#747D91' }}>
-                {recentCount > 0 ? `${recentCount} hoje` : 'salvas'}
+                <button type="button" onClick={() => { setSearchOpen((value) => !value); setTimeout(() => searchInputRef.current?.focus(), 0); }} className="flex h-9 w-9 items-center justify-center" style={{ color: searchOpen || search.trim() ? '#D4AF37' : '#A0A6B0', background: 'transparent', border: 'none' }} aria-label="Pesquisar conversas"><Search className="h-5 w-5" /></button>
               </span>
             </div>
           </div>
@@ -672,7 +677,7 @@ export default function ChatHistory() {
                 : 'rgba(255,255,255,0.070)',
             }}
             transition={{ duration: 0.2 }}
-            className="flex items-center gap-2.5 h-11 rounded-full px-3.5"
+            className={`${searchOpen ? 'flex' : 'hidden'} items-center gap-2.5 h-11 rounded-full px-3.5 pointer-events-auto`}
             style={{
               background:
                 'linear-gradient(135deg, rgba(20,23,31,0.78), rgba(10,12,18,0.78))',
@@ -696,7 +701,7 @@ export default function ChatHistory() {
         </div>
 
         <div
-          className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-5"
+          className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-5 pt-[132px] md:pt-[180px]"
           data-emy-feed-swipe-surface="true"
           style={{
             WebkitOverflowScrolling: 'touch',

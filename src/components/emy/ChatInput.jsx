@@ -1973,7 +1973,7 @@ function SparksBar({
                   key="sparks-compact-shortcuts"
                   animate={{ opacity: disabled ? 0.7 : 1, x: 0 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex min-w-0 flex-1 items-center gap-1.5"
+                  className="flex min-w-0 flex-1 items-center justify-end gap-2.5"
                 >
                   {compactQuickActions.map((action, index) => (
                       <motion.button
@@ -1983,7 +1983,7 @@ function SparksBar({
                         whileTap={!disabled ? { scale: 0.88 } : {}}
                         disabled={disabled}
                         onClick={() => handleQuickAction(action)}
-                        className="flex min-w-0 flex-1 items-center justify-center rounded-full px-2 text-[11.5px] font-bold"
+                        className="flex min-w-0 flex-1 items-center justify-center rounded-full px-3 text-[11.5px] font-bold"
                         style={{
                           height: 44,
                           background: 'rgba(17,19,26,0.90)',

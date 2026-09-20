@@ -17,6 +17,7 @@ import {
   Shield,
   Brain,
   LockKeyhole,
+  Search,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { emyApi } from '@/api/emyBackendClient';
@@ -168,6 +169,8 @@ export default function Settings({ embedded = false, onClose } = {}) {
   const [activeSheet, setActiveSheet] = useState(null);
   const [activeSparkSheet, setActiveSparkSheet] = useState(null);
   const [activeSettingsSection, setActiveSettingsSection] = useState('');
+  const [settingsSearchOpen, setSettingsSearchOpen] = useState(false);
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -449,14 +452,28 @@ export default function Settings({ embedded = false, onClose } = {}) {
           : 'none',
       }}
     >
-      <div
-        className="absolute inset-x-0 top-0 h-28 pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(180deg, #13161E, #11141B)',
-          zIndex: 0,
-        }}
-      />
+      {!embedded && (
+        <div
+          className="absolute inset-x-0 top-0 z-30 pointer-events-none px-5 pt-4 pb-8"
+          style={{
+            background: 'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.14) 76%, transparent 100%)',
+          }}
+        >
+          <div className="flex items-start justify-between gap-3 pointer-events-auto">
+            <div>
+              <h1 className="text-[25px] font-black tracking-[-0.035em] leading-none text-white">Configurações</h1>
+              <p className="mt-1.5 text-[12px] font-medium" style={{ color: '#8E95A8' }}>Personalize sua Emy e o aplicativo.</p>
+            </div>
+            <button type="button" onClick={() => { setSettingsSearchOpen((value) => !value); if (settingsSearchOpen) setSettingsSearch(''); }} className="flex h-9 w-9 items-center justify-center" style={{ background: 'transparent', border: 'none', color: settingsSearchOpen ? '#D4AF37' : '#A0A6B0' }} aria-label="Pesquisar configurações"><Search size={19} /></button>
+          </div>
+          {settingsSearchOpen && (
+            <div className="mt-3 flex h-10 items-center gap-2 rounded-full px-3" style={{ background: 'rgba(18,20,27,0.92)', border: '1px solid rgba(255,255,255,0.07)' }}>
+              <Search size={14} style={{ color: '#8E95A8' }} />
+              <input autoFocus value={settingsSearch} onChange={(event) => setSettingsSearch(event.target.value)} placeholder="Pesquisar configurações..." className="min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none placeholder:text-[#596173]" />
+            </div>
+          )}
+        </div>
+      )}
 
       {embedded && (
       <div
@@ -526,7 +543,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
           WebkitOverflowScrolling: 'touch',
           overscrollBehaviorY: 'contain',
           touchAction: 'pan-y',
-          paddingTop: embedded ? 0 : isMobileViewport ? 12 : 86,
+          paddingTop: embedded ? 0 : isMobileViewport ? 112 : 124,
           paddingBottom: embedded
             ? 'calc(20px + env(safe-area-inset-bottom))'
             : 'calc(22px + env(safe-area-inset-bottom))',
@@ -1004,13 +1021,13 @@ function SettingsSection({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
-      className="rounded-[22px] overflow-hidden"
+      className="relative overflow-hidden rounded-[18px]"
       style={{
         background: dangerSection
           ? 'linear-gradient(180deg, rgba(248,113,113,0.055), rgba(12,14,20,0.82))'
           : open
-          ? 'linear-gradient(180deg, rgba(24,27,37,0.86), rgba(10,12,18,0.92))'
-          : 'linear-gradient(180deg, rgba(255,255,255,0.050), rgba(12,14,20,0.76))',
+          ? 'radial-gradient(ellipse at -8% -8%, rgba(212,175,55,0.20) 0%, rgba(212,175,55,0.085) 22%, rgba(212,175,55,0.035) 48%, transparent 78%), rgba(9,11,16,0.78)'
+          : 'radial-gradient(ellipse at -8% -18%, rgba(212,175,55,0.22) 0%, rgba(212,175,55,0.085) 22%, rgba(212,175,55,0.025) 44%, transparent 70%), rgba(9,11,16,0.54)',
         border: dangerSection
           ? '1px solid rgba(248,113,113,0.16)'
           : open
@@ -1021,6 +1038,13 @@ function SettingsSection({
         boxShadow: open
           ? 'inset 0 1px 0 rgba(255,255,255,0.040), 0 14px 34px rgba(0,0,0,0.24), 0 0 22px rgba(122,62,255,0.040)'
           : 'inset 0 1px 0 rgba(255,255,255,0.025), 0 8px 18px rgba(0,0,0,0.12)',
+        border: 'none',
+        borderColor: 'transparent',
+        borderTop: '1px solid rgba(212,175,55,0.14)',
+        borderLeft: '1px solid rgba(212,175,55,0.07)',
+        borderRight: '1px solid transparent',
+        borderBottom: '1px solid transparent',
+        boxShadow: 'none',
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
       }}
@@ -1037,9 +1061,12 @@ function SettingsSection({
       >
         {Icon && (
           <span
-            className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
+            className="w-7 h-7 flex items-center justify-center flex-shrink-0"
             style={{
-              background: premium
+              background: 'transparent',
+              border: 'none',
+              legacyBackground: 'transparent' /* disabled */,
+              legacyBackgroundOld: premium
                 ? 'linear-gradient(135deg, rgba(122,62,255,0.12), rgba(212,175,55,0.040))'
                 : dangerSection
                   ? 'rgba(248,113,113,0.070)'
@@ -1050,6 +1077,9 @@ function SettingsSection({
                   ? '1px solid rgba(248,113,113,0.14)'
                   : '1px solid rgba(255,255,255,0.060)',
               color: iconColor,
+              border: 'none',
+              outline: 'none',
+              boxShadow: 'none',
             }}
           >
             <Icon size={14} strokeWidth={2} />
@@ -1059,7 +1089,7 @@ function SettingsSection({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2 min-w-0">
             <span
-              className={`block truncate font-extrabold ${premium ? 'text-[15px] tracking-normal' : 'text-[13px] tracking-[-0.01em]'}`}
+              className={`block truncate font-extrabold ${premium ? 'text-[17px] tracking-[-0.015em]' : 'text-[16px] tracking-[-0.015em]'}`}
               style={{ color: open ? '#F5F7FB' : '#D8DCE8' }}
             >
               {title}
@@ -1246,8 +1276,8 @@ function SettingRow({
       <div className="flex items-center gap-1.5 flex-shrink-0">
         {value && (
           <span
-            className="max-w-[118px] truncate px-2 py-1 rounded-full text-[10.5px] font-semibold"
-            style={valueStyle}
+            className="max-w-[118px] truncate text-[10.5px] font-semibold"
+            style={{ color: valueStyle.color, background: 'transparent', border: 'none' }}
           >
             {value}
           </span>
@@ -1293,18 +1323,18 @@ function ToggleRow({ title, subtitle = '', enabled, onChange }) {
         className="w-[40px] h-[24px] rounded-full flex items-center px-[2px] transition-all flex-shrink-0"
         style={{
           background: enabled
-            ? 'linear-gradient(135deg, rgba(122,62,255,0.20), rgba(255,255,255,0.08))'
-            : 'rgba(255,255,255,0.055)',
+            ? 'linear-gradient(135deg, rgba(212,175,55,0.30), rgba(212,175,55,0.12))'
+            : 'rgba(255,255,255,0.045)',
           border: enabled
-            ? '1px solid rgba(167,139,250,0.16)'
-            : '1px solid rgba(255,255,255,0.065)',
-          boxShadow: enabled ? '0 0 10px rgba(122,62,255,0.045)' : 'none',
+            ? '1px solid rgba(212,175,55,0.30)'
+            : '1px solid rgba(255,255,255,0.060)',
+          boxShadow: enabled ? '0 0 14px rgba(212,175,55,0.10)' : 'none',
         }}
       >
         <motion.div
           className="w-[20px] h-[20px] rounded-full"
           style={{
-            background: enabled ? '#A78BFA' : '#303644',
+            background: enabled ? '#F5D77A' : '#303644',
             boxShadow: '0 4px 10px rgba(0,0,0,0.28)',
           }}
           animate={{ x: enabled ? 16 : 0 }}
@@ -1338,12 +1368,8 @@ function SegmentedRow({ title, subtitle = '', value, options = [], onChange }) {
         </div>
 
         <div
-          className="grid grid-cols-3 gap-1 rounded-full p-1 flex-shrink-0"
-          style={{
-            width: 168,
-            background: 'rgba(255,255,255,0.035)',
-            border: '1px solid rgba(255,255,255,0.055)',
-          }}
+          className="grid grid-cols-3 gap-3 flex-shrink-0"
+          style={{ width: 168, background: 'transparent', border: 'none' }}
         >
           {options.map((option) => {
             const active = option.value === value;
@@ -1353,13 +1379,12 @@ function SegmentedRow({ title, subtitle = '', value, options = [], onChange }) {
                 key={option.value}
                 type="button"
                 onClick={() => onChange(option.value)}
-                className="h-7 rounded-full text-[10.5px] font-bold transition-colors"
+                className="h-7 text-[10.5px] font-bold transition-colors"
                 style={{
-                  color: active ? '#0B0D12' : '#A0A6B0',
-                  background: active
-                    ? 'linear-gradient(135deg, #D4AF37, #F5D77A)'
-                    : 'transparent',
-                  boxShadow: active ? '0 6px 14px rgba(212,175,55,0.14)' : 'none',
+                  color: active ? '#D4AF37' : '#737B8D',
+                  background: 'transparent',
+                  borderBottom: active ? '1px solid rgba(212,175,55,0.72)' : '1px solid transparent',
+                  boxShadow: 'none',
                 }}
               >
                 {option.label}
@@ -1380,7 +1405,7 @@ function SelectionSheet({ group, value, onClose, onSelect }) {
       {open && (
         <>
           <motion.div
-            className="fixed inset-0 z-40"
+            className="fixed inset-0 z-[119]"
             style={{
               background: 'rgba(0,0,0,0.54)',
             }}
@@ -1391,14 +1416,14 @@ function SelectionSheet({ group, value, onClose, onSelect }) {
           />
 
           <motion.div
-            className="fixed left-0 right-0 bottom-0 z-50 px-4 pt-3 pb-5"
-            initial={{ y: 280, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 280, opacity: 0 }}
+            className="fixed inset-0 z-[120] flex items-center justify-center px-4 py-6"
+            initial={{ y: 18, opacity: 0, scale: 0.98 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: 18, opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
           >
             <div
-              className="mx-auto max-w-md rounded-[28px] overflow-hidden"
+              className="mx-auto w-full max-w-md max-h-[72dvh] overflow-y-auto hide-scrollbar rounded-[24px]"
               style={{
                 background:
                   'linear-gradient(180deg, rgba(12,14,19,0.99), rgba(9,11,16,0.99))',
@@ -1441,14 +1466,13 @@ function SelectionSheet({ group, value, onClose, onSelect }) {
                       key={option.value}
                       whileTap={{ scale: 0.985 }}
                       onClick={() => onSelect(option.value)}
-                      className="w-full flex items-center justify-between gap-3 px-3 py-3 rounded-[18px] text-left"
+                      className="w-full flex items-center justify-between gap-3 px-3 py-3 text-left"
                       style={{
                         background: selected
-                          ? 'linear-gradient(135deg, rgba(122,62,255,0.10), rgba(255,255,255,0.025))'
+                          ? 'linear-gradient(90deg, rgba(212,175,55,0.075), rgba(212,175,55,0.018) 42%, transparent)'
                           : 'transparent',
-                        border: selected
-                          ? '1px solid rgba(167,139,250,0.18)'
-                          : '1px solid transparent',
+                        border: 'none',
+                        borderBottom: '1px solid rgba(255,255,255,0.045)',
                       }}
                     >
                       <div className="min-w-0">
@@ -1471,15 +1495,10 @@ function SelectionSheet({ group, value, onClose, onSelect }) {
                       </div>
 
                       <div
-                        className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{
-                          background: selected ? 'rgba(122,62,255,0.10)' : 'rgba(255,255,255,0.04)',
-                          border: selected
-                            ? '1px solid rgba(167,139,250,0.18)'
-                            : '1px solid rgba(255,255,255,0.06)',
-                        }}
+                        className="w-6 h-6 flex items-center justify-center flex-shrink-0"
+                        style={{ background: 'transparent', border: 'none' }}
                       >
-                        {selected && <Check size={14} style={{ color: '#A78BFA' }} />}
+                        {selected && <Check size={15} style={{ color: '#D4AF37' }} />}
                       </div>
                     </motion.button>
                   );

@@ -271,36 +271,8 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
     return () => window.removeEventListener('scroll', handleScroll, true);
   }, [isHomePage, visible]);
 
-  useEffect(() => {
-    if (!visible) return undefined;
-
-    const handleSwipeProgress = (event) => {
-      const detail = event.detail || {};
-      const width = detail.width || window.innerWidth || 1;
-      const offsetX = detail.offsetX || 0;
-      const progress = Math.max(-1, Math.min(1, -offsetX / width));
-      const nextMarkerIndex = Math.max(0, Math.min(MENU_ITEMS.length - 1, activeIndex + progress));
-      setMarkerIndex(nextMarkerIndex);
-    };
-
-    const handleSwipeSettle = (event) => {
-      const detail = event.detail || {};
-      if (detail.commit && Number.isInteger(detail.targetIndex)) {
-        setMarkerIndex(detail.targetIndex);
-        return;
-      }
-
-      setMarkerIndex(activeIndex);
-    };
-
-    window.addEventListener(SWIPE_PROGRESS_EVENT, handleSwipeProgress);
-    window.addEventListener(SWIPE_SETTLE_EVENT, handleSwipeSettle);
-
-    return () => {
-      window.removeEventListener(SWIPE_PROGRESS_EVENT, handleSwipeProgress);
-      window.removeEventListener(SWIPE_SETTLE_EVENT, handleSwipeSettle);
-    };
-  }, [activeIndex, visible]);
+  // The bottom navigation is intentionally decoupled from horizontal swipe progress.
+  // It stays visually fixed; only the page content moves during the gesture.
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -568,7 +540,7 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
       )}
 
       <nav
-        className="md:hidden fixed left-0 right-0 z-40"
+        className="md:hidden fixed left-0 right-0 z-[200]"
         style={{
           bottom: 0,
           pointerEvents: effectiveMenuExpanded ? 'auto' : 'none',

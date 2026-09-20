@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -199,20 +199,8 @@ function SectionTitle({ children }) {
 function CircleIcon({ icon: Icon, color = COLORS.gold, danger = false, flat = false }) {
   return (
     <span
-      className={`${flat ? 'w-8 h-8' : 'w-10 h-10 rounded-[15px]'} flex items-center justify-center flex-shrink-0`}
-      style={{
-        background: flat
-          ? 'transparent'
-          : danger
-          ? 'rgba(248,113,113,0.075)'
-          : 'rgba(255,255,255,0.040)',
-        border: flat
-          ? 'none'
-          : danger
-          ? '1px solid rgba(248,113,113,0.16)'
-          : '1px solid rgba(255,255,255,0.070)',
-        boxShadow: flat || danger ? 'none' : 'inset 0 0 12px rgba(212,175,55,0.035)',
-      }}
+      className="w-8 h-8 flex items-center justify-center flex-shrink-0"
+      style={{ background: 'transparent', border: 'none', boxShadow: 'none' }}
     >
       <Icon size={14} strokeWidth={2} style={{ color: danger ? COLORS.danger : color }} />
     </span>
@@ -432,7 +420,7 @@ function EditProfileModal({ user, onClose, onSave }) {
 
   return (
     <motion.div
-      className="fixed inset-0 z-[100] flex items-end justify-center"
+      className="fixed inset-0 z-[140] flex items-center justify-center px-4 py-6"
       style={{
         backgroundColor: 'rgba(0,0,0,0.68)',
       }}
@@ -448,7 +436,7 @@ function EditProfileModal({ user, onClose, onSave }) {
         exit={{ y: 48, opacity: 0, scale: 0.98 }}
         transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-lg rounded-t-[28px] px-5 pt-4 pb-8 sm:mb-4 sm:rounded-[28px]"
+        className="w-full max-w-lg max-h-[78dvh] overflow-y-auto hide-scrollbar rounded-[24px] px-5 pt-4 pb-6"
         style={{
           background: 'linear-gradient(180deg, rgba(24,27,36,0.985), rgba(13,15,21,0.995))',
           border: '1px solid rgba(255,255,255,0.080)',
@@ -716,17 +704,22 @@ function SummaryTile({ icon: Icon, label, value, color = COLORS.purple }) {
       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       className="min-w-0 rounded-[18px] p-3"
       style={{
-        background: 'linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.022))',
+        background: 'radial-gradient(ellipse at -8% -18%, rgba(212,175,55,0.18) 0%, rgba(212,175,55,0.065) 28%, transparent 72%)',
         border: '1px solid rgba(255,255,255,0.065)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.030)',
+        border: 'none',
+        borderTop: '1px solid rgba(212,175,55,0.14)',
+        borderLeft: '1px solid rgba(212,175,55,0.07)',
+        borderRight: '1px solid transparent',
+        borderBottom: '1px solid transparent',
+        boxShadow: 'none',
       }}
     >
       <div className="flex items-center gap-2">
         <span
-          className="w-7 h-7 rounded-[12px] flex items-center justify-center flex-shrink-0"
+          className="w-7 h-7 flex items-center justify-center flex-shrink-0"
           style={{
-            background: `${color}18`,
-            border: `1px solid ${color}35`,
+            background: 'transparent',
+            border: 'none',
           }}
         >
           <Icon size={13} strokeWidth={2.1} style={{ color }} />
@@ -822,11 +815,28 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
 
   const displayName = getDisplayName(user);
   const firstName = getFirstName(displayName);
+  const profileNameRef = useRef(null);
+  const [compactHeaderVisible, setCompactHeaderVisible] = useState(false);
   const planCfg = useMemo(() => getPlanConfig(user?.plan || 'free'), [user?.plan]);
   const credits = Number(user?.credits || 0);
   const messagesToday = getMessagesToday(user);
   const memberSince = formatMemberSince(user);
   const accountId = getAccountId(user);
+
+  useEffect(() => {
+    if (!asPage || !effectiveOpen) return undefined;
+    const updateCompactHeader = () => {
+      const rect = profileNameRef.current?.getBoundingClientRect();
+      setCompactHeaderVisible(Boolean(rect && rect.bottom <= 118));
+    };
+    updateCompactHeader();
+    window.addEventListener('scroll', updateCompactHeader, true);
+    window.addEventListener('resize', updateCompactHeader);
+    return () => {
+      window.removeEventListener('scroll', updateCompactHeader, true);
+      window.removeEventListener('resize', updateCompactHeader);
+    };
+  }, [asPage, effectiveOpen]);
 
   const openPage = (pageName) => {
     navigate(createPageUrl(pageName));
@@ -898,6 +908,18 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
             exit={{ opacity: 0 }}
             onClick={!asPage && isFloatingLayout ? onClose : undefined}
           >
+            {asPage && (
+              <AnimatePresence>
+                {compactHeaderVisible && (
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed left-0 right-0 top-0 z-[60] px-5 pt-4 pb-9 pointer-events-none" style={{ background: 'linear-gradient(180deg, rgba(11,13,18,1) 0%, rgba(11,13,18,0.96) 50%, rgba(11,13,18,0.55) 76%, rgba(11,13,18,0) 100%)' }}>
+                    <div className="mx-auto flex max-w-[430px] items-center justify-between gap-3 pointer-events-auto">
+                      <strong className="truncate text-[18px] font-extrabold text-white">{firstName}</strong>
+                      <button type="button" onClick={() => setEditProfileOpen(true)} className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: '#D4AF37', background: 'transparent', border: 'none' }}><Edit2 size={14} />Editar</button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
             <div
   className={`${
     isFloatingLayout
@@ -958,7 +980,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-                  className={`${isFloatingLayout ? 'mt-2' : 'mt-1'} relative overflow-hidden rounded-[30px] px-5 py-5 text-center`}
+                  className={`${isFloatingLayout ? 'mt-2' : 'mt-1'} relative overflow-hidden rounded-[24px] px-5 py-5 text-center`}
                   style={{
                     background:
                       planCfg.key === 'deluxe'
@@ -972,6 +994,9 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                       planCfg.key === 'deluxe'
                         ? '0 18px 48px rgba(0,0,0,0.32), 0 0 34px rgba(212,175,55,0.09)'
                         : '0 18px 48px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.035)',
+                    background: 'radial-gradient(ellipse at 18% 0%, rgba(212,175,55,0.13) 0%, rgba(212,175,55,0.045) 30%, transparent 68%)',
+                    border: 'none',
+                    boxShadow: 'none',
                     backdropFilter: 'blur(18px)',
                     WebkitBackdropFilter: 'blur(18px)',
                   }}
@@ -1004,7 +1029,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     )}
                   </div>
 
-                  <h1 className="text-[22px] font-extrabold leading-tight tracking-[-0.04em]" style={{ color: COLORS.text }}>
+                  <h1 ref={profileNameRef} className="text-[22px] font-extrabold leading-tight tracking-[-0.04em]" style={{ color: COLORS.text }}>
                     {firstName}
                   </h1>
 
@@ -1016,12 +1041,8 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     type="button"
                     whileTap={{ scale: 0.975 }}
                     onClick={() => setEditProfileOpen(true)}
-                    className="h-[38px] px-4 rounded-[16px] inline-flex items-center justify-center gap-2 mt-4"
-                    style={{
-                      background: 'rgba(255,255,255,0.045)',
-                      border: '1px solid rgba(255,255,255,0.080)',
-                      color: '#D9DCE6',
-                    }}
+                    className="h-[38px] px-1 inline-flex items-center justify-center gap-2 mt-4"
+                    style={{ background: 'transparent', border: 'none', color: '#D4AF37' }}
                   >
                     <Edit2 size={15} strokeWidth={2} />
                     <span className="text-[12.5px] font-bold">Editar perfil</span>
@@ -1068,13 +1089,21 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     style={{
                       background: isFloatingLayout
                         ? '#101218'
-                        : 'linear-gradient(180deg, rgba(24,27,36,0.88), rgba(12,14,20,0.94))',
+                        : 'radial-gradient(ellipse at -8% -18%, rgba(212,175,55,0.18) 0%, rgba(212,175,55,0.065) 28%, transparent 74%)',
+                      borderTop: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.14)',
+                      borderLeft: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.07)',
+                      borderRight: '1px solid transparent',
+                      borderBottom: '1px solid transparent',
                       border: isFloatingLayout
                         ? '1px solid rgba(255,255,255,0.050)'
-                        : '1px solid rgba(255,255,255,0.070)',
+                        : 'none',
                       borderLeft: isFloatingLayout ? 'none' : undefined,
                       borderRight: isFloatingLayout ? 'none' : undefined,
-                      boxShadow: isFloatingLayout ? 'none' : '0 14px 36px rgba(0,0,0,0.24)',
+                      borderTop: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.14)',
+                      borderLeft: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.07)',
+                      borderRight: '1px solid transparent',
+                      borderBottom: '1px solid transparent',
+                      boxShadow: 'none',
                     }}
                   >
                     <SettingsRow
@@ -1120,13 +1149,21 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
                     style={{
                       background: isFloatingLayout
                         ? '#101218'
-                        : 'linear-gradient(180deg, rgba(24,27,36,0.88), rgba(12,14,20,0.94))',
+                        : 'radial-gradient(ellipse at -8% -18%, rgba(212,175,55,0.18) 0%, rgba(212,175,55,0.065) 28%, transparent 74%)',
+                      borderTop: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.14)',
+                      borderLeft: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.07)',
+                      borderRight: '1px solid transparent',
+                      borderBottom: '1px solid transparent',
                       border: isFloatingLayout
                         ? '1px solid rgba(255,255,255,0.050)'
-                        : '1px solid rgba(255,255,255,0.070)',
+                        : 'none',
                       borderLeft: isFloatingLayout ? 'none' : undefined,
                       borderRight: isFloatingLayout ? 'none' : undefined,
-                      boxShadow: isFloatingLayout ? 'none' : '0 14px 36px rgba(0,0,0,0.24)',
+                      borderTop: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.14)',
+                      borderLeft: isFloatingLayout ? 'none' : '1px solid rgba(212,175,55,0.07)',
+                      borderRight: '1px solid transparent',
+                      borderBottom: '1px solid transparent',
+                      boxShadow: 'none',
                     }}
                   >
                     <SettingsRow

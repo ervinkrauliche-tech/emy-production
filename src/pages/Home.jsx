@@ -155,7 +155,7 @@ const EMY_CHAT_LAYOUT = {
     transform: 'translate3d(clamp(-18px, -3vw, -8px), 0, 0) scale(1.08)',
     width: 'min(98vw, 440px)',
     height: 'clamp(410px, 72vh, 760px)',
-    bottom: 'calc(var(--emy-safe-bottom) + 36px)',
+    bottom: 'calc(var(--emy-safe-bottom) - 28px)',
     messageLift: {
       withHistory: '-21vh',
       withoutHistory: '-23vh',
@@ -167,7 +167,7 @@ const EMY_CHAT_LAYOUT = {
     transform: 'translate3d(clamp(-128px, -22vw, -74px), 0, 0) scale(0.86)',
     width: 'min(98vw, 440px)',
     height: 'clamp(410px, 72vh, 760px)',
-    bottom: 'calc(var(--emy-safe-bottom) + 38px)',
+    bottom: 'calc(var(--emy-safe-bottom) - 28px)',
     messageLift: {
       withHistory: '1vh',
       withoutHistory: '-1vh',
@@ -406,7 +406,7 @@ const SCENE_TYPEWRITER_MAX_SYNC_DELAY_MS = 180;
 const VOICE_CALL_PARTIAL_SUBMIT_MS = 1200;
 const VOICE_CALL_FINAL_SUBMIT_MS = 560;
 const EMY_RESPONSE_STUCK_TIMEOUT_MS = 45000;
-const SCENE_BODY_FOCUS_DEBOUNCE_MS = 450;
+const SCENE_BODY_FOCUS_DEBOUNCE_MS = 900;
 
 const INSIGHT_HOME_ACTIONS = [
   { id: 'insight_analyze', title: 'Analisar', subtitle: 'Sinais', tag: 'Recomendado', tagType: 'purple', recommended: true, prompt: 'Analise a conversa, interprete sinais, intenção provável, riscos e melhor próximo passo antes de sugerir qualquer resposta.', topicId: 'insight', topicLabel: 'analise', needsDetail: false },
@@ -951,13 +951,13 @@ function TypewriterMessageText({
   onVisibleTextChange,
 }) {
   const [visibleText, setVisibleText] = useState(() => (
-    animate && !prefersReducedMotion() ? '' : text
+    animate ? '' : text
   ));
 
   useEffect(() => {
     const safeText = String(text || '');
 
-    if (!animate || prefersReducedMotion()) {
+    if (!animate) {
       setVisibleText(safeText);
       onVisibleTextChange?.(safeText);
       onTypingChange?.(false);
@@ -9395,7 +9395,8 @@ const shouldRunSceneTypewriter =
   sceneResponseSequence.animate &&
   !isTyping &&
   !shouldHoldSceneResponseForReveal &&
-  !activeAssistantVoiceInMascot;
+  !activeAssistantVoiceInMascot &&
+  sceneVoiceStartedKey === activeAssistantSequenceKey;
 const activeAssistantVisibleText =
   sceneResponseSequence.animate && !activeAssistantVoiceInMascot
     ? shouldHoldSceneResponseForVoice
@@ -9517,14 +9518,7 @@ const sceneCharacterLayout =
         // one unit only, until the authored forearms rest on the input capsule.
         transform: `${baseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '112px' : '78px'}, 0)`,
       }
-    : sceneEmyFocusActive && sceneIsMobileLayout
-      ? {
-          ...baseSceneCharacterLayout,
-          // Focus mode keeps the same scale/x composition, but sits slightly
-          // lower so Emy's hair does not touch the conversation bubbles.
-          transform: `${baseSceneCharacterLayout.transform} translate3d(0, 52px, 0)`,
-        }
-      : baseSceneCharacterLayout;
+    : baseSceneCharacterLayout;
 const sceneShouldReduceMotion = prefersReducedMotion();
 const sceneChatLayoutTransition = sceneShouldReduceMotion
   ? 'transform 80ms ease, opacity 120ms ease'
@@ -9757,7 +9751,10 @@ const sceneReplyOptionsPanelMaxHeight =
     ? `min(100%, 58dvh, ${sceneReplyOptionsPanelMaxHeightPx}px)`
     : `min(58dvh, calc(100dvh - var(--emy-safe-top) - var(--emy-safe-bottom) - ${bottomBarHeight}px - 158px))`;
 const sceneActiveContentLiftPx = activeConversationTurns.length > 0
-  ? getSceneActiveContentLiftPx(activeUserMessage?.content, activeAssistantVisibleText)
+  ? getSceneActiveContentLiftPx(
+      String(activeUserMessage?.content || '').slice(0, 220),
+      String(activeAssistantVisibleText || '').slice(0, 320)
+    )
   : 0;
 const sceneActiveHeadGuardPx =
   sceneActiveUsesHeadBoundary
@@ -10117,6 +10114,9 @@ useEffect(() => {
     return;
   }
 
+  // Only a request created in this page session may animate/speak.
+  // Persisted history loaded after F5 must render silently and must never
+  // regenerate TTS (or spend voice tokens again).
   const shouldAnimate =
     sceneAwaitingAssistantRef.current &&
     sceneFreshRequestInPageRef.current;
@@ -10450,6 +10450,10 @@ useEffect(() => {
       if (!cancelled) {
         clearSceneVoiceFallback();
         setSceneVoiceStartedKey(activeAssistantSequenceKey);
+        if (activeAssistantMode === 'sparks') {
+          setSparksPresentationStartedKey(activeAssistantSequenceKey);
+          setSceneRevealedActionCount(MAX_SCENE_SIDE_ACTIONS);
+        }
         setEmySceneVoiceSpeaking(false);
         setEmyVoiceAudio(null);
         setSceneVoicePlan(null);
@@ -10644,9 +10648,13 @@ const handleSceneEmyBodyInteract = useCallback(() => {
   resetSceneIdle();
 
   sceneBodyInteractionLookBlockUntilRef.current = Date.now() + 1100;
-  triggerSceneGaze(EMY_GAZE_TARGETS.CENTER, { holdMs: 0, intensity: 0 });
-  setSceneEmyFocusMode((currentFocusMode) => wakingFromIdle ? false : !currentFocusMode);
-}, [canUseSceneEmyFocus, sceneEmyBored, sceneEmyBoredSleeping, triggerSceneGaze, resetSceneIdle, sceneLastWakeAtRef]);
+  // Body taps only change focus/layout. They must not force a gaze direction;
+  // gaze continues to follow the normal conversation/action state.
+  // A normal body tap must always toggle focus, including while Emy is
+  // thinking, typing or speaking. Only the explicit sleeping-idle branch above
+  // consumes the tap as a wake-up action.
+  setSceneEmyFocusMode((currentFocusMode) => wakingFromIdle && sceneEmyBored ? false : !currentFocusMode);
+}, [canUseSceneEmyFocus, sceneEmyBored, sceneEmyBoredSleeping, resetSceneIdle, sceneLastWakeAtRef]);
 
 const handleSceneBodyPointerDownCapture = useCallback((event) => {
   if (!canUseSceneEmyFocus || verticalScreen !== 'scene' || sceneUiOverlayOpen) return;
@@ -10678,9 +10686,11 @@ const handleSceneBodyPointerDownCapture = useCallback((event) => {
 
   if (!inBody) return;
 
-  event.stopPropagation();
-  handleSceneEmyBodyInteract();
-}, [canUseSceneEmyFocus, handleSceneEmyBodyInteract, sceneIsMobileLayout, sceneUiOverlayOpen, verticalScreen]);
+  // The Live2D character owns the body click. Keeping a second capture-level
+  // toggle here caused focus to flip twice (enter -> exit), which looked like
+  // Emy only moving vertically while thinking/speaking.
+  return;
+}, [canUseSceneEmyFocus, sceneUiOverlayOpen, verticalScreen]);
 
 const handleSceneFlowActionClick = (action) => {
   triggerSceneGaze(EMY_GAZE_TARGETS.RIGHT_PANEL, { holdMs: 900, intensity: 0.95 });
@@ -11960,7 +11970,7 @@ return (
         )}
       </AnimatePresence>
 
-      <ChatBottomOverlay showCreditWarning={showCreditWarning} creditWarning={getCreditWarning(user?.credits)} emyMode={emyMode} sparksInputActive={sparksInputActive} sparksSessionActive={sparksSessionActive} />
+      <ChatBottomOverlay showCreditWarning={false} creditWarning="" emyMode={emyMode} sparksInputActive={sparksInputActive} sparksSessionActive={sparksSessionActive} />
 
       <AnimatePresence>
         {sceneHistorySurfaceVisible && (
@@ -12685,6 +12695,15 @@ return (
                                   background: 'linear-gradient(180deg, rgba(238,203,61,0.94), rgba(202,157,24,0.92))',
                                   border: '1px solid rgba(255,236,142,0.28)',
                                   boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
+                                  width: 'fit-content',
+                                  maxWidth: 'min(88vw, 600px)',
+                                  maxHeight: sceneIsMobileLayout ? 'min(26dvh, 210px)' : 'min(32dvh, 260px)',
+                                  overflowX: 'hidden',
+                                  overflowY: 'auto',
+                                  overflowWrap: 'anywhere',
+                                  wordBreak: 'break-word',
+                                  whiteSpace: 'pre-wrap',
+                                  overscrollBehavior: 'contain',
                                 }}
                               >
                                 {turn.user.content}

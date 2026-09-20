@@ -196,19 +196,21 @@ function SubscriptionHeader({ tab, user }) {
   const isCredits = tab === 'credits';
 
   return (
-    <div className="px-4 pt-0 pb-4 md:pt-5">
+    <div className="fixed left-0 right-0 top-0 z-30 px-5 pt-[calc(var(--emy-safe-top)+16px)] pb-12 pointer-events-none md:absolute" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.90) 0%, rgba(0,0,0,0.68) 42%, rgba(0,0,0,0.30) 72%, rgba(0,0,0,0.08) 90%, transparent 100%)', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}>
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24 }}
-        className="relative overflow-hidden rounded-[28px] p-5"
+        className="relative p-0"
         style={{
           background:
             'linear-gradient(135deg, rgba(255,255,255,0.075), rgba(255,255,255,0.025)), radial-gradient(circle at 16% 0%, rgba(167,139,250,0.14), transparent 42%), radial-gradient(circle at 100% 20%, rgba(212,175,55,0.10), transparent 38%)',
-          border: '1px solid rgba(255,255,255,0.085)',
-          boxShadow: '0 18px 44px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.045)',
-          backdropFilter: 'blur(14px)',
-          WebkitBackdropFilter: 'blur(14px)',
+          border: 'none',
+          boxShadow: 'none',
+          backdropFilter: 'none',
+          WebkitBackdropFilter: 'none',
+          background: 'transparent',
+          backgroundImage: 'none',
         }}
       >
         <div
@@ -263,11 +265,11 @@ function SegmentedTabs({ tab, onTabChange }) {
 
   return (
     <div
-      className="relative z-10 mx-4 mb-4 p-1 rounded-full flex"
+      className="relative z-10 mx-5 mb-5 flex p-1 rounded-[18px]"
       style={{
-        background: 'rgba(9,11,17,0.72)',
+        background: 'transparent',
         border: '1px solid rgba(255,255,255,0.075)',
-        boxShadow: '0 10px 24px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.030)',
+        boxShadow: 'none',
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
       }}
@@ -280,13 +282,13 @@ function SegmentedTabs({ tab, onTabChange }) {
             key={item.id}
             type="button"
             onClick={() => onTabChange(item.id)}
-            className="flex-1 py-2 rounded-full text-[12.5px] font-bold relative z-10"
+            className="flex-1 py-2.5 rounded-[14px] text-[12.5px] font-bold relative z-10"
             style={{ color: active ? '#F5F7FB' : '#8E95A8' }}
           >
             {active && (
               <motion.div
                 layoutId="subscriptionTabBg"
-                className="absolute inset-0 rounded-full"
+                className="absolute inset-0 rounded-[14px]"
                 style={{
                   background:
                     'linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.045))',
@@ -981,7 +983,7 @@ export default function Subscription() {
       }}
     >
       <div
-        className="fixed inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none"
         style={{
           background:
             'linear-gradient(180deg, rgba(8,10,15,0.72), rgba(5,6,10,0.78)), radial-gradient(ellipse at 26% 0%, rgba(122,62,255,0.055) 0%, transparent 42%), radial-gradient(ellipse at 80% 100%, rgba(212,175,55,0.035) 0%, transparent 42%)',
@@ -990,7 +992,7 @@ export default function Subscription() {
       />
 
       <div
-        className="fixed inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none"
         style={{
           background:
             'radial-gradient(circle at 50% 34%, rgba(255,255,255,0.035), transparent 30%), radial-gradient(circle at 50% 70%, rgba(0,0,0,0.38), transparent 48%)',
@@ -1006,10 +1008,10 @@ export default function Subscription() {
         className="relative z-10 w-full h-screen md:h-[min(820px,calc(100vh-56px))] md:max-h-[820px] md:max-w-[470px] lg:max-w-[490px] md:rounded-[34px] overflow-hidden flex flex-col"
         style={{
           background:
-            'linear-gradient(180deg, rgba(23,27,37,0.96), rgba(9,11,16,0.98))',
-          border: '1px solid rgba(255,255,255,0.085)',
+            'transparent',
+          border: 'none',
           boxShadow:
-            '0 28px 90px rgba(0,0,0,0.62), 0 0 34px rgba(122,62,255,0.060), inset 0 1px 0 rgba(255,255,255,0.040)',
+            'none',
         }}
       >
         <div
@@ -1018,6 +1020,7 @@ export default function Subscription() {
           style={{ touchAction: 'pan-y' }}
         >
           <SubscriptionHeader tab={tab} user={user} />
+          <div className="h-[150px] md:h-[130px]" aria-hidden="true" />
           <SegmentedTabs tab={tab} onTabChange={setTab} />
 
           <div className="px-4">

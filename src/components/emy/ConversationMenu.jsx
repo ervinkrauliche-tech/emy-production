@@ -53,7 +53,7 @@ export default function ConversationMenu({ conv, isOpen, onClose, inProject, onR
           <motion.div
             className={
               isPopover
-                ? 'absolute right-2 top-[calc(100%-6px)] z-[91] w-[238px] overflow-hidden rounded-[20px] p-1.5'
+                ? 'absolute right-1 top-[calc(100%-6px)] z-[91] w-[270px] overflow-hidden rounded-[24px] px-2 py-3'
                 : 'fixed bottom-0 left-0 right-0 z-[51] rounded-t-[24px] px-5 pb-8 pt-5'
             }
             style={{
@@ -131,14 +131,14 @@ export default function ConversationMenu({ conv, isOpen, onClose, inProject, onR
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.2 }}
-                  className={isPopover ? 'flex flex-col gap-1' : 'flex flex-col gap-2'}
+                  className={isPopover ? 'flex flex-col gap-1.5' : 'flex flex-col gap-2'}
                 >
                   {/* Editar nome */}
                   <motion.button
                     whileTap={{ scale: 0.97 }}
                     onClick={() => setRenaming(true)}
-                    className={isPopover ? 'flex w-full items-center gap-2.5 rounded-[15px] px-3 py-2.5 text-left' : 'flex items-center gap-3 px-4 py-3.5 rounded-xl text-left w-full'}
-                    style={{ backgroundColor: 'rgba(255,255,255,0.035)' }}
+                    className={isPopover ? 'flex w-full items-center gap-4 rounded-[16px] px-4 py-3.5 text-left' : 'flex items-center gap-3 px-4 py-3.5 rounded-xl text-left w-full'}
+                    style={{ backgroundColor: 'transparent' }}
                   >
                     <Edit2 className="h-4 w-4 flex-shrink-0" style={{ color: '#C4B5FD' }} />
                     <span className={isPopover ? 'text-[12px] font-bold text-white' : 'text-[14px] font-medium text-white'}>Editar nome</span>
@@ -148,8 +148,8 @@ export default function ConversationMenu({ conv, isOpen, onClose, inProject, onR
                   <motion.button
                     whileTap={{ scale: 0.97 }}
                     onClick={onClose}
-                    className={isPopover ? 'flex w-full items-center gap-2.5 rounded-[15px] px-3 py-2.5 text-left' : 'flex items-center gap-3 px-4 py-3.5 rounded-xl text-left w-full'}
-                    style={{ backgroundColor: 'rgba(255,255,255,0.035)' }}
+                    className={isPopover ? 'flex w-full items-center gap-4 rounded-[16px] px-4 py-3.5 text-left' : 'flex items-center gap-3 px-4 py-3.5 rounded-xl text-left w-full'}
+                    style={{ backgroundColor: 'transparent' }}
                   >
                     <FolderPlus className="h-4 w-4 flex-shrink-0" style={{ color: '#A0A6B0' }} />
                     <span className={isPopover ? 'text-[12px] font-bold text-white' : 'text-[14px] font-medium text-white'}>Mover para projeto</span>
@@ -159,7 +159,7 @@ export default function ConversationMenu({ conv, isOpen, onClose, inProject, onR
                   <motion.button
                     whileTap={{ scale: 0.97 }}
                     onClick={handleDelete}
-                    className={isPopover ? 'flex w-full items-center gap-2.5 rounded-[15px] px-3 py-2.5 text-left' : 'flex items-center gap-3 px-4 py-3.5 rounded-xl text-left w-full'}
+                    className={isPopover ? 'flex w-full items-center gap-4 rounded-[16px] px-4 py-3.5 text-left' : 'flex items-center gap-3 px-4 py-3.5 rounded-xl text-left w-full'}
                     style={{ backgroundColor: 'rgba(239,68,68,0.08)' }}
                   >
                     <Trash2 className="h-4 w-4 flex-shrink-0" style={{ color: '#F87171' }} />

@@ -425,9 +425,9 @@ function isPointInsideHitArea(point, rect, area) {
 
 const MOBILE_BODY_REACTION_ZONES = [
   // Neck / shoulders / upper chest.
-  { left: 0.34, right: 0.66, top: 0.24, bottom: 0.40 },
-  // Chest / torso.
-  { left: 0.24, right: 0.76, top: 0.40, bottom: 0.58 },
+  { left: 0.27, right: 0.73, top: 0.20, bottom: 0.40 },
+  // Chest / torso. Keep this wide enough to include shoulders/arms on mobile.
+  { left: 0.20, right: 0.80, top: 0.40, bottom: 0.58 },
   // Waist / hips.
   { left: 0.18, right: 0.82, top: 0.58, bottom: 0.78 },
   // Lower visible body.
@@ -1282,14 +1282,13 @@ export default function EmyLive2DCharacter({
       }
     };
 
+    // Pointer Events already cover touch and mouse on modern browsers.
+    // Registering pointerdown + mousedown + touchstart made one physical tap
+    // notify the focus handler more than once on Android.
     window.addEventListener('pointerdown', handleCapturedPress, true);
-    window.addEventListener('mousedown', handleCapturedPress, true);
-    window.addEventListener('touchstart', handleCapturedPress, true);
 
     return () => {
       window.removeEventListener('pointerdown', handleCapturedPress, true);
-      window.removeEventListener('mousedown', handleCapturedPress, true);
-      window.removeEventListener('touchstart', handleCapturedPress, true);
     };
   }, [layoutMode, pngRemix?.enabled, poseLookLocked]);
 
@@ -1863,9 +1862,8 @@ export default function EmyLive2DCharacter({
             return;
           }
 
-          if (typeof onBodyInteract === 'function') {
-            onBodyInteract(event);
-          }
+          // Body focus is handled on pointerdown by the captured press handler.
+          // Do not toggle again on the synthetic click that follows a touch.
         }}
         aria-hidden="true"
         className={className}

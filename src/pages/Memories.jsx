@@ -310,8 +310,7 @@ export default function Memories() {
       <div
         className="sticky top-0 z-20 flex items-center gap-3 px-4 pt-5 pb-4 flex-shrink-0"
         style={{
-          background:
-            'linear-gradient(180deg, #0B0D12, #0B0D12)',
+          background: 'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.42) 55%, transparent 100%)',
         }}
       >
         <Link to={createPageUrl('Settings')}>
