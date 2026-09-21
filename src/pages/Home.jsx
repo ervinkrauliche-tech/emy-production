@@ -4429,6 +4429,7 @@ export default function Home() {
   const activeEmyRequestRef = useRef(0);
   const emyGenerationInFlightRef = useRef(false);
   const lastSceneBodyFocusClickRef = useRef(0);
+  const voiceCallPreviousFocusModeRef = useRef(false);
 
   const triggerSceneGaze = useCallback((target, options = {}) => {
     if (typeof window === 'undefined') return;
@@ -7825,6 +7826,8 @@ useEffect(() => {
     voiceCallLastTranscriptRef.current = '';
     voiceCallSpokenResponseKeysRef.current.clear();
 
+    voiceCallPreviousFocusModeRef.current = sceneEmyFocusMode;
+    setSceneEmyFocusMode(true);
     setVoiceCallActive(true);
     setVerticalScreen('scene');
 
@@ -7847,7 +7850,7 @@ useEffect(() => {
         voiceCallMutedRef.current ? VOICE_CALL_STATES.MUTED : VOICE_CALL_STATES.LISTENING
       );
     });
-  }, [desktopMascotOpen, mobileLiveVoice.enable, sceneIsMobileLayout, stopVoiceCallRecognition]);
+  }, [desktopMascotOpen, mobileLiveVoice.enable, sceneEmyFocusMode, sceneIsMobileLayout, stopVoiceCallRecognition]);
 
   const handleEndVoiceCall = useCallback(() => {
     voiceCallActiveRef.current = false;
@@ -7872,6 +7875,7 @@ useEffect(() => {
     setVoiceCallState(VOICE_CALL_STATES.IDLE);
     setEmySceneVoiceSpeaking(false);
     setEmyVoiceAudio(null);
+    setSceneEmyFocusMode(voiceCallPreviousFocusModeRef.current);
   }, [mobileLiveVoice.disable, stopVoiceCallRecognition]);
 
   useEffect(() => {
@@ -9559,6 +9563,7 @@ const sceneMobileContextPanelAvailable =
       (activeAssistantMessage && activeAssistantMode !== 'sparks')
   );
 const sceneHasRightContextPanel =
+  !voiceCallActive &&
   (sceneHasReplyOptions || sceneMobileHasSelectedSpark || sceneMobileContextPanelAvailable);
 const sceneChatLayoutMode = sceneHasRightContextPanel ? 'options' : 'centered';
 const sceneUiOverlayOpen = menuOpen || topMenuExpanded || voiceCallActive || keyboardOpen || sceneAttachMenuOpen;
@@ -10039,8 +10044,14 @@ useEffect(() => {
 }, [canUseSceneEmyFocus, sceneEmyFocusMode]);
 
 useEffect(() => {
+  if (!voiceCallActive || sceneEmyFocusMode) return;
+  setSceneEmyFocusMode(true);
+}, [sceneEmyFocusMode, voiceCallActive]);
+
+useEffect(() => {
+  if (voiceCallActive) return;
   setSceneEmyFocusMode(false);
-}, [activeConversationKey]);
+}, [activeConversationKey, voiceCallActive]);
 
 // Inactivity is coordinated by useEmyIdleCycle, independently of voice and mode.
 
@@ -14057,17 +14068,25 @@ return (
           >
             <motion.div
               className="pointer-events-none absolute left-0 right-0 mx-auto flex items-center justify-center px-5"
-              style={{ bottom: 'calc(var(--emy-safe-bottom) + 16px)' }}
+              style={{
+                bottom: sceneIsMobileLayout
+                  ? 'calc(var(--emy-safe-bottom) + 64px)'
+                  : 'calc(var(--emy-safe-bottom) + 16px)',
+              }}
               initial={{ opacity: 0, y: 16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 16, scale: 0.96 }}
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             >
               <motion.div
-                className="pointer-events-auto flex flex-col items-center justify-center gap-2"
+                className="pointer-events-auto flex flex-row items-center justify-center gap-3"
                 animate={{ opacity: voiceCallTypingTransition ? 0 : 1, scale: voiceCallTypingTransition ? 0.82 : 1 }}
                 transition={{ duration: 0.18 }}
-                style={{ pointerEvents: voiceCallTypingTransition ? 'none' : 'auto' }}
+                style={{
+                  pointerEvents: voiceCallTypingTransition ? 'none' : 'auto',
+                  position: 'relative',
+                  top: sceneIsMobileLayout ? 48 : 0,
+                }}
               >
               <button
                 type="button"
@@ -14076,6 +14095,7 @@ return (
                 onClick={handleToggleVoiceCallMute}
                 className="flex h-10 w-10 items-center justify-center rounded-full"
                 style={{
+                  order: 2,
                   color: '#F5F7FB',
                   background: voiceCallMuted
                     ? 'linear-gradient(180deg, rgba(36,30,54,0.94), rgba(13,15,22,0.92))'
@@ -14106,6 +14126,7 @@ return (
                 }}
                 className="flex h-10 w-10 items-center justify-center rounded-full"
                 style={{
+                  order: 1,
                   color: '#F5F7FB',
                   background: 'linear-gradient(180deg, rgba(21,24,33,0.94), rgba(11,13,18,0.92))',
                   border: '1px solid rgba(255,255,255,0.095)',
@@ -14122,6 +14143,7 @@ return (
                 onClick={handleEndVoiceCall}
                 className="flex h-10 w-10 items-center justify-center rounded-full"
                 style={{
+                  order: 3,
                   color: '#FFFFFF',
                   background: 'linear-gradient(180deg, rgba(239,68,68,0.96), rgba(153,27,27,0.94))',
                   border: '1px solid rgba(252,165,165,0.28)',
@@ -14135,7 +14157,10 @@ return (
               {voiceCallOptionsOpen && (
                 <div
                   className="pointer-events-auto absolute flex flex-col items-center gap-2"
-                  style={{ right: sceneIsMobileLayout ? 18 : 24, bottom: 50 }}
+                  style={{
+                    right: sceneIsMobileLayout ? 18 : 24,
+                    bottom: sceneIsMobileLayout ? 2 : 50,
+                  }}
                 >
                   {[
                     { id: 'memory', icon: Brain, label: 'Memória' },
@@ -14196,6 +14221,7 @@ return (
                     // Use the viewport edge on mobile; the centered overlay was previously
                     // resolving this percentage against the call-control row.
                     right: sceneIsMobileLayout ? 70 : 72,
+                    bottom: sceneIsMobileLayout ? -48 : 0,
                   }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   style={{
@@ -14217,6 +14243,7 @@ return (
                 className="pointer-events-auto absolute flex h-10 w-10 items-center justify-center rounded-full"
                 style={{
                   right: sceneIsMobileLayout ? 18 : 24,
+                  bottom: sceneIsMobileLayout ? -48 : 0,
                   color: '#F5F7FB',
                   background: 'linear-gradient(180deg, rgba(21,24,33,0.94), rgba(11,13,18,0.92))',
                   border: '1px solid rgba(255,255,255,0.095)',
