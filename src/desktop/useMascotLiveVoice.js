@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emyApi } from '@/api/emyBackendClient';
+import { getSupabaseClient } from '@/api/supabaseClient';
 import { EMY_CANONICAL_PROVIDER_VOICE } from '@/components/emy/emySpeechHumanizer';
 import { createMascotLiveSession } from './mascotLiveSession';
 
@@ -195,6 +196,20 @@ export function useMascotLiveVoice({
       if (!globalThis.document || !globalThis.document.hidden) void warm();
     };
 
+    let authSubscription = null;
+    try {
+      const supabase = getSupabaseClient();
+      void supabase.auth.getSession().then(({ data }) => {
+        if (data?.session) void warm();
+      }).catch(() => {});
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (session) void warm();
+      });
+      authSubscription = data?.subscription || null;
+    } catch {
+      // Fall through to the generic retry path below.
+    }
+
     void warm();
     retryTimer = globalThis.setInterval(() => { void warm(); }, 2000);
     globalThis.addEventListener?.('focus', onVisible);
@@ -203,6 +218,7 @@ export function useMascotLiveVoice({
     return () => {
       disposed = true;
       if (retryTimer !== null) globalThis.clearInterval(retryTimer);
+      try { authSubscription?.unsubscribe?.(); } catch {}
       globalThis.removeEventListener?.('focus', onVisible);
       globalThis.document?.removeEventListener?.('visibilitychange', onVisible);
       const current = controllerRef.current;

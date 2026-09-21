@@ -434,7 +434,11 @@ export function createMascotLiveSession({
 
       enabled = true;
       report('starting');
+      ensureRemoteAudio();
       syncRemoteMute();
+      // Re-issue play() from the user's call/microphone gesture. Mobile browsers
+      // can keep a prewarmed WebRTC element inaudible until a gesture touches it.
+      try { void remoteAudio?.play?.().catch?.(() => {}); } catch {}
 
       stream = await mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },

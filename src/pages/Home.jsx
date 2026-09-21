@@ -4222,8 +4222,32 @@ export default function Home() {
       ].slice(-120));
       return true;
     },
-    onAssistantTranscript: () => {
+    onAssistantTranscript: (turn) => {
       if (!voiceCallActiveRef.current) return;
+      const text = String(turn?.text || '').trim();
+      const turnId = String(turn?.turnId || '').trim();
+
+      if (text && turnId) {
+        setMessages((current) => {
+          const next = [...current];
+          const index = next.findIndex(
+            (message) => message?.id === turnId && message?.mobileVoiceCallLive
+          );
+          const liveMessage = {
+            id: turnId,
+            role: 'assistant',
+            content: text,
+            mode: 'mind',
+            mobileVoiceCallLive: true,
+            mobileVoiceCallStreaming: true,
+          };
+
+          if (index >= 0) next[index] = { ...next[index], ...liveMessage };
+          else next.push(liveMessage);
+          return next.slice(-120);
+        });
+      }
+
       voiceCallSpeakingRef.current = true;
       setVoiceCallSpeaking(true);
       setEmySceneVoiceSpeaking(true);
@@ -4232,17 +4256,27 @@ export default function Home() {
     },
     onAssistantFinal: (turn) => {
       const text = String(turn?.text || '').trim();
+      const turnId = String(turn?.turnId || '').trim() || `mobile_live_assistant_${Date.now()}`;
+
       if (text) {
-        setMessages((current) => [
-          ...current,
-          {
-            id: turn?.turnId || `mobile_live_assistant_${Date.now()}`,
+        setMessages((current) => {
+          const next = [...current];
+          const index = next.findIndex(
+            (message) => message?.id === turnId && message?.mobileVoiceCallLive
+          );
+          const liveMessage = {
+            id: turnId,
             role: 'assistant',
             content: text,
             mode: 'mind',
             mobileVoiceCallLive: true,
-          },
-        ].slice(-120));
+            mobileVoiceCallStreaming: false,
+          };
+
+          if (index >= 0) next[index] = { ...next[index], ...liveMessage };
+          else next.push(liveMessage);
+          return next.slice(-120);
+        });
       }
 
       voiceCallSpeakingRef.current = false;
@@ -14105,7 +14139,6 @@ return (
                 >
                   {[
                     { id: 'memory', icon: Brain, label: 'Memória' },
-                    { id: 'shortcuts', icon: Sparkles, label: 'Atalhos' },
                     { id: 'files', icon: FolderOpen, label: 'Anexar' },
                   ].map(({ id, icon: Icon, label }) => (
                     <button
