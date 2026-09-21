@@ -7,9 +7,12 @@ function getLiveVoice() {
   return EMY_CANONICAL_PROVIDER_VOICE;
 }
 
-async function createLiveSession(payload) {
+async function createLiveSession(payload, { signal } = {}) {
   try {
-    const { data } = await emyApi.functions.invoke('emy-live-session', payload);
+    const { data } = await emyApi.functions.invoke('emy-live-session', payload, {
+      signal,
+      timeoutMs: 15000,
+    });
     if (!data?.sdp) throw new Error(data?.error || 'live_session_failed');
     return data;
   } catch (error) {
@@ -105,10 +108,27 @@ export function useMascotLiveVoice({
     onError: (error) => callbacksRef.current.onError?.(error),
   }), []);
 
+  const prepare = useCallback(async () => {
+    let controller = controllerRef.current;
+    if (!controller) {
+      controller = createController();
+      controllerRef.current = controller;
+    }
+    try {
+      await controller.prepare?.();
+      return true;
+    } catch {
+      // Background prewarm is best-effort. enable() retries and owns user-facing fallback.
+      return false;
+    }
+  }, [createController]);
+
   const enable = useCallback(async () => {
-    if (controllerRef.current) return true;
-    const controller = createController();
-    controllerRef.current = controller;
+    let controller = controllerRef.current;
+    if (!controller) {
+      controller = createController();
+      controllerRef.current = controller;
+    }
     setTranscript('');
     setAssistantTranscript('');
     try {
@@ -147,16 +167,55 @@ export function useMascotLiveVoice({
     controllerRef.current?.interruptOutput?.();
   }, []);
 
-  useEffect(() => () => {
-    const controller = controllerRef.current;
-    controllerRef.current = null;
-    controller?.dispose?.();
-  }, []);
+  useEffect(() => {
+    let controller = controllerRef.current;
+    if (!controller) {
+      controller = createController();
+      controllerRef.current = controller;
+    }
+
+    let disposed = false;
+    let retryTimer = null;
+
+    const warm = async () => {
+      if (disposed || controllerRef.current !== controller) return;
+      try {
+        const ready = await controller.prepare?.();
+        if (ready && retryTimer !== null) {
+          globalThis.clearInterval(retryTimer);
+          retryTimer = null;
+        }
+      } catch {
+        // Auth can still be hydrating when the hidden mascot WebView mounts.
+        // Retry below and again as soon as the window becomes visible/focused.
+      }
+    };
+
+    const onVisible = () => {
+      if (!globalThis.document || !globalThis.document.hidden) void warm();
+    };
+
+    void warm();
+    retryTimer = globalThis.setInterval(() => { void warm(); }, 2000);
+    globalThis.addEventListener?.('focus', onVisible);
+    globalThis.document?.addEventListener?.('visibilitychange', onVisible);
+
+    return () => {
+      disposed = true;
+      if (retryTimer !== null) globalThis.clearInterval(retryTimer);
+      globalThis.removeEventListener?.('focus', onVisible);
+      globalThis.document?.removeEventListener?.('visibilitychange', onVisible);
+      const current = controllerRef.current;
+      controllerRef.current = null;
+      current?.dispose?.();
+    };
+  }, [createController]);
 
   return {
     ...state,
     transcript,
     assistantTranscript,
+    prepare,
     enable,
     disable,
     toggle,

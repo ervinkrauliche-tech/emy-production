@@ -8,7 +8,6 @@ import ChatInput from '@/components/emy/ChatInput';
 import ChatHeader from '@/components/emy/ChatHeader';
 import ChatBubble from '@/components/emy/ChatBubble';
 import SideMenu from '@/components/emy/SideMenu';
-import UsageLimitHint from '@/components/emy/UsageLimitHint';
 import LimitReachedModal from '@/components/emy/LimitReachedModal';
 import SubscriptionOverlay from '@/components/emy/SubscriptionOverlay';
 import ConversationTitleHeader, { SparksFirstThinkingIndicator } from '@/components/emy/ConversationTitleHeader';
@@ -58,6 +57,9 @@ import {
   DESKTOP_MASCOT_ASSISTANT_REVEAL_EVENT,
   DESKTOP_MASCOT_VOICE_PREVIEW_EVENT,
   DESKTOP_MASCOT_LIVE_TURN_EVENT,
+  DESKTOP_MASCOT_MIC_COMMAND_EVENT,
+  DESKTOP_MASCOT_MIC_STATE_EVENT,
+  DESKTOP_MASCOT_MIC_TRANSCRIPT_EVENT,
   DESKTOP_MASCOT_PUSH_ASSISTANT_EVENT,
   DESKTOP_MASCOT_PUSH_USER_EVENT,
   DESKTOP_MASCOT_BROADCAST_CHANNEL,
@@ -83,7 +85,7 @@ import {
   getMicrophoneErrorMessage,
   requestMicrophoneAccess,
 } from '@/components/emy/speechRecognition';
-import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText, Mic, MicOff, PhoneOff, Keyboard } from 'lucide-react';
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText, Mic, MicOff, PhoneOff, Volume2, VolumeX, Keyboard } from 'lucide-react';
 
 const EMY_SCENE_ROOM_BACKGROUNDS = {
   morning: '/emy/scenes/room-morning.png',
@@ -3841,6 +3843,7 @@ export default function Home() {
   const currentConvId = searchParams.get('chat');
 
   const [messages, setMessages] = useState([]);
+  const [api, setApi] = useState(null);
   const [desktopMascotVoicePreview, setDesktopMascotVoicePreview] = useState({ text: '', listening: false });
   const [desktopMascotAssistantReveal, setDesktopMascotAssistantReveal] = useState({});
   const [desktopMascotLiveTurns, setDesktopMascotLiveTurns] = useState([]);
@@ -3882,6 +3885,23 @@ export default function Home() {
   const emySceneBackground =
     EMY_SCENE_ROOM_BACKGROUNDS[emyDayState] || emyDayStateConfig.scene || '/emy-chats-room-bg.png';
   const emyDesktopSceneBackground = emyDayStateConfig.sceneDesktop || emySceneBackground;
+
+  useEffect(() => {
+    if (!isDesktopMascotNativeRuntime()) return undefined;
+
+    let mounted = true;
+    import('@tauri-apps/api/event')
+      .then((eventApi) => {
+        if (mounted) setApi({ eventApi });
+      })
+      .catch(() => {
+        if (mounted) setApi(null);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isDesktopMascotNativeRuntime()) return undefined;
@@ -4122,6 +4142,7 @@ export default function Home() {
   const [voiceCallActive, setVoiceCallActive] = useState(false);
   const [voiceCallState, setVoiceCallState] = useState(VOICE_CALL_STATES.IDLE);
   const [voiceCallMuted, setVoiceCallMuted] = useState(false);
+  const [voiceCallSpeakerMuted, setVoiceCallSpeakerMuted] = useState(false);
   const [voiceCallOptionsOpen, setVoiceCallOptionsOpen] = useState(false);
   const [sceneAttachMenuOpen, setSceneAttachMenuOpen] = useState(false);
   const [voiceCallTypingTransition, setVoiceCallTypingTransition] = useState(false);
@@ -4264,8 +4285,6 @@ export default function Home() {
   const [relationshipType, setRelationshipType] = useState('unknown');
   const [currentConvIdState, setCurrentConvId] = useState(currentConvId);
   const [limitModalOpen, setLimitModalOpen] = useState(false);
-  const [showLimitHint, setShowLimitHint] = useState(false);
-  const [limitHintRemaining, setLimitHintRemaining] = useState(0);
   const [showCreditWarning, setShowCreditWarning] = useState(false);
   const [showDailyUsagePopup, setShowDailyUsagePopup] = useState(true);
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -4362,7 +4381,6 @@ export default function Home() {
   const sceneHistoryPullRef = useRef(null);
   const sceneHistoryExitTimeoutRef = useRef(0);
   const sceneExpandedHistoryRef = useRef(null);
-  const limitHintTimeoutRef = useRef(null);
   const creditWarningTimeoutRef = useRef(null);
   const titleToastTimeoutRef = useRef(null);
   const pendingCreditMessageRef = useRef(null);
@@ -4927,18 +4945,9 @@ const isConversationArchived = useCallback((conv) => _isConvArchived(conv), []);
     normalizeUserForState,
   ]);
 
-  const triggerLimitHint = useCallback((messagesRemaining = 0) => {
-    setLimitHintRemaining(Number(messagesRemaining || 0));
-    setShowLimitHint(true);
-
-    if (limitHintTimeoutRef.current) {
-      clearTimeout(limitHintTimeoutRef.current);
-    }
-
-    limitHintTimeoutRef.current = setTimeout(() => {
-      setShowLimitHint(false);
-    }, 4000);
-  }, []);
+  // Legacy top-of-chat daily-limit banner removed. The current limit/credit
+  // experience is handled by the newer input/modal flow.
+  const triggerLimitHint = useCallback(() => {}, []);
 
   const { data: conversations = [] } = useQuery({
     queryKey: ['conversations', user?.id],
@@ -5913,10 +5922,6 @@ const saveEditedTitle = useCallback(async () => {
 
   useEffect(() => {
   return () => {
-    if (limitHintTimeoutRef.current) {
-      clearTimeout(limitHintTimeoutRef.current);
-    }
-
     if (creditWarningTimeoutRef.current) {
       clearTimeout(creditWarningTimeoutRef.current);
     }
@@ -7521,6 +7526,9 @@ useEffect(() => {
 
   const sendVoiceCallTranscript = useCallback(async (rawTranscript = '') => {
     const transcript = String(rawTranscript || '').replace(/\s+/g, ' ').trim();
+    if (transcript) {
+      api?.eventApi?.emit(DESKTOP_MASCOT_MIC_TRANSCRIPT_EVENT, { text: transcript, final: true }).catch(() => {});
+    }
 
     if (
       !transcript ||
@@ -7573,6 +7581,28 @@ useEffect(() => {
       }
     }
   }, [handleSend, queueVoiceCallListening, stopVoiceCallRecognition]);
+
+  useEffect(() => {
+    if (!api?.eventApi?.listen) return undefined;
+    let unlisten;
+    api.eventApi.listen(DESKTOP_MASCOT_MIC_COMMAND_EVENT, async (event) => {
+      const action = event?.payload?.action;
+      if (action === 'start') {
+        voiceCallActiveRef.current = true;
+        voiceCallMutedRef.current = false;
+        setVoiceCallActive(true);
+        setVoiceCallMuted(false);
+        await api.eventApi.emit(DESKTOP_MASCOT_MIC_STATE_EVENT, { enabled: true, status: 'starting' }).catch(() => {});
+        queueVoiceCallListening(0);
+      } else if (action === 'stop') {
+        voiceCallActiveRef.current = false;
+        stopVoiceCallRecognition();
+        setVoiceCallActive(false);
+        await api.eventApi.emit(DESKTOP_MASCOT_MIC_STATE_EVENT, { enabled: false, status: 'off' }).catch(() => {});
+      }
+    }).then((fn) => { unlisten = fn; }).catch(() => {});
+    return () => { unlisten?.(); };
+  }, [api, queueVoiceCallListening, stopVoiceCallRecognition]);
 
   const startVoiceCallListening = useCallback(async () => {
     if (
@@ -8817,7 +8847,7 @@ Se precisar de gancho, use abertura neutra de conversa.`
     !hasCreditsAvailable;
   const limitInputPlaceholder = hasCreditsAvailable
     ? 'Use creditos para continuar'
-    : 'Limite diario atingido';
+    : 'Seu limite foi atingido';
   const dailyResetCountdown = formatResetCountdown(getNextDailyReset(), clockNow);
 
   const handleBeforeSendSubmit = useCallback(() => {
@@ -9516,7 +9546,7 @@ const sceneCharacterLayout =
         ...baseSceneCharacterLayout,
         // Preserve the exact Remix pose proportions. Move the complete pose as
         // one unit only, until the authored forearms rest on the input capsule.
-        transform: `${baseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '112px' : '78px'}, 0)`,
+        transform: `${baseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '112px' : '154px'}, 0)`,
       }
     : baseSceneCharacterLayout;
 const sceneShouldReduceMotion = prefersReducedMotion();
@@ -11858,19 +11888,6 @@ return (
       />
 
       <div
-        className="absolute left-0 right-0 z-20 pointer-events-none"
-        style={{ top: 'calc(var(--emy-safe-top) + 58px)' }}
-      >
-        <AnimatePresence>
-          {showLimitHint && user && (
-            <motion.div className="pointer-events-auto" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}>
-              <UsageLimitHint messagesRemaining={limitHintRemaining} dailyLimit={getDailyLimit(user.plan)} plan={user.plan || 'free'} credits={user.credits || 0} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      <div
         className="absolute top-0 left-0 right-0 z-20 px-4 pb-0 overflow-visible"
         style={{
           // Mantém o blur só na faixa do topo.
@@ -14013,7 +14030,7 @@ return (
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             >
               <motion.div
-                className="pointer-events-auto flex items-center justify-center gap-4"
+                className="pointer-events-auto flex flex-col items-center justify-center gap-2"
                 animate={{ opacity: voiceCallTypingTransition ? 0 : 1, scale: voiceCallTypingTransition ? 0.82 : 1 }}
                 transition={{ duration: 0.18 }}
                 style={{ pointerEvents: voiceCallTypingTransition ? 'none' : 'auto' }}
@@ -14042,6 +14059,26 @@ return (
                 ) : (
                   <Mic size={18} strokeWidth={2.45} />
                 )}
+              </button>
+
+              <button
+                type="button"
+                aria-label={voiceCallSpeakerMuted ? 'Ativar som' : 'Silenciar som'}
+                title={voiceCallSpeakerMuted ? 'Ativar som' : 'Silenciar som'}
+                onClick={() => {
+                  const nextMuted = !voiceCallSpeakerMuted;
+                  setVoiceCallSpeakerMuted(nextMuted);
+                  if (nextMuted) stopEmySpeech();
+                }}
+                className="flex h-10 w-10 items-center justify-center rounded-full"
+                style={{
+                  color: '#F5F7FB',
+                  background: 'linear-gradient(180deg, rgba(21,24,33,0.94), rgba(11,13,18,0.92))',
+                  border: '1px solid rgba(255,255,255,0.095)',
+                  boxShadow: '0 14px 34px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.045)',
+                }}
+              >
+                {voiceCallSpeakerMuted ? <VolumeX size={18} strokeWidth={2.45} /> : <Volume2 size={18} strokeWidth={2.45} />}
               </button>
 
               <button

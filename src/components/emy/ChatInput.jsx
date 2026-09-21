@@ -2719,7 +2719,7 @@ function AttachedImagePreview({ file, onClear }) {
 function NormalBar({
   onSend,
   disabled,
-  disabledPlaceholder = 'Limite diario atingido',
+  disabledPlaceholder = 'Seu limite foi atingido',
   fileRef,
   cameraRef,
   autoFocus,

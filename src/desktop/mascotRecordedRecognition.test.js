@@ -21,7 +21,13 @@ function makeStream() {
   return { getTracks: () => [{ stop() {} }] };
 }
 
-function makeRecognition({ readLevel, isAssistantSpeaking = () => false, transcribe = async () => '', transcribeOnManualStop = false }) {
+function makeRecognition({
+  readLevel,
+  isAssistantSpeaking = () => false,
+  transcribe = async () => '',
+  transcribeOnManualStop = false,
+  createPreviewRecognition = null,
+}) {
   let time = 0;
   let interval = null;
   const recognition = createRecordedMascotRecognition({
@@ -30,11 +36,14 @@ function makeRecognition({ readLevel, isAssistantSpeaking = () => false, transcr
     MediaRecorderClass: FakeRecorder,
     AudioContextClass: class {},
     createLevelReader: async () => ({ read: readLevel, close: async () => {} }),
+    createPreviewRecognition,
     isAssistantSpeaking,
     transcribeOnManualStop,
     now: () => time,
     schedule: (fn) => { interval = fn; return 1; },
     unschedule: () => { interval = null; },
+    setDelay: (fn) => { fn(); return 1; },
+    clearDelay: () => {},
   });
   return {
     recognition,
@@ -45,6 +54,73 @@ function makeRecognition({ readLevel, isAssistantSpeaking = () => false, transcr
     },
   };
 }
+
+test('fast preview updates the transcript before remote transcription finishes', async () => {
+  let preview;
+  let transcribeCalls = 0;
+  const results = [];
+  const f = makeRecognition({
+    readLevel: () => 0.2,
+    transcribe: async () => { transcribeCalls += 1; return ''; },
+    createPreviewRecognition: () => {
+      preview = { start() {}, abort() {} };
+      return preview;
+    },
+  });
+  f.recognition.onresult = (event) => {
+    const item = event.results[0];
+    results.push({ text: item[0].transcript, final: Boolean(item.isFinal) });
+  };
+
+  await f.recognition.start();
+  const partial = [{ transcript: 'oi amiga estou falando' }];
+  partial.isFinal = false;
+  preview.onresult?.({ results: [partial], resultIndex: 0 });
+
+  assert.deepEqual(results, [{ text: 'oi amiga estou falando', final: false }]);
+  assert.equal(transcribeCalls, 0);
+  await f.recognition.abort();
+});
+
+test('server transcription failure promotes the fast preview instead of losing speech', async () => {
+  let preview;
+  let level = 0.2;
+  const results = [];
+  const errors = [];
+  const f = makeRecognition({
+    readLevel: () => level,
+    transcribe: async () => { throw new Error('server_error'); },
+    createPreviewRecognition: () => {
+      preview = { start() {}, abort() {} };
+      return preview;
+    },
+  });
+  f.recognition.onresult = (event) => {
+    const item = event.results[0];
+    results.push({ text: item[0].transcript, final: Boolean(item.isFinal) });
+  };
+  f.recognition.onerror = (event) => errors.push(event.error);
+
+  await f.recognition.start();
+  f.recorder().ondataavailable?.({ data: new Blob(['audio'], { type: 'audio/webm' }) });
+  f.tick(80);
+  f.tick(80);
+
+  const partial = [{ transcript: 'mensagem recuperada' }];
+  partial.isFinal = false;
+  preview.onresult?.({ results: [partial], resultIndex: 0 });
+
+  level = 0.001;
+  f.tick(2600);
+  await f.recorder().onstop?.();
+
+  assert.deepEqual(results, [
+    { text: 'mensagem recuperada', final: false },
+    { text: 'mensagem recuperada', final: true },
+  ]);
+  assert.deepEqual(errors, []);
+  await f.recognition.abort();
+});
 
 test('idle voice mode stays open beyond ten seconds without error', async () => {
   const errors = [];

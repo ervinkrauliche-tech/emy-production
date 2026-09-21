@@ -60,11 +60,14 @@ export function createRecordedMascotRecognition({
   MediaRecorderClass = globalThis.MediaRecorder,
   AudioContextClass = getRuntimeAudioContext(),
   createLevelReader = createMascotAudioLevelReader,
+  createPreviewRecognition = null,
   isAssistantSpeaking = () => false,
   transcribeOnManualStop = false,
   now = Date.now,
   schedule = globalThis.setInterval,
   unschedule = globalThis.clearInterval,
+  setDelay = globalThis.setTimeout,
+  clearDelay = globalThis.clearTimeout,
 } = {}) {
   let stream = null;
   let recorder = null;
@@ -83,10 +86,116 @@ export function createRecordedMascotRecognition({
   let previewPromise = Promise.resolve();
   let lastPreviewAt = 0;
   let lastPreviewText = '';
+  let previewRecognition = null;
+  let previewRestartTimer = null;
+  let previewFinalPrefix = '';
+  let previewSessionFinal = '';
+  let fastPreviewAvailable = false;
   let manualStopRequested = false;
 
+  const joinPreviewText = (...parts) => parts
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const clearPreviewRestart = () => {
+    if (previewRestartTimer !== null) clearDelay?.(previewRestartTimer);
+    previewRestartTimer = null;
+  };
+
+  const stopFastPreview = () => {
+    clearPreviewRestart();
+    const current = previewRecognition;
+    previewRecognition = null;
+    if (!current) return;
+    current.onstart = current.onresult = current.onerror = current.onend = null;
+    try { current.abort?.(); } catch {}
+  };
+
+  const emitFastPreview = (text) => {
+    const nextText = joinPreviewText(text);
+    if (!nextText || nextText === lastPreviewText || aborted || finalizing) return;
+    lastPreviewText = nextText;
+    const result = [{ transcript: nextText }];
+    result.isFinal = false;
+    recognition.onresult?.({ results: [result], resultIndex: 0 });
+  };
+
+  const startFastPreview = () => {
+    if (aborted || finalizing || previewRecognition || typeof createPreviewRecognition !== 'function') return;
+    let current;
+    try {
+      current = createPreviewRecognition();
+    } catch {
+      fastPreviewAvailable = false;
+      return;
+    }
+    if (!current) {
+      fastPreviewAvailable = false;
+      return;
+    }
+
+    previewRecognition = current;
+    previewSessionFinal = '';
+    fastPreviewAvailable = true;
+
+    current.onresult = (event) => {
+      if (previewRecognition !== current || aborted || finalizing) return;
+      let finalText = '';
+      let interimText = '';
+      for (const item of Array.from(event?.results || [])) {
+        const spoken = String(item?.[0]?.transcript || '').trim();
+        if (!spoken) continue;
+        if (item.isFinal) finalText = joinPreviewText(finalText, spoken);
+        else interimText = joinPreviewText(interimText, spoken);
+      }
+      previewSessionFinal = finalText;
+      emitFastPreview(joinPreviewText(previewFinalPrefix, finalText, interimText));
+    };
+
+    current.onerror = () => {
+      if (previewRecognition !== current) return;
+      previewRecognition = null;
+      fastPreviewAvailable = false;
+      if (!aborted && !finalizing) {
+        clearPreviewRestart();
+        previewRestartTimer = setDelay?.(() => {
+          previewRestartTimer = null;
+          startFastPreview();
+        }, 180) ?? null;
+      }
+    };
+
+    current.onend = () => {
+      if (previewRecognition !== current) return;
+      previewRecognition = null;
+      if (previewSessionFinal) {
+        previewFinalPrefix = joinPreviewText(previewFinalPrefix, previewSessionFinal);
+      }
+      previewSessionFinal = '';
+      if (!aborted && !finalizing) {
+        clearPreviewRestart();
+        previewRestartTimer = setDelay?.(() => {
+          previewRestartTimer = null;
+          startFastPreview();
+        }, 120) ?? null;
+      }
+    };
+
+    try {
+      current.start();
+    } catch {
+      previewRecognition = null;
+      fastPreviewAvailable = false;
+    }
+  };
+
   const recognition = {
-    submitOnFinal: true,
+    // A recorded segment is only part of the current user turn. Let the
+    // microphone controller keep the final text pending so a following phrase
+    // can be appended before the real end-of-turn silence deadline.
+    submitOnFinal: false,
     onstart: null,
     onresult: null,
     onerror: null,
@@ -106,13 +215,6 @@ export function createRecordedMascotRecognition({
           video: false,
         });
         if (aborted) { stopStream(stream); return; }
-
-        meter = await createLevelReader(stream, AudioContextClass);
-        if (aborted) {
-          await meter?.close?.();
-          stopStream(stream);
-          return;
-        }
 
         const mimeType = chooseMascotRecordingMimeType(MediaRecorderClass);
         recorder = new MediaRecorderClass(stream, mimeType ? { mimeType } : undefined);
@@ -140,8 +242,9 @@ export function createRecordedMascotRecognition({
         recorder.ondataavailable = (event) => {
           if (!event?.data?.size) return;
           chunks.push(event.data);
-          // While waiting for speech, keep only about 1 second of audio as pre-roll.
-          if (!speechStarted && chunks.length > 4) chunks.splice(0, chunks.length - 4);
+          // Keep a generous pre-roll while the level meter warms up so speech that
+          // starts immediately after the click is not discarded.
+          if (!speechStarted && chunks.length > 16) chunks.splice(0, chunks.length - 16);
         };
         recorder.onerror = (event) => {
           if (!aborted) recognition.onerror?.({ error: normalizeErrorReason(event?.error || event) });
@@ -149,6 +252,7 @@ export function createRecordedMascotRecognition({
 
         recorder.onstop = async () => {
           if (timer !== null) { unschedule(timer); timer = null; }
+          stopFastPreview();
           await meter?.close?.();
           meter = null;
           stopStream(stream);
@@ -189,7 +293,16 @@ export function createRecordedMascotRecognition({
             }
             recognition.onend?.();
           } catch (error) {
-            if (!aborted) recognition.onerror?.({ error: normalizeErrorReason(error) });
+            if (aborted) return;
+            const fallbackText = lastPreviewText || joinPreviewText(previewFinalPrefix, previewSessionFinal);
+            if (fallbackText) {
+              const result = [{ transcript: fallbackText }];
+              result.isFinal = true;
+              recognition.onresult?.({ results: [result], resultIndex: 0 });
+              recognition.onend?.();
+            } else {
+              recognition.onerror?.({ error: normalizeErrorReason(error) });
+            }
           }
         };
 
@@ -205,7 +318,21 @@ export function createRecordedMascotRecognition({
         lastPreviewAt = 0;
         lastPreviewText = '';
         manualStopRequested = false;
+        previewFinalPrefix = '';
+        previewSessionFinal = '';
+        fastPreviewAvailable = false;
         recognition.onstart?.();
+        startFastPreview();
+
+        // Recording is already active while the analyser initializes. This is
+        // important on WebView2 because AudioContext startup can lag behind the
+        // microphone device itself.
+        meter = await createLevelReader(stream, AudioContextClass);
+        if (aborted) {
+          await meter?.close?.();
+          stopStream(stream);
+          return;
+        }
 
         timer = schedule(() => {
           if (aborted || finalizing || !meter) return;
@@ -234,7 +361,13 @@ export function createRecordedMascotRecognition({
           } else {
             voiceFrames = 0;
           }
-          if (speechStarted && chunks.length > 0 && !previewInFlight && current - lastPreviewAt >= 2000) {
+          if (
+            !fastPreviewAvailable &&
+            speechStarted &&
+            chunks.length > 0 &&
+            !previewInFlight &&
+            current - lastPreviewAt >= 500
+          ) {
             lastPreviewAt = current;
             previewPromise = emitInterimPreview();
             void previewPromise;
@@ -272,6 +405,7 @@ export function createRecordedMascotRecognition({
     },
     async abort() {
       aborted = true;
+      stopFastPreview();
       if (timer !== null) {
         unschedule(timer);
         timer = null;

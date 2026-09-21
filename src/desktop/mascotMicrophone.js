@@ -1,9 +1,13 @@
 export function createMascotSpeechBackend({ api, createBrowserRecognition, createDesktopRecognition, requestBrowserAccess }) {
-  const useDesktopRecorder = Boolean(api && createDesktopRecognition);
+  const useDesktopRecognition = Boolean(api && createDesktopRecognition);
   return {
-    createRecognition: () => useDesktopRecorder ? createDesktopRecognition() : createBrowserRecognition(),
-    // Desktop recording asks for permission when its MediaRecorder session starts.
-    requestAccess: async () => { if (!useDesktopRecorder) await requestBrowserAccess(); },
+    createRecognition: () => useDesktopRecognition ? createDesktopRecognition() : createBrowserRecognition(),
+    // The desktop recorder opens getUserMedia itself. Do not pre-open and close
+    // the microphone first, otherwise WebView2 pays the device warm-up twice
+    // and the first seconds of speech can be lost.
+    requestAccess: async () => {
+      if (!useDesktopRecognition) await requestBrowserAccess();
+    },
   };
 }
 
@@ -213,12 +217,13 @@ export function createMascotMicrophone({
       return;
     }
     if (/(server|timeout|rate|fetch|transcription|network_error)/.test(reason)) {
-      // Backend transcription failures must not switch voice mode off. The current
-      // utterance is discarded, the user gets one notice, and listening recovers.
+      // A voice call should recover from brief transcription/backend hiccups
+      // without flashing a microphone failure. Escalate only after repeats.
       detachSession();
       resetTurn();
-      const delay = networkRetryDelays[Math.min(networkFailures++, networkRetryDelays.length - 1)] ?? 8000;
-      if (!disposed) onError?.(error);
+      const retryIndex = Math.min(networkFailures++, networkRetryDelays.length - 1);
+      const delay = networkRetryDelays[retryIndex] ?? 8000;
+      if (!disposed && networkFailures >= 3) onError?.(error);
       queue(delay, 'reconnecting');
       return;
     }
@@ -338,8 +343,11 @@ export function createNativeMascotRecognition(api) {
   let unlisten = null;
   let unlistenPartial = null;
   let invoked = false;
+  let speechStarted = false;
   const recognition = {
+    submitOnFinal: true,
     onstart: null, onresult: null, onerror: null, onend: null,
+    onspeechstart: null, onspeechend: null,
     async start() {
       try {
         unlisten = await api.eventApi.listen('emy:mascot-speech-started', ({ payload }) => {
@@ -348,6 +356,10 @@ export function createNativeMascotRecognition(api) {
         if (cancelled) return;
         unlistenPartial = await api.eventApi.listen('emy:mascot-speech-partial', ({ payload }) => {
           if (cancelled || payload?.sessionId !== sessionId) return;
+          if (!speechStarted) {
+            speechStarted = true;
+            recognition.onspeechstart?.();
+          }
           const result = [{ transcript: payload.text }];
           result.isFinal = false;
           recognition.onresult?.({ results: [result], resultIndex: 0 });
@@ -357,6 +369,11 @@ export function createNativeMascotRecognition(api) {
         const text = await api.coreApi.invoke('recognize_mascot_speech', { sessionId });
         if (cancelled) return;
         if (text) {
+          if (!speechStarted) {
+            speechStarted = true;
+            recognition.onspeechstart?.();
+          }
+          recognition.onspeechend?.();
           const result = [{ transcript: text }];
           result.isFinal = true;
           recognition.onresult?.({ results: [result], resultIndex: 0 });

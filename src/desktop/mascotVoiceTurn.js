@@ -58,8 +58,12 @@ export function createMascotVoiceTurnGuard({ now = Date.now, tailMs = 2500, fina
 export function getMascotSendFailure(error, { voiceActive = false, hasImage = false } = {}) {
   const candidate = error && typeof error === 'object' ? error : {};
   const code = 'code' in candidate ? candidate.code : '';
+  const rawMessage = String(candidate?.message || error || '').toLowerCase();
   const type = code === 'main_chat_busy' ? 'main_chat_busy'
-    : code === 'main_chat_timeout' ? 'timeout' : classifyEmyError(error);
+    : code === 'main_chat_timeout' ? 'timeout'
+      : /failed to fetch|fetch failed|networkerror|network_error|connection/.test(rawMessage)
+        ? 'network_error'
+        : classifyEmyError(error);
   const retryByVoice = voiceActive && type !== 'auth_expired' && type !== 'usage_blocked';
   const message = type === 'main_chat_busy'
     ? 'O chat principal ainda está respondendo. Aguarde terminar e fale novamente.'

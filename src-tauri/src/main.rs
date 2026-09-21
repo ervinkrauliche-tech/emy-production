@@ -231,6 +231,17 @@ fn main() {
           mascot_speech::stop_for_window(&webview);
         }
       }
+
+      // Closing the real Emy app must also close the floating mascot and end
+      // the desktop process. Otherwise the always-on-top mascot can survive as
+      // an orphan after the main window disappears.
+      if window.label() == "main" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+        if let Some(mascot) = window.app_handle().get_webview_window(MASCOT_WINDOW_LABEL) {
+          mascot_speech::stop_for_window(&mascot);
+          let _ = mascot.close();
+        }
+        window.app_handle().exit(0);
+      }
     })
     .plugin(tauri_plugin_autostart::Builder::new().build())
     .plugin(tauri_plugin_global_shortcut::Builder::new().build())

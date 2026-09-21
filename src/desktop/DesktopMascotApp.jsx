@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Loader2, Mic, MicOff, Send, Square, Volume2, VolumeX } from 'lucide-react';
+import { Keyboard, Loader2, Mic, MicOff, PhoneOff, Send, Square, Volume2, VolumeX } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { emyApi } from '@/api/emyBackendClient';
 import EmyLive2DCharacter from '@/components/emy/EmyLive2DCharacter';
@@ -11,6 +11,7 @@ import {
 } from '@/components/emy/emySpeechHumanizer';
 import {
   captureDesktopForMascot,
+  hideDesktopMascot,
   readDesktopMascotPreferences,
   subscribeDesktopMascotPreferences,
 } from '@/desktop/desktopMascotBridge';
@@ -30,6 +31,7 @@ import { useMascotMicrophone } from './useMascotMicrophone';
 import { useMascotLiveVoice } from './useMascotLiveVoice';
 import { isExplicitResearchRequest, isExplicitScreenRequest } from './mascotMicrophone';
 import { createMascotVoiceTurnGuard, getMascotSendFailure } from './mascotVoiceTurn';
+import { useEmyIdleCycle } from '@/hooks/useEmyIdleCycle';
 import { followMascotAudio } from './mascotAudioReveal';
 import { fitMascotInput, getMascotInputLayout, getMascotBubbleWidth, getMascotWindowHeight } from './mascotBubbleLayout';
 
@@ -398,10 +400,12 @@ function DesktopMascotInner() {
   const [bubbleViewportWidth, setBubbleViewportWidth] = useState(() => window.innerWidth || 700);
   const stateRef = useRef(state);
   const voiceFinishedRef = useRef(voiceFinished);
+  const isSpeakingAnswerRef = useRef(isSpeakingAnswer);
   const inputOverlayOpenRef = useRef(inputOverlayOpen);
   const queuedTypedQuestionsRef = useRef([]);
   stateRef.current = state;
   voiceFinishedRef.current = voiceFinished;
+  isSpeakingAnswerRef.current = isSpeakingAnswer;
   inputOverlayOpenRef.current = inputOverlayOpen;
   const inputRef = useRef(null);
   const inputOverlayRef = useRef(null);
@@ -426,6 +430,9 @@ function DesktopMascotInner() {
   const interruptionAckIndexRef = useRef(0);
   const interruptAckActiveRef = useRef(false);
   const voiceUserFadeTimerRef = useRef(0);
+  const voiceTranscriptRevealTimerRef = useRef(0);
+  const voiceTranscriptTargetRef = useRef('');
+  const voiceTranscriptVisibleRef = useRef('');
   const screenIntentPendingRef = useRef(false);
   const researchIntentPendingRef = useRef(false);
   const liveScreenInspectRef = useRef(false);
@@ -440,19 +447,70 @@ function DesktopMascotInner() {
   const inspectScreenRef = useRef(null);
   const researchRequestRef = useRef(null);
   const liveVoiceControlRef = useRef(null);
+  const livePrimaryStartingRef = useRef(false);
+  const liveCallUserActivatedRef = useRef(false);
   const voiceTurnGuardRef = useRef(null);
   if (!voiceTurnGuardRef.current) voiceTurnGuardRef.current = createMascotVoiceTurnGuard();
+
+  const revealVoiceTranscript = useCallback((value) => {
+    const target = String(value || '').replace(/\s+/g, ' ').trim();
+    if (!target) return;
+    voiceTranscriptTargetRef.current = target;
+
+    const tick = () => {
+      voiceTranscriptRevealTimerRef.current = 0;
+      const latestTarget = String(voiceTranscriptTargetRef.current || '').trim();
+      if (!latestTarget) return;
+
+      const targetWords = latestTarget.split(/\s+/).filter(Boolean);
+      const visibleWords = String(voiceTranscriptVisibleRef.current || '')
+        .split(/\s+/)
+        .filter(Boolean);
+
+      let common = 0;
+      while (
+        common < visibleWords.length &&
+        common < targetWords.length &&
+        visibleWords[common].toLowerCase() === targetWords[common].toLowerCase()
+      ) {
+        common += 1;
+      }
+
+      let nextWords = visibleWords;
+      if (common < visibleWords.length) nextWords = targetWords.slice(0, common);
+
+      if (nextWords.length < targetWords.length) {
+        nextWords = targetWords.slice(0, nextWords.length + 1);
+      }
+
+      const nextText = nextWords.join(' ');
+      voiceTranscriptVisibleRef.current = nextText;
+      setVoiceUserBubble(nextText);
+      setVoiceUserBubbleFading(false);
+
+      if (nextText !== latestTarget) {
+        voiceTranscriptRevealTimerRef.current = window.setTimeout(tick, 55);
+      }
+    };
+
+    if (!voiceTranscriptRevealTimerRef.current) tick();
+  }, []);
+
   const handleLiveTranscript = useCallback((text) => {
     if (interruptAckActiveRef.current) return;
     setMicrophoneError('');
+
+    // Keep listening physically while an answer is being generated, but ignore
+    // that audio logically so it cannot cancel/replace the in-flight response.
+    if (state === 'processing') return;
+
     const liveText = String(text || '').trim();
     if (!liveText || voiceTurnGuardRef.current.isEcho(liveText)) return;
     if (voiceUserFadeTimerRef.current) {
       window.clearTimeout(voiceUserFadeTimerRef.current);
       voiceUserFadeTimerRef.current = 0;
     }
-    setVoiceUserBubble(liveText);
-    setVoiceUserBubbleFading(false);
+    revealVoiceTranscript(liveText);
     api?.eventApi?.emit(DESKTOP_MASCOT_VOICE_PREVIEW_EVENT, {
       text: liveText,
       listening: true,
@@ -460,7 +518,7 @@ function DesktopMascotInner() {
     }).catch(() => {});
     setError('');
     // A fresh turn must reveal its transcript even while the old answer is visible.
-    if (state !== 'answer' || voiceFinished || bargeInRef.current) return;
+    if (state !== 'answer' || voiceFinished || !isSpeakingAnswer || bargeInRef.current) return;
 
     interruptionAckPendingRef.current = true;
     bargeInRef.current = true;
@@ -478,17 +536,19 @@ function DesktopMascotInner() {
     setAnswer('');
     setState('passive');
     window.setTimeout(() => { bargeInRef.current = false; }, 500);
-  }, [api, displayedAnswer, state, voiceFinished]);
+  }, [api, displayedAnswer, isSpeakingAnswer, revealVoiceTranscript, state, voiceFinished]);
   const handleMicrophoneSpeechStart = useCallback(() => {
     if (interruptAckActiveRef.current) return;
 
-    // Do not interrupt Emy on raw microphone activity alone. Her own speaker
-    // output can leak into the mic and trigger speech-start. Wait for an actual
-    // transcript; handleLiveTranscript already rejects Emy's own echo before
-    // allowing a real user barge-in.
-    if (state === 'answer' && !voiceFinished) return;
-
+    // The recorded microphone already raises its VAD threshold while Emy is
+    // speaking. A confirmed speech-start here is therefore a real barge-in:
+    // stop Emy immediately, just like the original live voice behavior.
     setMicrophoneError('');
+
+    // Microphone noise/activity while Emy is still generating an answer must
+    // never abort the in-flight request or change the processing animation.
+    if (state === 'processing') return;
+
     if (voiceUserFadeTimerRef.current) {
       window.clearTimeout(voiceUserFadeTimerRef.current);
       voiceUserFadeTimerRef.current = 0;
@@ -502,24 +562,7 @@ function DesktopMascotInner() {
       source: 'desktop_mascot',
     }).catch(() => {});
 
-    if (state === 'processing') {
-      const request = activeRequestRef.current;
-      if (request) {
-        activeRequestRef.current = null;
-        request.controller.abort();
-        api?.eventApi?.emit(DESKTOP_MASCOT_CANCEL_EVENT, { requestId: request.id }).catch(() => {});
-      }
-      interruptionAckPendingRef.current = true;
-      setError('');
-      setAnswer('');
-      setDisplayedAnswer('');
-      setResponseStopped(true);
-      setVoiceFinished(true);
-      setState('passive');
-      return;
-    }
-
-    if (state !== 'answer' || voiceFinished || bargeInRef.current) return;
+    if (state !== 'answer' || voiceFinished || !isSpeakingAnswer || bargeInRef.current) return;
 
     interruptionAckPendingRef.current = true;
     bargeInRef.current = true;
@@ -591,7 +634,7 @@ function DesktopMascotInner() {
         await inspectScreenRef.current?.(text);
       } finally {
         liveScreenInspectRef.current = false;
-        if (!screenAnswerPendingRef.current && resumeLiveAfterScreenRef.current) {
+        if (!screenAnswerPendingRef.current && resumeLiveAfterScreenRef.current && liveCallUserActivatedRef.current) {
           resumeLiveAfterScreenRef.current = false;
           await liveVoiceControlRef.current?.enable?.();
           if (voiceMutedRef.current) liveVoiceControlRef.current?.setOutputMuted?.(true);
@@ -625,7 +668,7 @@ function DesktopMascotInner() {
         await researchRequestRef.current?.(text);
       } finally {
         liveResearchRef.current = false;
-        if (!researchAnswerPendingRef.current && resumeLiveAfterResearchRef.current) {
+        if (!researchAnswerPendingRef.current && resumeLiveAfterResearchRef.current && liveCallUserActivatedRef.current) {
           resumeLiveAfterResearchRef.current = false;
           await liveVoiceControlRef.current?.enable?.();
           if (voiceMutedRef.current) liveVoiceControlRef.current?.setOutputMuted?.(true);
@@ -640,17 +683,20 @@ function DesktopMascotInner() {
     onUserSpeechStart: () => {
       if (screenIntentPendingRef.current || researchIntentPendingRef.current || liveScreenInspectRef.current || screenAnswerPendingRef.current || liveResearchRef.current || researchAnswerPendingRef.current) return;
 
-      // Raw VAD can hear Emy's own speaker output. Never drop an active typed
-      // answer to passive on speech-start alone; wait for a real transcript.
-      if (state === 'answer' && !voiceFinished) return;
-
+      // In a real full-duplex call the user's speech must remain visible even
+      // while Emy is talking. Echo rejection is handled by the transcript guard;
+      // do not block the user-turn UI during assistant playback.
       setMicrophoneError('');
       if (voiceUserFadeTimerRef.current) window.clearTimeout(voiceUserFadeTimerRef.current);
       if (voiceFinished) setVoiceAssistantBubble('');
       setVoiceUserActive(true);
       setVoiceUserBubble('Ouvindo...');
       setVoiceUserBubbleFading(false);
-      setState('passive');
+      // While Emy is audibly speaking, keep the answer state until a real
+      // transcript arrives. That avoids false VAD/echo activity cancelling her.
+      if (state !== 'answer' || voiceFinished || !isSpeakingAnswer) {
+        setState('passive');
+      }
     },
     onUserTranscript: (turn) => {
       if (liveScreenInspectRef.current || screenAnswerPendingRef.current || liveResearchRef.current || researchAnswerPendingRef.current) return;
@@ -663,6 +709,16 @@ function DesktopMascotInner() {
         voiceTurnGuardRef.current.isEcho(liveText)
       ) {
         return;
+      }
+
+      // A genuine Live transcript is stronger evidence than raw VAD. If the
+      // local detector missed the barge-in, cut Emy on the first real user delta.
+      if (state === 'answer' && !voiceFinished && isSpeakingAnswer) {
+        liveVoiceControlRef.current?.interruptOutput?.();
+        setIsSpeakingAnswer(false);
+        setVoiceFinished(true);
+        setResponseStopped(true);
+        setState('passive');
       }
 
       setVoiceUserActive(true);
@@ -753,11 +809,15 @@ function DesktopMascotInner() {
       setState('passive');
     },
     onError: (failure) => {
+      // Startup failures are handled by the recorded fallback below, so do not
+      // flash a scary connection error before fallback has a chance to start.
+      if (livePrimaryStartingRef.current) return;
       setMicrophoneError(`A chamada de voz teve um problema. ${String(failure?.message || '').slice(0, 100)}`.trim());
     },
     onUnavailable: (failure) => {
+      if (livePrimaryStartingRef.current) return;
       const detail = String(failure?.message || failure?.code || 'live_session_failed').trim();
-      setMicrophoneError(`Live não iniciou: ${detail.slice(0, 260)}`);
+      setMicrophoneError(`A chamada ao vivo não iniciou: ${detail.slice(0, 220)}`);
     },
   });
   liveVoiceControlRef.current = liveVoice;
@@ -765,7 +825,7 @@ function DesktopMascotInner() {
   useEffect(() => {
     if (!screenAnswerPendingRef.current || !voiceFinished) return;
     screenAnswerPendingRef.current = false;
-    if (!resumeLiveAfterScreenRef.current) return;
+    if (!resumeLiveAfterScreenRef.current || !liveCallUserActivatedRef.current) return;
     resumeLiveAfterScreenRef.current = false;
     void liveVoiceControlRef.current?.enable?.().then?.(() => {
       if (voiceMutedRef.current) liveVoiceControlRef.current?.setOutputMuted?.(true);
@@ -775,7 +835,7 @@ function DesktopMascotInner() {
   useEffect(() => {
     if (!researchAnswerPendingRef.current || !voiceFinished) return;
     researchAnswerPendingRef.current = false;
-    if (!resumeLiveAfterResearchRef.current) return;
+    if (!resumeLiveAfterResearchRef.current || !liveCallUserActivatedRef.current) return;
     resumeLiveAfterResearchRef.current = false;
     void liveVoiceControlRef.current?.enable?.().then?.(() => {
       if (voiceMutedRef.current) liveVoiceControlRef.current?.setOutputMuted?.(true);
@@ -785,7 +845,7 @@ function DesktopMascotInner() {
   useEffect(() => {
     if (!pushedChatAnswerPendingRef.current || !voiceFinished) return;
     pushedChatAnswerPendingRef.current = false;
-    if (!resumeLiveAfterPushedChatRef.current) return;
+    if (!resumeLiveAfterPushedChatRef.current || !liveCallUserActivatedRef.current) return;
     resumeLiveAfterPushedChatRef.current = false;
     void liveVoiceControlRef.current?.enable?.().then?.(() => {
       if (voiceMutedRef.current) liveVoiceControlRef.current?.setOutputMuted?.(true);
@@ -999,19 +1059,27 @@ function DesktopMascotInner() {
 
   const legacyMicrophone = useMascotMicrophone({
     api,
-    blocked: !isAuthenticated || state === 'input' || !liveVoiceFallback,
+    // Keep the capture device open for the whole voice-call session. Processing
+    // is a logical state only; reopening the device between turns creates gaps.
+    blocked:
+      !isAuthenticated ||
+      state === 'input' ||
+      !liveVoiceFallback,
     assistantSpeaking: () => interruptAckActiveRef.current || (state === 'answer' && !voiceFinished && isSpeakingAnswer),
     onSpeechStart: handleMicrophoneSpeechStart,
     onUtterance: (text) => spokenSubmitRef.current?.(text),
     onTranscript: handleLiveTranscript,
     onError: (message) => setMicrophoneError(message),
   });
+  // Full-duplex GPT-Live is the normal call path. The recorded/transcribed
+  // microphone remains available only as a fallback when Live cannot connect.
   const microphone = liveVoiceFallback ? legacyMicrophone : liveVoice;
   const disableMicrophone = useCallback(async () => {
     liveVoice.interruptOutput?.();
     await liveVoice.disable();
     await legacyMicrophone.disable();
 
+    liveCallUserActivatedRef.current = false;
     setLiveVoiceFallback(false);
     voiceMutedRef.current = false;
     setVoiceMuted(false);
@@ -1023,14 +1091,23 @@ function DesktopMascotInner() {
     setMicrophoneError('');
   }, [legacyMicrophone.disable, liveVoice.disable, liveVoice.interruptOutput]);
   const microphoneReconnecting = microphone.enabled && microphone.status === 'reconnecting';
-  const microphoneNotice = microphoneError || (state !== 'input' ? error : '');
+  const microphoneNotice = microphoneError;
   const microphoneLabel = microphone.enabled
-    ? microphoneReconnecting ? 'Desligar microfone (reconectando)'
-      : microphone.status === 'listening' ? 'Desligar microfone (ouvindo)' : microphone.status === 'speaking' ? 'Desligar microfone (Emy falando)' : 'Desligar microfone (conectando)'
+    ? microphone.status === 'listening'
+      ? 'Desligar microfone (ouvindo)'
+      : microphone.status === 'speaking'
+        ? 'Desligar microfone (Emy falando)'
+        : microphoneReconnecting
+          ? 'Desligar microfone (reconectando)'
+          : 'Desligar microfone (conectando)'
     : 'Ativar microfone';
+  const microphoneTogglePendingRef = useRef(false);
   const toggleMicrophone = async (event) => {
     event.stopPropagation();
-    if (microphone.enabled) {
+    if (microphoneTogglePendingRef.current) return;
+    microphoneTogglePendingRef.current = true;
+    try {
+    if (microphone.enabled || microphone.status === 'starting' || microphone.status === 'listening' || microphone.status === 'reconnecting') {
       await disableMicrophone();
       return;
     }
@@ -1053,15 +1130,28 @@ function DesktopMascotInner() {
     setVoiceAssistantBubble('');
 
     if (state === 'input') setState('passive');
+
     if (liveVoiceFallback) {
       await legacyMicrophone.enable();
       return;
     }
-    const started = await liveVoice.enable();
-    if (!started) {
-      // Keep the Live failure visible during diagnostics. Falling back here hid
-      // the real WebRTC/OpenAI error behind a generic legacy transcription error.
-      setLiveVoiceFallback(false);
+
+    liveCallUserActivatedRef.current = true;
+    livePrimaryStartingRef.current = true;
+    let startedLive = false;
+    try {
+      startedLive = await liveVoice.enable();
+    } finally {
+      livePrimaryStartingRef.current = false;
+    }
+
+    if (!startedLive) {
+      setMicrophoneError('');
+      setLiveVoiceFallback(true);
+      await legacyMicrophone.enable();
+    }
+    } finally {
+      microphoneTogglePendingRef.current = false;
     }
   };
 
@@ -1096,6 +1186,7 @@ function DesktopMascotInner() {
 
   useEffect(() => () => {
     if (voiceUserFadeTimerRef.current) window.clearTimeout(voiceUserFadeTimerRef.current);
+    if (voiceTranscriptRevealTimerRef.current) window.clearTimeout(voiceTranscriptRevealTimerRef.current);
   }, []);
 
   const adjustInputHeight = useCallback(() => {
@@ -1143,8 +1234,18 @@ function DesktopMascotInner() {
     voicePlan?.live2d?.poseState || getLive2DPoseForVoiceEmotion(voicePlan?.emotion);
   const answerVoiceVisual =
     voicePlan?.live2d?.visualState || getLive2DVisualStateForVoiceEmotion(voicePlan?.emotion);
+  const { phase: mascotIdlePhase } = useEmyIdleCycle({
+    enabled: state === 'passive' && !microphone.enabled,
+    busy: state === 'processing' || state === 'answer' || isSpeakingAnswer,
+    conversationKey: 'desktop-mascot',
+    messageKey: answer,
+    readingGraceMs: 0,
+  });
+  const mascotBored = mascotIdlePhase === 'bored' || mascotIdlePhase === 'lazy';
   const poseState =
-    state === 'processing'
+    mascotBored
+      ? 'bored'
+      : state === 'processing'
       ? 'thinking'
       : state === 'answer' && !responseStopped
         ? answerVoicePose === 'default'
@@ -1194,8 +1295,9 @@ function DesktopMascotInner() {
     const answerStillPlaying =
       stateRef.current === 'answer' &&
       !voiceFinishedRef.current;
+    const voiceCallActive = Boolean(microphone.enabled);
 
-    if (answerStillPlaying) {
+    if (answerStillPlaying || voiceCallActive) {
       setError('');
       setQuestion('');
       setInputOverlayOpen(true);
@@ -1232,13 +1334,15 @@ function DesktopMascotInner() {
       adjustInputHeight('');
       inputRef.current.focus();
     }, 60);
-  }, [adjustInputHeight, cancelPendingRequest, disableMicrophone]);
+  }, [adjustInputHeight, cancelPendingRequest, disableMicrophone, microphone.enabled]);
 
   useEffect(() => {
     if (microphoneDefaultRef.current) return;
     microphoneDefaultRef.current = true;
-    disableMicrophone();
-  }, [disableMicrophone]);
+    // Both microphone controllers already start disabled. Do not call the full
+    // disable path here because it would tear down the prewarmed Live transport.
+    void legacyMicrophone.disable();
+  }, [legacyMicrophone.disable]);
 
   const closeToPassive = useCallback(() => {
     cancelPendingRequest();
@@ -1277,15 +1381,16 @@ function DesktopMascotInner() {
     voiceMutedRef.current = muted;
     setVoiceMuted(muted);
     if (!liveVoiceFallback && liveVoice.enabled) {
-      liveVoice.setOutputMuted(muted);
+      liveVoice.setOutputMuted?.(muted);
       if (muted) setIsSpeakingAnswer(false);
       return;
     }
     if (muted) voiceTurnGuardRef.current.endAnswer();
     else if (voiceAudioRef.current && !voiceAudioRef.current.paused) voiceTurnGuardRef.current.startAnswer(answer);
-    if (voiceAudioRef.current) {
-      voiceAudioRef.current.muted = muted;
-      setIsSpeakingAnswer(!muted && !voiceAudioRef.current.paused);
+    const audio = voiceAudioRef.current;
+    if (audio && typeof audio === 'object' && 'muted' in audio) {
+      audio.muted = muted;
+      setIsSpeakingAnswer(!muted && !audio.paused);
     } else if (muted) {
       stopEmySpeech();
       setIsSpeakingAnswer(false);
@@ -1841,9 +1946,16 @@ function DesktopMascotInner() {
         revealStarted = true;
 
         if (audibleFinished && progress < 0.999) {
-          // The voice has audibly ended even if the network stream is still
-          // settling. Never leave the last one or two words crawling behind.
+          // Audio is already silent: stop mouth/speaking state immediately even
+          // if the streaming transport still needs a moment to settle.
+          clearVoiceEndWatchdog();
+          voiceTurnGuardRef.current.endAnswer();
+          playbackFinished = true;
+          setIsSpeakingAnswer(false);
+          setVoiceFinished(true);
+          voiceAudioRef.current = null;
           setDisplayedAnswer(safeAnswer);
+          if (!inputOverlayOpenRef.current && !answerTimerRef.current) scheduleAutoClose(0);
           return;
         }
 
@@ -2340,6 +2452,7 @@ function DesktopMascotInner() {
     if (
       !voiceFinished ||
       state === 'processing' ||
+      state === 'answer' ||
       activeRequestRef.current ||
       queuedTypedQuestionsRef.current.length === 0
     ) {
@@ -2436,6 +2549,27 @@ function DesktopMascotInner() {
     const finalText = String(text || '').trim();
     // Preview filtering alone is insufficient: only accepted final speech may send.
     if (!finalText || voiceTurnGuardRef.current.isEcho(finalText, { final: true })) return;
+
+    // If Emy is still generating, or the answer exists but audio has not actually
+    // started yet, keep this new spoken turn queued. Never erase the pending answer.
+    if (typeof stateRef !== 'undefined') {
+      const currentState = stateRef.current;
+      const speakingNow = typeof isSpeakingAnswerRef !== 'undefined'
+        ? Boolean(isSpeakingAnswerRef.current)
+        : false;
+      if (currentState === 'processing' || (currentState === 'answer' && !speakingNow)) {
+        if (typeof queuedTypedQuestionsRef !== 'undefined') {
+          queuedTypedQuestionsRef.current.push({
+            text: finalText,
+            screen: isExplicitScreenRequest(finalText),
+            source: 'voice',
+          });
+        }
+        setVoiceUserBubble(finalText);
+        setVoiceUserBubbleFading(false);
+        return;
+      }
+    }
     setVoiceUserBubble(finalText);
     setVoiceUserBubbleFading(false);
     api?.eventApi?.emit(DESKTOP_MASCOT_VOICE_PREVIEW_EVENT, {
@@ -2675,7 +2809,7 @@ function DesktopMascotInner() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {inputOverlayOpen && state === 'answer' && (
+        {inputOverlayOpen && (state === 'answer' || microphone.enabled) && (
           <motion.div
             ref={inputOverlayRef}
             key="mascot-input-overlay"
@@ -2718,7 +2852,7 @@ function DesktopMascotInner() {
         )}
       </AnimatePresence>
 
-            {(state === 'processing' || state === 'answer') && !responseStopped
+            {!microphone.enabled && (state === 'processing' || state === 'answer') && !responseStopped
               && (state === 'processing' || isSpeakingAnswer || displayedAnswer.length < answer.length) && (
               <button
                 type="button"
@@ -2731,6 +2865,39 @@ function DesktopMascotInner() {
                 <Square size={13} fill="currentColor" />
               </button>
             )}
+
+      {microphone.enabled && state !== 'input' && !inputOverlayOpen && (
+        <button
+          type="button"
+          data-mascot-interactive="true"
+          className="emy-mascot-response-control emy-mascot-response-control--type"
+          aria-label="Digitar"
+          title="Digitar"
+          onClick={(event) => {
+            event.stopPropagation();
+            void openInput();
+          }}
+        >
+          <Keyboard size={16} />
+        </button>
+      )}
+
+      {microphone.enabled && (
+        <button
+          type="button"
+          data-mascot-interactive="true"
+          className="emy-mascot-response-control emy-mascot-response-control--hangup"
+          aria-label="Encerrar chamada"
+          title="Encerrar chamada"
+          onClick={async (event) => {
+            event.stopPropagation();
+            await disableMicrophone();
+            await hideDesktopMascot();
+          }}
+        >
+          <PhoneOff size={17} />
+        </button>
+      )}
 
       <button
         type="button"
@@ -2757,13 +2924,13 @@ function DesktopMascotInner() {
         >
           {microphone.enabled ? <Mic size={16} /> : <MicOff size={17} />}
       </button>
-      {(microphoneNotice || microphoneReconnecting) && (
+      {microphoneNotice && (
         <div
           id="mascot-microphone-notice"
           className="emy-mascot-microphone-notice"
-          role={microphoneNotice ? 'alert' : 'status'}
+          role="alert"
         >
-          {microphoneNotice || 'Reconectando microfone...'}
+          {microphoneNotice}
         </div>
       )}
 
@@ -2775,7 +2942,7 @@ function DesktopMascotInner() {
         onClick={handleCharacterClick}
       >
         <div
-          className="emy-mascot-character-model"
+          className={`emy-mascot-character-model${mascotBored ? ' emy-mascot-character-model--bored' : ''}`}
         >
           <EmyLive2DCharacter
             emyMode="mind"

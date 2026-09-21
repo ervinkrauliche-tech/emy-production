@@ -1,3 +1,5 @@
+import { OpenAILiveWebRTC } from 'openai/live/webrtc';
+
 const LIVE_INPUT_DELTA = 'session.input_transcript.delta';
 const LIVE_OUTPUT_DELTA = 'session.output_transcript.delta';
 const LIVE_STARTED = 'session.started';
@@ -75,7 +77,8 @@ export function createMascotLiveSession({
   onBargeIn,
   onError,
   mediaDevices = globalThis.navigator?.mediaDevices,
-  RTCPeerConnectionClass = globalThis.RTCPeerConnection,
+  RTCPeerConnectionClass = null,
+  createWebRTCTransport = () => new OpenAILiveWebRTC(),
   AudioClass = globalThis.Audio,
   createMeter = createAudioMeter,
   now = Date.now,
@@ -89,6 +92,11 @@ export function createMascotLiveSession({
   let pc = null;
   let stream = null;
   let dataChannel = null;
+  let liveTransport = null;
+  let liveAudioSender = null;
+  let livePreparePromise = null;
+  let unsubscribeLiveEvents = null;
+  let unsubscribeConnectionEvents = null;
   let remoteAudio = null;
   let meter = null;
   let meterTimer = null;
@@ -118,7 +126,9 @@ export function createMascotLiveSession({
 
   const syncRemoteMute = () => {
     if (!remoteAudio) return;
-    remoteAudio.muted = Boolean(outputMutedByUser || outputMutedForBargeIn);
+    // A prepared-but-not-activated call must stay silent until the user
+    // explicitly turns the microphone/call on.
+    remoteAudio.muted = Boolean(!enabled || outputMutedByUser || outputMutedForBargeIn);
   };
 
   const finalizeUser = () => {
@@ -194,15 +204,15 @@ export function createMascotLiveSession({
   const handleServerEvent = (event) => {
     const type = String(event?.type || '');
     if (type === LIVE_STARTED || type === 'session.updated') {
-      report('listening');
+      report(enabled ? 'listening' : 'ready');
       return;
     }
     if (type === LIVE_INPUT_DELTA) {
-      handleUserDelta(event?.delta);
+      if (enabled) handleUserDelta(event?.delta);
       return;
     }
     if (type === LIVE_OUTPUT_DELTA) {
-      handleAssistantDelta(event?.delta);
+      if (enabled) handleAssistantDelta(event?.delta);
       return;
     }
     if (type === LIVE_CLOSED) {
@@ -243,8 +253,11 @@ export function createMascotLiveSession({
         noiseFloor = Math.max(0.0025, noiseFloor * 0.84 + level * 0.16);
       }
       const threshold = Math.max(0.0065, noiseFloor * 2.0);
-      const activeThreshold = assistantSpeaking ? Math.max(0.032, threshold * 2.0) : threshold;
-      const framesNeeded = assistantSpeaking ? 4 : 2;
+      // Echo cancellation already removes most of Emy's speaker output. Keep a
+      // modest extra threshold during playback so a normal user voice can barge in
+      // quickly instead of requiring a loud phrase.
+      const activeThreshold = assistantSpeaking ? Math.max(0.015, threshold * 1.2) : threshold;
+      const framesNeeded = assistantSpeaking ? 2 : 2;
       if (level >= activeThreshold) {
         voiceFrames += 1;
         lastVoiceAt = current;
@@ -262,14 +275,131 @@ export function createMascotLiveSession({
     }, 60);
   };
 
+  const normalizeLiveAnswerSdp = (value) => {
+    const rawAnswer = String(value || '');
+    if (!rawAnswer.trim()) throw new Error('live_sdp_answer_missing');
+    return rawAnswer
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .replace(/\n/g, '\r\n')
+      .replace(/(?:\r\n)*$/, '\r\n');
+  };
+
+  const ensureRemoteAudio = () => {
+    if (remoteAudio) return;
+    remoteAudio = new AudioClass();
+    remoteAudio.autoplay = true;
+    remoteAudio.playsInline = true;
+    remoteAudio.muted = true;
+    try { void remoteAudio.play?.().catch?.(() => {}); } catch {}
+    syncRemoteMute();
+  };
+
+  const attachRemoteTrack = (event) => {
+    ensureRemoteAudio();
+    const [remoteStream] = event?.streams || [];
+    if (remoteStream) remoteAudio.srcObject = remoteStream;
+    remoteAudio.play?.().catch?.(() => {});
+  };
+
+  const prepareLiveTransport = async () => {
+    if (disposed) throw new Error('live_voice_disposed');
+    if (RTCPeerConnectionClass) return false;
+    if (liveTransport?.state === 'connected' && pc && liveAudioSender) return true;
+    if (livePreparePromise) return livePreparePromise;
+    if (typeof createWebRTCTransport !== 'function') throw new Error('live_voice_unavailable');
+
+    livePreparePromise = (async () => {
+      report(enabled ? 'connecting' : 'preparing');
+      ensureRemoteAudio();
+
+      liveTransport = createWebRTCTransport();
+      pc = liveTransport?.peerConnection || null;
+      if (!pc) throw new Error('live_webrtc_transport_unavailable');
+      if (typeof pc.addTransceiver !== 'function') throw new Error('live_webrtc_transceiver_unavailable');
+
+      pc.addEventListener?.('track', attachRemoteTrack);
+      const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
+      liveAudioSender = transceiver?.sender || null;
+      if (!liveAudioSender?.replaceTrack) throw new Error('live_webrtc_sender_unavailable');
+
+      unsubscribeLiveEvents = liveTransport.onEvent(handleServerEvent);
+      unsubscribeConnectionEvents = liveTransport.onConnectionEvent((event) => {
+        if (disposed) return;
+        if (event?.type === 'closed' && event.reason !== 'local') {
+          if (enabled) {
+            report('reconnecting');
+            onError?.(new Error('live_connection_closed:' + (event.reason || 'unknown')));
+          } else {
+            report('off');
+          }
+        } else if (event?.type === 'error' && event?.fatal && enabled) {
+          onError?.(event.error || new Error('live_webrtc_error'));
+        }
+      });
+
+      await liveTransport.connect({
+        timeoutMs: 15000,
+        exchangeSdp: async (offer, { signal }) => {
+          const result = await createSession({
+            sdp: offer,
+            voice: getVoice(),
+            instructions: getInstructions(),
+            history: getHistory(),
+          }, { signal });
+          return normalizeLiveAnswerSdp(result?.sdp);
+        },
+      });
+
+      if (disposed) throw new Error('live_voice_disposed');
+      report(enabled ? 'listening' : 'ready');
+      syncRemoteMute();
+      return true;
+    })();
+
+    try {
+      return await livePreparePromise;
+    } catch (error) {
+      try { unsubscribeLiveEvents?.(); } catch {}
+      try { unsubscribeConnectionEvents?.(); } catch {}
+      unsubscribeLiveEvents = null;
+      unsubscribeConnectionEvents = null;
+      try { liveTransport?.close?.(); } catch {}
+      liveTransport = null;
+      liveAudioSender = null;
+      pc = null;
+      if (!enabled) report('off');
+      throw error;
+    } finally {
+      livePreparePromise = null;
+    }
+  };
+
   const close = async ({ silent = false } = {}) => {
     enabled = false;
     clearAssistantFinalize();
     await stopMeter();
-    try { dataChannel?.close?.(); } catch {}
-    dataChannel = null;
-    try { pc?.close?.(); } catch {}
-    pc = null;
+
+    try { unsubscribeLiveEvents?.(); } catch {}
+    try { unsubscribeConnectionEvents?.(); } catch {}
+    unsubscribeLiveEvents = null;
+    unsubscribeConnectionEvents = null;
+
+    if (liveTransport) {
+      try { liveTransport.close(); } catch {}
+      liveTransport = null;
+      liveAudioSender = null;
+      pc = null;
+      dataChannel = null;
+    } else {
+      try { dataChannel?.close?.(); } catch {}
+      dataChannel = null;
+      try { pc?.close?.(); } catch {}
+      pc = null;
+    }
+
     stopStream(stream);
     stream = null;
     if (remoteAudio) {
@@ -289,62 +419,70 @@ export function createMascotLiveSession({
 
   const start = async () => {
     if (disposed || enabled) return;
-    if (!mediaDevices?.getUserMedia || !RTCPeerConnectionClass || typeof createSession !== 'function') {
+    const useInjectedPeer = Boolean(RTCPeerConnectionClass);
+    if (!mediaDevices?.getUserMedia || typeof createSession !== 'function') {
       throw new Error('live_voice_unavailable');
     }
-    enabled = true;
-    report('connecting');
 
     try {
+      if (!useInjectedPeer) {
+        // Negotiate before asking for microphone permission. If prepare() already
+        // completed, this resolves immediately and the click only attaches audio.
+        await prepareLiveTransport();
+        if (disposed) return;
+      }
+
+      enabled = true;
+      report('starting');
+      syncRemoteMute();
+
       stream = await mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false,
       });
       if (!enabled || disposed) { stopStream(stream); return; }
 
-      pc = new RTCPeerConnectionClass();
-      remoteAudio = new AudioClass();
-      remoteAudio.autoplay = true;
-      remoteAudio.playsInline = true;
-      // Prime the audio element while the call is still inside the user's tap
-      // gesture. iOS/Android browsers may otherwise block the later WebRTC
-      // remote stream playback even though autoplay is set.
-      remoteAudio.muted = true;
-      try { await remoteAudio.play?.(); } catch {}
-      remoteAudio.muted = false;
-      syncRemoteMute();
-      pc.ontrack = (event) => {
-        const [remoteStream] = event.streams || [];
-        if (remoteStream) remoteAudio.srcObject = remoteStream;
-        remoteAudio.play?.().catch?.(() => {});
-      };
+      ensureRemoteAudio();
 
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-      dataChannel = pc.createDataChannel('oai-events');
-      dataChannel.onmessage = handleDataMessage;
-      dataChannel.onerror = () => onError?.(new Error('live_data_channel_error'));
-      dataChannel.onclose = () => { if (enabled && !disposed) report('reconnecting'); };
+      if (useInjectedPeer) {
+        // Dependency-injected manual path retained for deterministic unit tests.
+        pc = new RTCPeerConnectionClass();
+        pc.ontrack = attachRemoteTrack;
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await waitForIceGatheringComplete(pc);
-      const rawLocalSdp = String(pc.localDescription?.sdp || offer?.sdp || '');
-      if (!rawLocalSdp.trim()) throw new Error('live_sdp_offer_missing');
-      const localSdp = rawLocalSdp.replace(/\r?\n/g, '\r\n').replace(/(?:\r\n)*$/, '\r\n');
+        dataChannel = pc.createDataChannel('oai-events');
+        dataChannel.onmessage = handleDataMessage;
+        dataChannel.onerror = () => onError?.(new Error('live_data_channel_error'));
+        dataChannel.onclose = () => { if (enabled && !disposed) report('reconnecting'); };
 
-      const result = await createSession({
-        sdp: localSdp,
-        voice: getVoice(),
-        instructions: getInstructions(),
-        history: getHistory(),
-      });
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitForIceGatheringComplete(pc);
+        const rawLocalSdp = String(pc.localDescription?.sdp || offer?.sdp || '');
+        if (!rawLocalSdp.trim()) throw new Error('live_sdp_offer_missing');
+        const localSdp = rawLocalSdp.replace(/\r?\n/g, '\r\n').replace(/(?:\r\n)*$/, '\r\n');
+
+        const result = await createSession({
+          sdp: localSdp,
+          voice: getVoice(),
+          instructions: getInstructions(),
+          history: getHistory(),
+        });
+        if (!enabled || disposed) return;
+        await pc.setRemoteDescription({
+          type: 'answer',
+          sdp: normalizeLiveAnswerSdp(result?.sdp),
+        });
+      } else {
+        const [track] = stream.getAudioTracks();
+        if (!track || !liveAudioSender) throw new Error('live_microphone_track_missing');
+        await liveAudioSender.replaceTrack(track);
+      }
+
       if (!enabled || disposed) return;
-      const rawAnswerSdp = String(result?.sdp || '');
-      if (!rawAnswerSdp.trim()) throw new Error('live_sdp_answer_missing');
-      const answerSdp = rawAnswerSdp.replace(/\r?\n/g, '\r\n').replace(/(?:\r\n)*$/, '\r\n');
-      await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+      syncRemoteMute();
       await startMeter();
-      report('starting');
+      if (status !== 'speaking') report('listening');
     } catch (error) {
       await close({ silent: true });
       onError?.(error);
@@ -353,6 +491,7 @@ export function createMascotLiveSession({
   };
 
   return {
+    prepare: prepareLiveTransport,
     start,
     stop: () => close(),
     setInputMuted(value) {

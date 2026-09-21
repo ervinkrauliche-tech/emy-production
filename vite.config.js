@@ -5,6 +5,10 @@ import { emyDevAgentPlugin } from './scripts/emyDevAgentVitePlugin.js'
 
 export default defineConfig({
   logLevel: 'error',
+  // Tauri serves the bundled frontend from its own asset protocol. Relative
+  // asset URLs are required; root-absolute /assets URLs can leave the window
+  // blank in a clean installed/release build.
+  base: './',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

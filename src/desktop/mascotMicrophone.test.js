@@ -330,12 +330,12 @@ test('extended silence restarts recognition without sending or showing an error'
   f.controller.dispose();
 });
 
-test('transcription server error keeps voice mode enabled and restarts listening', async () => {
+test('transcription server error recovers silently before escalating', async () => {
   const f = fixture();
   await f.controller.setEnabled(true);
   f.recognizers[0].onerror({ error: 'server_error' });
   assert.deepEqual(f.changes.at(-1), { enabled: true, status: 'reconnecting' });
-  assert.equal(f.errors.length, 1);
+  assert.equal(f.errors.length, 0);
   await f.tick();
   assert.equal(f.recognizers.length, 2);
   assert.deepEqual(f.changes.at(-1), { enabled: true, status: 'listening' });
@@ -414,14 +414,27 @@ test('normal session end preserves the turn and waits for the real silence deadl
   f.controller.dispose();
 });
 
-test('recorded desktop final result submits without the browser silence delay', async () => {
+test('recorded desktop final can be extended by a following phrase before turn submission', async () => {
   const f = clockFixture();
   await f.controller.setEnabled(true);
-  f.recognizers[0].submitOnFinal = true;
-  f.result('Segunda fala funcionando');
+  f.recognizers[0].submitOnFinal = false;
+  f.result('Primeira parte');
   f.recognizers[0].onend();
-  await f.advance(0);
-  assert.deepEqual(f.sent, ['Segunda fala funcionando']);
+
+  await f.advance(160);
+  assert.equal(f.recognizers.length, 2);
+  assert.deepEqual(f.sent, []);
+
+  f.recognizers[1].onspeechstart();
+  await f.advance(2200);
+  assert.deepEqual(f.sent, []);
+
+  f.result('segunda parte');
+  f.recognizers[1].onend();
+  await f.advance(1799);
+  assert.deepEqual(f.sent, []);
+  await f.advance(1);
+  assert.deepEqual(f.sent, ['Primeira parte segunda parte']);
   assert.deepEqual(f.errors, []);
   f.controller.dispose();
 });

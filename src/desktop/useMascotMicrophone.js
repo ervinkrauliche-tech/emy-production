@@ -8,6 +8,7 @@ import {
 import {
   createMascotMicrophone,
   createMascotSpeechBackend,
+  createNativeMascotRecognition,
   getMascotSpeechErrorReason,
 } from './mascotMicrophone';
 import {
@@ -37,8 +38,22 @@ export function useMascotMicrophone({ api, blocked, onUtterance, onError, onTran
     const backend = createMascotSpeechBackend({
       api,
       createBrowserRecognition: () => createEmySpeechRecognition({ continuous: true, interimResults: true }),
+      // Record directly in the mascot WebView and transcribe with Emy's backend.
+      // This avoids the Windows Speech service (which can fail with Status 6)
+      // while keeping capture independent from the main chat window.
       createDesktopRecognition: () => createRecordedMascotRecognition({
         transcribe: transcribeMascotRecording,
+        // WebView SpeechRecognition reports "network" in the packaged Tauri
+        // app while MediaRecorder is active. Use the Windows recognizer only for
+        // live hypotheses; its final result is intentionally ignored/fallback-safe.
+        createPreviewRecognition: () => api
+          ? createNativeMascotRecognition(api)
+          : createEmySpeechRecognition({
+              lang: 'pt-BR',
+              continuous: true,
+              interimResults: true,
+              maxAlternatives: 1,
+            }),
         isAssistantSpeaking: () => typeof callbacks.current.assistantSpeaking === 'function'
           ? Boolean(callbacks.current.assistantSpeaking())
           : Boolean(callbacks.current.assistantSpeaking),
@@ -75,8 +90,12 @@ export function useMascotMicrophone({ api, blocked, onUtterance, onError, onTran
 
   useEffect(() => { controller.current?.setBlocked(blocked); }, [api, blocked]);
 
-  const enable = useCallback(() => controller.current?.setEnabled(true), []);
-  const disable = useCallback(() => controller.current?.setEnabled(false), []);
+  const enable = useCallback(async () => {
+    await controller.current?.setEnabled(true);
+  }, []);
+  const disable = useCallback(async () => {
+    await controller.current?.setEnabled(false);
+  }, []);
   const toggle = useCallback((event) => {
     event?.stopPropagation();
     controller.current?.setEnabled(!microphone.enabled);
