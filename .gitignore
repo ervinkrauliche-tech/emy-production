@@ -40,3 +40,7 @@ supabase/.temp/
 
 # Tauri/Rust build artifacts
 src-tauri/target/
+
+# Local Store packaging and certification verification artifacts
+.codex-tmp/
+release/

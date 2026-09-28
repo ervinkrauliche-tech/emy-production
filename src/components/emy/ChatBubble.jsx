@@ -1,4 +1,5 @@
 import MemoryContextBadge from './MemoryContextBadge';
+import AiContentReportButton from './AiContentReportButton';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Copy, Check, Zap, Send, Sparkles, Star, ClipboardCheck, MessageCircle } from 'lucide-react';
@@ -3666,6 +3667,7 @@ export default function ChatBubble({
   hideSparksOptions = false,
   fullChatMode = false,
   voiceSync = null,
+  conversationId = null,
 }) {
   useChatMessageTextSize();
 
@@ -3845,6 +3847,13 @@ export default function ChatBubble({
             fullChatMode={fullChatMode}
             voiceSync={voiceSync}
           />
+          <AiContentReportButton
+            messageText={buildAssistantSavedText(safeMessage)}
+            messageId={safeMessage?.id || safeMessage?.messageId}
+            conversationId={conversationId}
+            mode={safeMessage?.mode || 'sparks'}
+            source="main_chat"
+          />
           <MessageTimestamp message={safeMessage} align="left" visible={timestampVisible} />
         </div>
       ) : isUser ? (
@@ -3874,6 +3883,13 @@ export default function ChatBubble({
           <div style={{ marginTop: 3 }}>
             <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} variant="insight" />
           </div>
+          <AiContentReportButton
+            messageText={buildAssistantSavedText(safeMessage)}
+            messageId={safeMessage?.id || safeMessage?.messageId}
+            conversationId={conversationId}
+            mode={safeMessage?.mode || 'insight'}
+            source="main_chat"
+          />
           <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} visible={timestampVisible} />
         </div>
       ) : (
@@ -3887,6 +3903,13 @@ export default function ChatBubble({
         >
           <TextBubble message={safeMessage} isUser={false} isLatest={isLatest} fullChatMode={fullChatMode} />
           <AssistantActionBar message={safeMessage} onAction={onAction} isLatest={isLatest} />
+          <AiContentReportButton
+            messageText={buildAssistantSavedText(safeMessage)}
+            messageId={safeMessage?.id || safeMessage?.messageId}
+            conversationId={conversationId}
+            mode={safeMessage?.mode || 'mind'}
+            source="main_chat"
+          />
           <MessageTimestamp message={safeMessage} align="left" style={{ marginLeft: 2 }} visible={timestampVisible} />
         </div>
       )}

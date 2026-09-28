@@ -4,6 +4,7 @@ import { Keyboard, Loader2, Mic, MicOff, PhoneOff, Send, Square, Volume2, Volume
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { emyApi } from '@/api/emyBackendClient';
 import EmyLive2DCharacter from '@/components/emy/EmyLive2DCharacter';
+import AiContentReportButton from '@/components/emy/AiContentReportButton';
 import { speakEmy, speakEmyQuickAck, stopEmySpeech } from '@/components/emy/emyVoice';
 import {
   getLive2DPoseForVoiceEmotion,
@@ -2722,6 +2723,13 @@ function DesktopMascotInner() {
                       transition={{ duration: 0.72, repeat: Infinity }}
                     />
                   )}
+                  <AiContentReportButton
+                    messageText={voiceAssistantBubble}
+                    messageId={voiceSyncAssistantId || null}
+                    mode="mind"
+                    source="desktop_mascot_voice"
+                    compact
+                  />
                 </motion.div>
               )}
               {voiceUserBubble && (
@@ -2791,17 +2799,28 @@ function DesktopMascotInner() {
             )}
 
             {panelMode === 'answer' && (
-              <p ref={answerRef} className="emy-mascot-answer" aria-live="polite">
-                {displayedAnswer}
-                {!responseStopped && answer && displayedAnswer.length < answer.length && (
-                  <motion.span
-                    aria-hidden="true"
-                    className="emy-mascot-answer-caret"
-                    animate={prefersMascotReducedMotion() ? undefined : { opacity: [0.25, 1, 0.25] }}
-                    transition={{ duration: 0.72, repeat: Infinity }}
+              <div>
+                <p ref={answerRef} className="emy-mascot-answer" aria-live="polite">
+                  {displayedAnswer}
+                  {!responseStopped && answer && displayedAnswer.length < answer.length && (
+                    <motion.span
+                      aria-hidden="true"
+                      className="emy-mascot-answer-caret"
+                      animate={prefersMascotReducedMotion() ? undefined : { opacity: [0.25, 1, 0.25] }}
+                      transition={{ duration: 0.72, repeat: Infinity }}
+                    />
+                  )}
+                </p>
+                {displayedAnswer && (
+                  <AiContentReportButton
+                    messageText={displayedAnswer}
+                    messageId={voiceSyncAssistantId || null}
+                    mode="mind"
+                    source="desktop_mascot"
+                    compact
                   />
                 )}
-              </p>
+              </div>
             )}
 
           </motion.div>

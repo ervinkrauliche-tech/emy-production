@@ -11800,6 +11800,7 @@ return (
                     sceneMode={false}
                     hideSparksOptions={false}
                     fullChatMode={true}
+                    conversationId={currentConvIdState || currentConvId || null}
                     voiceSync={
                       isLatestMessage
                         ? {
