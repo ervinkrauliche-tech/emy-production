@@ -130,6 +130,7 @@ const SCENE_HISTORY_OPEN_THRESHOLD = 0.58;
 const SCENE_HISTORY_ACTION_FADE_PROGRESS = 0.30;
 const SHOW_EMY_SCENE_CHARACTER = true;
 const SCENE_MOBILE_LAYOUT_QUERY = '(max-width: 767px)';
+const SCENE_COMPACT_DESKTOP_LAYOUT_QUERY = '(min-width: 768px) and (max-height: 820px)';
 const SCENE_INTRO_MESSAGES = [
   {
     id: 'default',
@@ -191,6 +192,20 @@ const EMY_DESKTOP_CHARACTER_LAYOUT = {
     width: 'min(34vw, 400px)',
     height: 'clamp(460px, 76dvh, 820px)',
     bottom: 'calc(var(--emy-safe-bottom) + 44px)',
+  },
+  compactCentered: {
+    mode: 'desktop-centered-compact',
+    transform: 'translate3d(clamp(-132px, -10vw, -82px), 0, 0) scale(0.78)',
+    width: 'min(28vw, 320px)',
+    height: 'clamp(360px, 66dvh, 540px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 18px)',
+  },
+  compactOptions: {
+    mode: 'desktop-options-compact',
+    transform: 'translate3d(clamp(-146px, -11vw, -92px), 0, 0) scale(0.72)',
+    width: 'min(28vw, 320px)',
+    height: 'clamp(360px, 66dvh, 540px)',
+    bottom: 'calc(var(--emy-safe-bottom) + 22px)',
   },
 };
 const EMY_CHAT_LAYOUT_EASING = 'cubic-bezier(0.22, 0.8, 0.25, 1)';
@@ -4395,6 +4410,11 @@ export default function Home() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
 
     return window.matchMedia(SCENE_MOBILE_LAYOUT_QUERY).matches;
+  });
+  const [sceneIsCompactDesktopLayout, setSceneIsCompactDesktopLayout] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+
+    return window.matchMedia(SCENE_COMPACT_DESKTOP_LAYOUT_QUERY).matches;
   });
   const [sceneEmyFocusMode, setSceneEmyFocusMode] = useState(false);
   const [sceneBoredSleepStartedAt, setSceneBoredSleepStartedAt] = useState(0);
@@ -9575,10 +9595,13 @@ const sceneEmyFocusActive = (sceneEmyFocusMode || sceneEmyBored) && canUseSceneE
 // Âncora vertical fixada: foco só altera escala + x, nunca y
 const sceneCharacterLayoutMode = sceneEmyFocusActive ? 'centered' : sceneChatLayoutMode;
 const sceneChatLayout = EMY_CHAT_LAYOUT[sceneChatLayoutMode] || EMY_CHAT_LAYOUT.centered;
+const desktopCharacterLayoutKey = sceneCharacterLayoutMode === 'options'
+  ? (sceneIsCompactDesktopLayout ? 'compactOptions' : 'options')
+  : (sceneIsCompactDesktopLayout ? 'compactCentered' : 'centered');
 const baseSceneCharacterLayout =
   sceneIsMobileLayout
     ? EMY_CHAT_LAYOUT[sceneCharacterLayoutMode] || EMY_CHAT_LAYOUT.centered
-    : EMY_DESKTOP_CHARACTER_LAYOUT[sceneCharacterLayoutMode] || EMY_DESKTOP_CHARACTER_LAYOUT.centered;
+    : EMY_DESKTOP_CHARACTER_LAYOUT[desktopCharacterLayoutKey] || EMY_DESKTOP_CHARACTER_LAYOUT.centered;
 const sceneCharacterLayout =
   sceneEmyBored
     ? {
@@ -10019,6 +10042,22 @@ useEffect(() => () => {
   if (sceneHistoryExitTimeoutRef.current) {
     window.clearTimeout(sceneHistoryExitTimeoutRef.current);
   }
+}, []);
+
+useEffect(() => {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+  const mediaQuery = window.matchMedia(SCENE_COMPACT_DESKTOP_LAYOUT_QUERY);
+  const updateCompactDesktopLayout = () => {
+    setSceneIsCompactDesktopLayout(mediaQuery.matches);
+  };
+
+  updateCompactDesktopLayout();
+  mediaQuery.addEventListener?.('change', updateCompactDesktopLayout);
+
+  return () => {
+    mediaQuery.removeEventListener?.('change', updateCompactDesktopLayout);
+  };
 }, []);
 
 useEffect(() => {

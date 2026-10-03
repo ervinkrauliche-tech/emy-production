@@ -12,6 +12,8 @@
     "preview": "vite preview",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
+    "desktop:msix": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/buildMsix.ps1 -Store",
+    "desktop:msix:test": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/buildMsix.ps1 -Test",
     "mascot:dev": "tauri dev",
     "mascot:build": "tauri build",
     "build:desktop": "node scripts/buildDesktopFrontend.mjs"
