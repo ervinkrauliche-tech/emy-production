@@ -1,3 +1,6 @@
+import '@/components/emy/EmyRefinementPanel.css';
+import { chatMessageFontSize } from '@/utils/chatAppearance';
+import { buildEmySceneConversationTurns, isEmyCallTranscript } from '@/components/emy/emySceneConversation.js';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -41,6 +44,7 @@ import TitleEditModal from '@/components/emy/TitleEditModal';
 import ChatBottomOverlay from '@/components/emy/ChatBottomOverlay';
 import EmyDynamicDayBackground from '@/components/emy/EmyDynamicDayBackground';
 import EmyLive2DCharacter from '@/components/emy/EmyLive2DCharacter';
+import { useSceneReplyAlignment } from '@/hooks/useSceneReplyAlignment';
 import {
   captureCurrentScreenForEmy,
   getDesktopMascotStatus,
@@ -81,16 +85,27 @@ import {
 import { speakEmy, stopEmySpeech } from '@/components/emy/emyVoice';
 import { useMascotLiveVoice } from '@/desktop/useMascotLiveVoice';
 import {
+  createRecordedMascotRecognition,
+  mascotAudioBlobToBase64,
+} from '@/desktop/mascotRecordedRecognition';
+import {
   createEmySpeechRecognition,
   getMicrophoneErrorMessage,
   requestMicrophoneAccess,
 } from '@/components/emy/speechRecognition';
-import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, MessageSquareText, Mic, MicOff, PhoneOff, Volume2, VolumeX, Keyboard } from 'lucide-react';
+import { FolderOpen, Plus, X, Check, Menu, Search, Settings, MessageSquarePlus, UserRound, Heart, ClipboardCheck, ShieldAlert, CalendarCheck, Clock3, Copy, Library, Crown, TrendingUp, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Brain, MessageCircle, Send, Share2, AtSign, RefreshCw, Image as ImageIcon, HelpCircle, Compass, Smile, MessageSquareText, Mic, MicOff, PhoneOff, Volume2, VolumeX, Keyboard } from 'lucide-react';
 
+// Foreground rooms keep transparent windows over the existing sky layer.
+// Period selection remains in emyDayState.js, using the device local clock.
 const EMY_SCENE_ROOM_BACKGROUNDS = {
-  morning: '/emy/scenes/room-morning.png',
-  afternoon: '/emy/scenes/room-afternoon.png',
-  night: '/emy/scenes/room-night.png',
+  morning: '/emy/scenes/room-v2/room-morning.webp',
+  afternoon: '/emy/scenes/room-v2/room-afternoon.webp',
+  night: '/emy/scenes/room-v2/room-night.webp',
+};
+const EMY_SCENE_ROOM_FLOORS = {
+  morning: '/emy/scenes/room-v2/floor-morning.webp',
+  afternoon: '/emy/scenes/room-v2/floor-afternoon.webp',
+  night: '/emy/scenes/room-v2/floor-night.webp',
 };
 
 const SCENE_GAZE_RETURN_MS = {
@@ -221,6 +236,13 @@ const clampSceneHistoryProgress = (value) => {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(1, value));
 };
+
+const EMY_HISTORY_FINGER_GAZE_EVENT = 'emy:history-finger-gaze';
+
+function emitSceneHistoryFingerGaze(detail = {}) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(EMY_HISTORY_FINGER_GAZE_EVENT, { detail }));
+}
 
 const DESKTOP_CENTERED_START_STYLE = {
   width: '100%',
@@ -894,6 +916,34 @@ function getSceneTypewriterWeight(char = '', nextChar = '') {
   return 1;
 }
 
+function getSceneTypewriterVisibleTextForProgress(text = '', revealProgress = null) {
+  const safeText = String(text || '');
+  const numericProgress = Number(revealProgress);
+
+  if (!safeText || !Number.isFinite(numericProgress)) return '';
+
+  const progress = Math.max(0, Math.min(1, numericProgress));
+  if (progress <= 0) return '';
+  if (progress >= 1) return safeText;
+
+  const totalWeight = safeText.split('').reduce((sum, char, index) => (
+    sum + getSceneTypewriterWeight(char, safeText[index + 1] || '')
+  ), 0);
+  const targetWeight = totalWeight * progress;
+  let weight = 0;
+  let nextLength = 0;
+
+  while (nextLength < safeText.length && weight < targetWeight) {
+    weight += getSceneTypewriterWeight(
+      safeText[nextLength],
+      safeText[nextLength + 1] || '',
+    );
+    nextLength += 1;
+  }
+
+  return safeText.slice(0, nextLength);
+}
+
 function getSceneTypewriterSyncDelay(text = '', revealDurationMs = 0) {
   const safeText = String(text || '');
   const duration = Number(revealDurationMs);
@@ -967,9 +1017,12 @@ function TypewriterMessageText({
   onTypingChange,
   onVisibleTextChange,
 }) {
-  const [visibleText, setVisibleText] = useState(() => (
-    animate ? '' : text
-  ));
+  const [visibleText, setVisibleText] = useState(() => {
+    const safeText = String(text || '');
+    if (!animate) return safeText;
+
+    return getSceneTypewriterVisibleTextForProgress(safeText, revealProgress);
+  });
 
   useEffect(() => {
     const safeText = String(text || '');
@@ -995,22 +1048,7 @@ function TypewriterMessageText({
     const numericProgress = Number(revealProgress);
     if (hasPlaybackProgress) {
       const progress = Math.max(0, Math.min(1, numericProgress));
-      const totalWeight = safeText.split('').reduce((sum, char, index) => (
-        sum + getSceneTypewriterWeight(char, safeText[index + 1] || '')
-      ), 0);
-      const targetWeight = totalWeight * progress;
-      let weight = 0;
-      let nextLength = 0;
-
-      while (nextLength < safeText.length && weight < targetWeight) {
-        weight += getSceneTypewriterWeight(
-          safeText[nextLength],
-          safeText[nextLength + 1] || '',
-        );
-        nextLength += 1;
-      }
-
-      const nextVisibleText = progress >= 1 ? safeText : safeText.slice(0, nextLength);
+      const nextVisibleText = getSceneTypewriterVisibleTextForProgress(safeText, progress);
       setVisibleText((currentText) => {
         const stableText = nextVisibleText.length >= currentText.length
           ? nextVisibleText
@@ -1386,6 +1424,7 @@ function buildInsightSceneCards(message = {}) {
 }
 
 function buildSceneSideCards(message = {}) {
+  if (isEmyCallTranscript(message)) return [];
   const mode = String(message?.mode || '').trim();
   if (mode === 'insight') return buildInsightSceneCards(message);
   if (mode === 'mind') return buildMindSceneCards(message);
@@ -3874,27 +3913,25 @@ export default function Home() {
   const [desktopMascotDelegatedVoiceKey, setDesktopMascotDelegatedVoiceKey] = useState('');
   const [isMobileEyeTrackingActive, setIsMobileEyeTrackingActive] = useState(false);
   const buttonRefs = useRef(new Map());
-  const handleMobileEyeTrackingMove = (data) => {
+  const handleMobileEyeTrackingMove = useCallback((data) => {
     if (!data?.active) {
       buttonRefs.current.forEach((el) => { if (el) { el.style.transform = ''; el.style.boxShadow = ''; } });
       return;
     }
-    console.log("[EMY_FINGER]", data?.x, data?.y, data?.active);
     window.cancelAnimationFrame(proximityRafRef.current);
     proximityRafRef.current = window.requestAnimationFrame(() => {
       const fingerX = data.x, fingerY = data.y;
-      buttonRefs.current.forEach((el, idx) => {
+      buttonRefs.current.forEach((el) => {
         if (!el) return;
         const rect = el.getBoundingClientRect();
         const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
         const dist = Math.hypot(fingerX - cx, fingerY - cy);
-        console.log("[EMY_BUTTON_PROXIMITY]", idx, dist);
         if (dist <= 65) { el.style.transform = "translate3d(1px,-0.5px,0) scale(1.012)"; }
         else if (dist <= 115) { el.style.transform = "translate3d(0.5px,0.5px,0) scale(1.008)"; }
         else { el.style.transform = ""; }
       });
     });
-  };
+  }, []);
   const homeView = verticalScreen === 'history' ? 'chat' : 'scene';
   const emyDayStateConfig = getEmyDayStateConfig(emyLive2DModel.pngRemix, emyDayState);
   const emySceneBackground =
@@ -4161,6 +4198,7 @@ export default function Home() {
   const [voiceCallOptionsOpen, setVoiceCallOptionsOpen] = useState(false);
   const [sceneAttachMenuOpen, setSceneAttachMenuOpen] = useState(false);
   const [voiceCallTypingTransition, setVoiceCallTypingTransition] = useState(false);
+  const voiceCallTypingTransitionTimeoutRef = useRef(0);
   const [voiceCallSpeaking, setVoiceCallSpeaking] = useState(false);
   const [, setVoiceCallNotice] = useState('');
   const [emyVoiceAudio, setEmyVoiceAudio] = useState(null);
@@ -4210,6 +4248,8 @@ export default function Home() {
   const mobileLiveVoice = useMascotLiveVoice({
     messages,
     instructions: MOBILE_LIVE_VOICE_INSTRUCTIONS,
+    // Mobile must request and keep the real microphone before negotiating WebRTC.
+    prewarm: false,
     onUserSpeechStart: () => {
       if (!voiceCallActiveRef.current || voiceCallMutedRef.current) return;
       setVoiceCallNotice('Ouvindo...');
@@ -4270,6 +4310,7 @@ export default function Home() {
       setVoiceCallNotice('');
     },
     onAssistantFinal: (turn) => {
+      if (!voiceCallActiveRef.current) return;
       const text = String(turn?.text || '').trim();
       const turnId = String(turn?.turnId || '').trim() || `mobile_live_assistant_${Date.now()}`;
 
@@ -4401,11 +4442,13 @@ export default function Home() {
   const userScrollIntentUntilRef = useRef(0);
   const [bottomBarHeight, setBottomBarHeight] = useState(96);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [keyboardInsetHeight, setKeyboardInsetHeight] = useState(0);
   const [visibleViewportHeight, setVisibleViewportHeight] = useState(() => {
     if (typeof window === 'undefined') return 720;
 
     return Math.round(window.visualViewport?.height || window.innerHeight || 720);
   });
+  const stableViewportHeightRef = useRef(visibleViewportHeight);
   const [sceneIsMobileLayout, setSceneIsMobileLayout] = useState(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
 
@@ -4453,6 +4496,9 @@ export default function Home() {
 
   const triggerSceneGaze = useCallback((target, options = {}) => {
     if (typeof window === 'undefined') return;
+    // On mobile, taps must never steer Emy's eyes. Touch is reserved for
+    // focus/body interaction; gaze changes come only from her own behavior.
+    if (sceneIsMobileLayout) return;
 
     const nextTarget = target || EMY_GAZE_TARGETS.CENTER;
     const holdMs = Number(options.holdMs ?? SCENE_GAZE_RETURN_MS[nextTarget] ?? 900);
@@ -4490,7 +4536,7 @@ export default function Home() {
       });
       sceneReactionGazeReturnTimeoutRef.current = 0;
     }, Math.max(600, Math.min(holdMs, 1200)));
-  }, []);
+  }, [sceneIsMobileLayout]);
 
   const openMenuWithGaze = useCallback(() => {
     triggerSceneGaze(EMY_GAZE_TARGETS.LEFT_MENU, { holdMs: 760, intensity: 0.95 });
@@ -6116,7 +6162,16 @@ const handleSceneHistoryTouchMove = useCallback((event) => {
   if (!mostlyVertical || !hasIntentionalPull) return;
 
   setSceneHistoryDragging(true);
-  setSceneHistoryLookTarget({ active: true, x: touch.clientX, y: touch.clientY });
+  // Follow the user's finger during the vertical chat/history swipe without
+  // routing through React state. EmyLive2DCharacter samples this ref on its own
+  // animation frame, so only the irises move and the PNG stack stays mounted.
+  emitSceneHistoryFingerGaze({
+    active: true,
+    x: touch.clientX,
+    y: touch.clientY,
+    intensity: 0.92,
+  });
+  setSceneHistoryLookTarget((current) => current.active ? { active: false, x: 0, y: 0 } : current);
 
   if (!sceneHistoryExpanded) {
     const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight;
@@ -6147,6 +6202,7 @@ const handleSceneHistoryTouchMove = useCallback((event) => {
 }, [sceneHistoryExpanded, verticalScreen]);
 
 const openSceneHistory = useCallback(() => {
+  emitSceneHistoryFingerGaze({ active: false });
   if (sceneHistoryExitTimeoutRef.current) {
     window.clearTimeout(sceneHistoryExitTimeoutRef.current);
     sceneHistoryExitTimeoutRef.current = 0;
@@ -6161,6 +6217,7 @@ const openSceneHistory = useCallback(() => {
 }, []);
 
 const closeSceneHistory = useCallback(() => {
+  emitSceneHistoryFingerGaze({ active: false });
   if (sceneHistoryExitTimeoutRef.current) {
     window.clearTimeout(sceneHistoryExitTimeoutRef.current);
     sceneHistoryExitTimeoutRef.current = 0;
@@ -6186,6 +6243,7 @@ const closeSceneHistory = useCallback(() => {
 }, []);
 
 const handleSceneHistoryTouchEnd = useCallback((event) => {
+  emitSceneHistoryFingerGaze({ active: false });
   if (isMobileEyeTrackingActive) {
     sceneHistoryPullRef.current = null;
     return;
@@ -6638,29 +6696,43 @@ const startAutoScroll = useCallback(
 useEffect(() => {
   const updateKeyboardState = () => {
     if (typeof window === 'undefined') return;
-
     const viewportHeight = Number(window.visualViewport?.height || window.innerHeight || 0);
-    const layoutHeight = Number(window.innerHeight || viewportHeight || 0);
-    const keyboardGap = layoutHeight - viewportHeight;
+    const baselineHeight = Math.max(1, Number(stableViewportHeightRef.current || viewportHeight || 720));
+    const keyboardGap = Math.max(0, baselineHeight - viewportHeight);
 
     const nextKeyboardOpen = keyboardGap > 120;
-    // Opening/closing the mobile keyboard changes visualViewport by hundreds
-    // of pixels. Do not feed those transient frames into the whole scene
-    // height; that was making the app look like it reloaded for ~1 second.
+    // Android shrinks both innerHeight and visualViewport while the IME is up.
+    // Compare against the last keyboard-closed height, not innerHeight itself.
     setVisibleViewportHeight((prev) => {
-      if (nextKeyboardOpen) return prev;
-      const nextHeight = Math.round(viewportHeight || layoutHeight || prev || 720);
+      const activeTag = String(document?.activeElement?.tagName || '').toUpperCase();
+      const textInputFocused = activeTag === 'TEXTAREA' || activeTag === 'INPUT';
+      if (nextKeyboardOpen || textInputFocused) return prev;
+      const nextHeight = Math.round(viewportHeight || baselineHeight || prev || 720);
+      stableViewportHeightRef.current = nextHeight;
       return Math.abs(prev - nextHeight) < 2 ? prev : nextHeight;
     });
     // Defer the "keyboard closed" state until Android has finished restoring
     // the viewport. Otherwise every PNG-heavy scene branch reflows during the
     // back-button animation and looks like it reloads.
     if (nextKeyboardOpen) {
+      // Keep the document itself pinned. Chromium otherwise scrolls the whole
+      // WebView to reveal the focused textarea, which makes every PNG layer
+      // appear to reload/move even though the React nodes never unmount.
+      try {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      } catch {}
+      setKeyboardInsetHeight((prev) => {
+        const nextInset = Math.max(0, Math.round(keyboardGap));
+        return Math.abs(prev - nextInset) < 2 ? prev : nextInset;
+      });
       setKeyboardOpen(true);
     } else {
       window.clearTimeout(window.__emyKeyboardCloseTimer);
       window.__emyKeyboardCloseTimer = window.setTimeout(() => {
         setKeyboardOpen(false);
+        setKeyboardInsetHeight(0);
       }, 180);
     }
   };
@@ -6680,6 +6752,42 @@ useEffect(() => {
 }, []);
 
 useEffect(() => {
+  const applyNativeKeyboardInsets = (event) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (!root.classList.contains('is-capacitor') || !root.classList.contains('is-android')) return;
+    // Android WebView exposes a reliable visualViewport. Use the native IME
+    // inset only as a fallback because some edge-to-edge devices report it as
+    // an absolute bottom coordinate instead of the keyboard height.
+    if (window.visualViewport) return;
+
+    const eventIme = Number(event?.detail?.imeBottom);
+    const cssIme = Number.parseFloat(
+      window.getComputedStyle(root).getPropertyValue('--emy-native-ime-bottom') || '0'
+    );
+    const imeBottom = Number.isFinite(eventIme) ? eventIme : (Number.isFinite(cssIme) ? cssIme : 0);
+    const nextKeyboardOpen = imeBottom > 80;
+
+    window.clearTimeout(window.__emyKeyboardCloseTimer);
+    if (nextKeyboardOpen) {
+      setKeyboardInsetHeight(Math.max(0, Math.round(imeBottom)));
+      setKeyboardOpen(true);
+    } else {
+      window.__emyKeyboardCloseTimer = window.setTimeout(() => {
+        setKeyboardInsetHeight(0);
+        setKeyboardOpen(false);
+      }, 120);
+    }
+  };
+
+  applyNativeKeyboardInsets();
+  window.addEventListener('emy:native-insets', applyNativeKeyboardInsets);
+  return () => {
+    window.removeEventListener('emy:native-insets', applyNativeKeyboardInsets);
+  };
+}, []);
+
+useEffect(() => {
   const bottomBar = bottomBarRef.current;
 
   if (!bottomBar) return;
@@ -6692,7 +6800,10 @@ useEffect(() => {
       // With the mobile keyboard open, the composer grows upward. Do not feed
       // that temporary textarea height back into the scene/reply layout, or
       // every new text line reserves another invisible strip over replies.
-      if (keyboardOpen) return prev;
+      if (
+        keyboardOpen ||
+        ['TEXTAREA', 'INPUT'].includes(String(document?.activeElement?.tagName || '').toUpperCase())
+      ) return prev;
       if (Math.abs(prev - nextHeight) < 2) return prev;
       suppressContentAutoScrollUntilRef.current = Date.now() + 360;
       return nextHeight;
@@ -6705,7 +6816,7 @@ useEffect(() => {
   observer.observe(bottomBar);
 
   return () => observer.disconnect();
-}, [emyMode, sparksSessionActive, sparksInputActive, chatInputResetKey]);
+}, [emyMode, sparksSessionActive, sparksInputActive, chatInputResetKey, keyboardOpen]);
 
 useEffect(() => {
   const handleInputResized = () => {
@@ -6716,7 +6827,10 @@ useEffect(() => {
       const nextHeight = Math.ceil(rect.height || 96);
 
       setBottomBarHeight((prev) => {
-        if (keyboardOpen) return prev;
+        if (
+        keyboardOpen ||
+        ['TEXTAREA', 'INPUT'].includes(String(document?.activeElement?.tagName || '').toUpperCase())
+      ) return prev;
         if (Math.abs(prev - nextHeight) < 2) return prev;
         return nextHeight;
       });
@@ -6736,7 +6850,7 @@ useEffect(() => {
   return () => {
     window.removeEventListener('emy:input-resized', handleInputResized);
   };
-}, [isNearBottom, scrollToBottom, sparksInputActive]);
+}, [isNearBottom, scrollToBottom, sparksInputActive, keyboardOpen]);
 
 useEffect(() => {
   if (messages.length === 0) return;
@@ -7670,15 +7784,30 @@ useEffect(() => {
       return;
     }
 
-    const recognition = createEmySpeechRecognition({
+    const browserRecognition = createEmySpeechRecognition({
       lang: 'pt-BR',
       continuous: true,
       interimResults: true,
       maxAlternatives: 1,
     });
+    const usingRecordedFallback = !browserRecognition;
+    const recognition = browserRecognition || createRecordedMascotRecognition({
+      transcribe: async (blob, mimeType) => {
+        const audioBase64 = await mascotAudioBlobToBase64(blob);
+        const { data } = await emyApi.functions.invoke('emy-transcribe', {
+          audioBase64,
+          mimeType,
+        });
+        const text = String(data?.text || '').trim();
+        if (!text) throw new Error(data?.error || 'transcription-empty');
+        return text;
+      },
+      createPreviewRecognition: null,
+      isAssistantSpeaking: () => voiceCallSpeakingRef.current,
+    });
 
     if (!recognition) {
-      setVoiceCallNotice('Reconhecimento de voz indisponível neste dispositivo.');
+      setVoiceCallNotice('Reconhecimento de voz indispon\u00edvel neste dispositivo.');
       setVoiceCallState(VOICE_CALL_STATES.IDLE);
       return;
     }
@@ -7791,8 +7920,11 @@ useEffect(() => {
     voiceCallRecognitionRef.current = recognition;
 
     try {
-      await requestMicrophoneAccess();
-      recognition.start();
+      // Recorded fallback owns a persistent getUserMedia stream itself.
+      if (!usingRecordedFallback) {
+        await requestMicrophoneAccess();
+      }
+      await recognition.start();
     } catch (error) {
       voiceCallRecognitionRef.current = null;
       clearVoiceCallSubmitTimer();
@@ -7821,6 +7953,12 @@ useEffect(() => {
     // (and blocked LAN HTTP testing before the call UI could even open).
     if (desktopMascotOpen || voiceCallActiveRef.current) return;
 
+    if (voiceCallTypingTransitionTimeoutRef.current) {
+      window.clearTimeout(voiceCallTypingTransitionTimeoutRef.current);
+      voiceCallTypingTransitionTimeoutRef.current = 0;
+    }
+    setVoiceCallOptionsOpen(false);
+    setVoiceCallTypingTransition(false);
     stopVoiceCallRecognition();
     stopEmySpeech();
     setMenuOpen(false);
@@ -7831,6 +7969,7 @@ useEffect(() => {
     setSceneHistoryPullOffset(0);
     setSceneHistoryProgress(0);
     setVoiceCallNotice('Conectando...');
+    setVoiceCallSpeakerMuted(false);
     setVoiceCallMuted(false);
     setVoiceCallSpeaking(false);
     setEmySceneVoiceSpeaking(false);
@@ -7873,6 +8012,12 @@ useEffect(() => {
   }, [desktopMascotOpen, mobileLiveVoice.enable, sceneEmyFocusMode, sceneIsMobileLayout, stopVoiceCallRecognition]);
 
   const handleEndVoiceCall = useCallback(() => {
+    if (voiceCallTypingTransitionTimeoutRef.current) {
+      window.clearTimeout(voiceCallTypingTransitionTimeoutRef.current);
+      voiceCallTypingTransitionTimeoutRef.current = 0;
+    }
+    setVoiceCallOptionsOpen(false);
+    setVoiceCallTypingTransition(false);
     voiceCallActiveRef.current = false;
     voiceCallMutedRef.current = false;
     voiceCallProcessingRef.current = false;
@@ -7897,6 +8042,33 @@ useEffect(() => {
     setEmyVoiceAudio(null);
     setSceneEmyFocusMode(voiceCallPreviousFocusModeRef.current);
   }, [mobileLiveVoice.disable, stopVoiceCallRecognition]);
+
+  const handleReturnFromVoiceCallToTyping = useCallback(() => {
+    if (!voiceCallActiveRef.current || voiceCallTypingTransitionTimeoutRef.current) return;
+    // Keep the keyboard shortcut mounted while its capsule expands to the left.
+    // Only switch to the normal composer after the width animation has finished.
+    setVoiceCallTypingTransition(true);
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    voiceCallTypingTransitionTimeoutRef.current = window.setTimeout(() => {
+      voiceCallTypingTransitionTimeoutRef.current = 0;
+      if (!voiceCallActiveRef.current) return;
+      handleEndVoiceCall();
+      // Let ChatInput mount and finish its mode initialization before asking
+      // it to open the text field. Otherwise a later mode effect wins.
+      window.setTimeout(() => {
+        if (!voiceCallActiveRef.current) {
+          setForceOpenTextKey((current) => current + 1);
+        }
+      }, 80);
+    }, reducedMotion ? 80 : 340);
+  }, [handleEndVoiceCall]);
+
+  useEffect(() => () => {
+    if (voiceCallTypingTransitionTimeoutRef.current) {
+      window.clearTimeout(voiceCallTypingTransitionTimeoutRef.current);
+      voiceCallTypingTransitionTimeoutRef.current = 0;
+    }
+  }, []);
 
   useEffect(() => {
     if (!desktopMascotOpen || !voiceCallActive) return;
@@ -9365,27 +9537,7 @@ const emptyBottomOffset = Math.max(bottomBarHeight || 0, 92);
 const isFullChatView = homeView === 'chat';
 const isSceneView = !isFullChatView;
 const voiceCallOverlayActive = voiceCallActive;
-const conversationTurns = syncedDisplayMessages.reduce((turns, msg, index) => {
-  if (msg?.sparkActionLog) return turns;
-
-  if (msg?.role === 'user') {
-    turns.push({ user: msg, userIndex: index, assistant: null, assistantIndex: -1 });
-    return turns;
-  }
-
-  if (msg?.role === 'assistant') {
-    const latestTurn = turns[turns.length - 1];
-
-    if (latestTurn && !latestTurn.assistant) {
-      latestTurn.assistant = msg;
-      latestTurn.assistantIndex = index;
-    } else {
-      turns.push({ user: null, userIndex: -1, assistant: msg, assistantIndex: index });
-    }
-  }
-
-  return turns;
-}, []);
+const conversationTurns = buildEmySceneConversationTurns(syncedDisplayMessages);
 const activeConversationTurns = sceneIsMobileLayout
   ? conversationTurns.slice(desktopMascotVoicePreviewText ? -2 : -1)
   : conversationTurns;
@@ -9464,10 +9616,22 @@ const activeSceneActionTotal = activeAssistantMessage
 const shouldAnimateSceneResponse =
   sceneResponseSequence.key === activeAssistantSequenceKey &&
   sceneResponseSequence.animate;
+// A fresh assistant message exists for one render before the sequence effect
+// adopts its key. Treat that render as pending; otherwise the full answer
+// flashes on screen before TTS preparation begins.
+const sceneFreshResponsePriming =
+  Boolean(activeAssistantSequenceKey) &&
+  sceneAwaitingAssistantRef.current &&
+  sceneFreshRequestInPageRef.current &&
+  sceneResponseSequence.key !== activeAssistantSequenceKey;
 const shouldHoldSceneResponseForIdeaPose =
   shouldAnimateSceneResponse &&
   Boolean(activeAssistantSequenceKey) &&
   sceneIdeaLeadReadyKey !== activeAssistantSequenceKey;
+const sceneVoiceHasVisibleProgress =
+  sceneVoiceStartedKey === activeAssistantSequenceKey &&
+  Number.isFinite(Number(sceneVoiceProgress)) &&
+  Number(sceneVoiceProgress) > 0;
 const shouldHoldSceneResponseForVoice =
   Boolean(activeAssistantSequenceKey) &&
   sceneResponseSequence.animate &&
@@ -9475,9 +9639,11 @@ const shouldHoldSceneResponseForVoice =
   !isTyping &&
   !shouldHoldSceneResponseForIdeaPose &&
   Boolean(activeAssistantSpeechText) &&
-  sceneVoiceStartedKey !== activeAssistantSequenceKey;
+  !sceneVoiceHasVisibleProgress;
 const shouldHoldSceneResponseForReveal =
-  shouldHoldSceneResponseForIdeaPose || shouldHoldSceneResponseForVoice;
+  sceneFreshResponsePriming ||
+  shouldHoldSceneResponseForIdeaPose ||
+  shouldHoldSceneResponseForVoice;
 const shouldRunSceneTypewriter =
   Boolean(activeAssistantSequenceKey) &&
   sceneResponseSequence.animate &&
@@ -9486,15 +9652,17 @@ const shouldRunSceneTypewriter =
   !activeAssistantVoiceInMascot &&
   sceneVoiceStartedKey === activeAssistantSequenceKey;
 const activeAssistantVisibleText =
-  sceneResponseSequence.animate && !activeAssistantVoiceInMascot
-    ? shouldHoldSceneResponseForVoice
-      ? ''
-      : shouldRunSceneTypewriter
-        ? sceneVisibleAssistantText
-        : sceneVoiceStartedKey === activeAssistantSequenceKey
+  sceneFreshResponsePriming
+    ? ''
+    : sceneResponseSequence.animate && !activeAssistantVoiceInMascot
+      ? shouldHoldSceneResponseForReveal
+        ? ''
+        : shouldRunSceneTypewriter
           ? sceneVisibleAssistantText
-          : ''
-    : activeAssistantSpeechText;
+          : sceneVoiceStartedKey === activeAssistantSequenceKey
+            ? sceneVisibleAssistantText
+            : ''
+      : activeAssistantSpeechText;
 const sceneAssistantTextProgress =
   activeAssistantSpeechText.length > 0
     ? Math.max(0, Math.min(1, activeAssistantVisibleText.length / activeAssistantSpeechText.length))
@@ -9525,7 +9693,7 @@ const emyScenePerformance = useEmyPerformance({
 });
 const { phase: sceneIdlePhase, reset: resetSceneIdle, lastWakeAtRef: sceneLastWakeAtRef } = useEmyIdleCycle({
   enabled: SHOW_EMY_SCENE_CHARACTER && verticalScreen === 'scene' && !sceneHistoryExpanded && !sceneHistoryExiting,
-  busy: sceneAssistantResponseInProgress || emySceneSpeaking || keyboardOpen ||
+  busy: sceneAssistantResponseInProgress || emySceneSpeaking ||
     isMobileEyeTrackingActive || menuOpen || voiceCallActive || Boolean(pendingContextRequest) || selectedSceneSparkIndex != null,
   conversationKey: activeConversationKey,
   messageKey: activeAssistantSequenceKey,
@@ -9586,7 +9754,7 @@ const sceneHasRightContextPanel =
   !voiceCallActive &&
   (sceneHasReplyOptions || sceneMobileHasSelectedSpark || sceneMobileContextPanelAvailable);
 const sceneChatLayoutMode = sceneHasRightContextPanel ? 'options' : 'centered';
-const sceneUiOverlayOpen = menuOpen || topMenuExpanded || voiceCallActive || keyboardOpen || sceneAttachMenuOpen;
+const sceneUiOverlayOpen = menuOpen || topMenuExpanded || voiceCallActive || sceneAttachMenuOpen;
 const canUseSceneEmyFocus =
   verticalScreen === 'scene' &&
   !sceneHistoryExpanded &&
@@ -9602,15 +9770,30 @@ const baseSceneCharacterLayout =
   sceneIsMobileLayout
     ? EMY_CHAT_LAYOUT[sceneCharacterLayoutMode] || EMY_CHAT_LAYOUT.centered
     : EMY_DESKTOP_CHARACTER_LAYOUT[desktopCharacterLayoutKey] || EMY_DESKTOP_CHARACTER_LAYOUT.centered;
+const stableSceneHeightPx = Math.max(1, Math.round(visibleViewportHeight || 720));
+const stableSceneDvhPx = (amount) => (stableSceneHeightPx * Number(amount || 0)) / 100;
+const stableSceneClampPx = (min, amount, max) =>
+  `${Math.max(min, Math.min(max, stableSceneDvhPx(amount)))}px`;
+const stabilizeSceneViewportUnits = (value) => {
+  if (!sceneIsMobileLayout || typeof value !== 'string') return value;
+  return value.replace(/(-?\d+(?:\.\d+)?)(?:dvh|vh)/g, (_, amount) => `${stableSceneDvhPx(amount).toFixed(2)}px`);
+};
+const stableMobileCharacterHeightPx = Math.max(
+  410,
+  Math.min(760, Math.round(stableSceneHeightPx * 0.72))
+);
+const stableBaseSceneCharacterLayout = sceneIsMobileLayout
+  ? { ...baseSceneCharacterLayout, height: `${stableMobileCharacterHeightPx}px` }
+  : baseSceneCharacterLayout;
 const sceneCharacterLayout =
   sceneEmyBored
     ? {
-        ...baseSceneCharacterLayout,
+        ...stableBaseSceneCharacterLayout,
         // Preserve the exact Remix pose proportions. Move the complete pose as
         // one unit only, until the authored forearms rest on the input capsule.
-        transform: `${baseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '112px' : '154px'}, 0)`,
+        transform: `${stableBaseSceneCharacterLayout.transform} translate3d(0, ${sceneIsMobileLayout ? '168px' : '154px'}, 0)`,
       }
-    : baseSceneCharacterLayout;
+    : stableBaseSceneCharacterLayout;
 const sceneShouldReduceMotion = prefersReducedMotion();
 const sceneChatLayoutTransition = sceneShouldReduceMotion
   ? 'transform 80ms ease, opacity 120ms ease'
@@ -9787,30 +9970,48 @@ const sceneActiveUsesHeadBoundary =
   !sceneHistoryDesktopButtonVisible &&
   activeConversationTurns.length > 0;
 const activeConversationHeight = activeConversationTurns.length === 0
-  ? `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
+  ? sceneIsMobileLayout
+    ? `calc(${stableSceneHeightPx}px - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
+    : `calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px)`
   : sceneActiveUsesHeadBoundary
     ? sceneHasReplyOptions
-      ? 'min(34dvh, 282px)'
-      : 'min(30dvh, 248px)'
+      ? `min(${Math.round(stableSceneHeightPx * 0.34)}px, 282px)`
+      : `min(${Math.round(stableSceneHeightPx * 0.30)}px, 248px)`
   : sceneHasRightContextPanel
-    ? `min(66dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
-    : `min(48dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`;
-const sceneLayoutBottomBarHeight = keyboardOpen && sceneIsMobileLayout ? 40 : bottomBarHeight;
+    ? sceneIsMobileLayout
+      ? `min(${Math.round(stableSceneHeightPx * 0.66)}px, calc(${stableSceneHeightPx}px - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
+      : `min(66dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 76px))`
+    : sceneIsMobileLayout
+      ? `min(${Math.round(stableSceneHeightPx * 0.48)}px, calc(${stableSceneHeightPx}px - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`
+      : `min(48dvh, calc(100dvh - var(--emy-safe-top) - ${bottomBarHeight}px - 112px))`;
+const sceneLayoutBottomBarHeight = bottomBarHeight;
 const sceneActiveConversationBottomOffset = sceneActiveUsesHeadBoundary
-  ? `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + clamp(248px, 35dvh, 336px))`
+  ? `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + ${Math.max(248, Math.min(336, Math.round(stableSceneHeightPx * 0.35)))}px)`
   : sceneHistoryDesktopButtonVisible
     ? `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + 58px)`
     : `calc(${sceneLayoutBottomBarHeight}px + var(--emy-safe-bottom) + 16px)`;
 const sceneInitialActionsTopOffset = isSparksInitialEmptyState
   ? sceneInitialActionsDocked
     ? 0
-    : 'clamp(220px, 34dvh, 330px)'
-  : 'clamp(118px, 17dvh, 154px)';
+    : sceneIsMobileLayout
+      ? stableSceneClampPx(220, 34, 330)
+      : 'clamp(220px, 34dvh, 330px)'
+  : sceneIsMobileLayout
+    ? stableSceneClampPx(118, 17, 154)
+    : 'clamp(118px, 17dvh, 154px)';
 const sceneResponseActionsTopOffset = sceneHasRightContextPanel
-  ? 'clamp(108px, 15dvh, 148px)'
-  : 'clamp(26px, 4dvh, 38px)';
-const sceneInitialActionCardMinHeight = 'clamp(48px, 6.4dvh, 54px)';
-const sceneResponseActionCardMinHeight = 'clamp(44px, 6.2dvh, 52px)';
+  ? sceneIsMobileLayout
+    ? `${Math.max(108, Math.min(148, Math.round(stableSceneHeightPx * 0.15)))}px`
+    : 'clamp(108px, 15dvh, 148px)'
+  : sceneIsMobileLayout
+    ? `${Math.max(26, Math.min(38, Math.round(stableSceneHeightPx * 0.04)))}px`
+    : 'clamp(26px, 4dvh, 38px)';
+const sceneInitialActionCardMinHeight = sceneIsMobileLayout
+  ? stableSceneClampPx(48, 6.4, 54)
+  : 'clamp(48px, 6.4dvh, 54px)';
+const sceneResponseActionCardMinHeight = sceneIsMobileLayout
+  ? stableSceneClampPx(44, 6.2, 52)
+  : 'clamp(44px, 6.2dvh, 52px)';
 const sceneInteractionGridColumns = sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
   ? 'minmax(0, 1fr)'
   : sceneHasRightContextPanel
@@ -9836,11 +10037,11 @@ const sceneMobileReplyAreaClamped =
   sceneIsMobileLayout && sceneHasRightContextPanel && !sceneHistoryDesktopButtonVisible;
 const sceneReplyOptionsPanelMaxHeightPx = Math.max(
   180,
-  Math.floor((visibleViewportHeight || 720) - bottomBarHeight - (keyboardOpen ? 116 : 158))
+  Math.floor((visibleViewportHeight || 720) - bottomBarHeight - 158)
 );
 const sceneReplyOptionsPanelMaxHeight =
   sceneMobileReplyAreaClamped
-    ? `min(100%, 58dvh, ${sceneReplyOptionsPanelMaxHeightPx}px)`
+    ? `min(100%, ${Math.round(stableSceneHeightPx * 0.58)}px, ${sceneReplyOptionsPanelMaxHeightPx}px)`
     : `min(58dvh, calc(100dvh - var(--emy-safe-top) - var(--emy-safe-bottom) - ${bottomBarHeight}px - 158px))`;
 const sceneActiveContentLiftPx = activeConversationTurns.length > 0
   ? getSceneActiveContentLiftPx(
@@ -9855,12 +10056,18 @@ const sceneActiveHeadGuardPx =
 const sceneActiveTotalLiftPx =
   (sceneActiveUsesHeadBoundary ? Math.min(sceneActiveContentLiftPx, 96) : sceneActiveContentLiftPx) +
   sceneActiveHeadGuardPx;
-const sceneActiveBaseLift = hasHistoryMessages
-  ? sceneChatLayout.messageLift.withHistory
-  : sceneChatLayout.messageLift.withoutHistory;
+const sceneActiveBaseLift = stabilizeSceneViewportUnits(
+  hasHistoryMessages
+    ? sceneChatLayout.messageLift.withHistory
+    : sceneChatLayout.messageLift.withoutHistory
+);
 const sceneActiveMessageGap = sceneHasRightContextPanel
-  ? 'clamp(9px, 1.4dvh, 13px)'
-  : 'clamp(11px, 1.7dvh, 15px)';
+  ? sceneIsMobileLayout
+    ? stableSceneClampPx(9, 1.4, 13)
+    : 'clamp(9px, 1.4dvh, 13px)'
+  : sceneIsMobileLayout
+    ? stableSceneClampPx(11, 1.7, 15)
+    : 'clamp(11px, 1.7dvh, 15px)';
 const sceneActiveVisualLiftCompensation = `calc(${sceneActiveTotalLiftPx}px + ${scaleCssLength(invertCssLength(sceneActiveBaseLift), sceneActiveUsesHeadBoundary ? 1 : 0.86)})`;
 const sceneActiveBlockLift = `translateY(calc(${sceneActiveBaseLift} - ${sceneActiveTotalLiftPx}px))`;
 const sceneHistoryMessageGap = sceneActiveMessageGap;
@@ -9892,11 +10099,14 @@ const sceneHistorySurfaceOpacity = sceneHistoryExpanded || sceneHistoryExiting
   : clampSceneHistoryProgress((sceneHistoryRevealProgress - 0.12) / 0.38);
 const sceneHistorySurfaceTransform = sceneHistoryExpanded
   ? sceneHistoryPullTransform
-  : `translate3d(0, calc(${(1 - sceneHistoryRevealProgress) * -28}dvh), 0)`;
+  : sceneIsMobileLayout
+    ? `translate3d(0, ${stableSceneDvhPx((1 - sceneHistoryRevealProgress) * -28).toFixed(2)}px, 0)`
+    : `translate3d(0, calc(${(1 - sceneHistoryRevealProgress) * -28}dvh), 0)`;
 const sceneActiveBlockTransform = activeConversationTurns.length === 0
   ? sceneHistoryPullTransform
   : `${sceneActiveBlockLift} ${sceneHistoryPullTransform}`;
-const sceneHistoryBottomOffset = `calc(${sceneActiveConversationBottomOffset} + ${activeConversationHeight} + ${sceneHistoryMessageGap} + ${sceneActiveVisualLiftCompensation} + ${sceneChatLayout.recentHistoryLift})`;
+const sceneHistoryRecentLift = stabilizeSceneViewportUnits(sceneChatLayout.recentHistoryLift);
+const sceneHistoryBottomOffset = `calc(${sceneActiveConversationBottomOffset} + ${activeConversationHeight} + ${sceneHistoryMessageGap} + ${sceneActiveVisualLiftCompensation} + ${sceneHistoryRecentLift})`;
 const sceneHistoryStackTransform =
   `translate3d(0, calc(-50% + ${sceneHistoryRevealProgress * 50}%), 0)`;
 const sceneHistoryPullSecondaryOpacity =
@@ -9917,10 +10127,14 @@ const sceneActionMorphTransform =
     ? `translateX(${-Math.round(sceneHistoryRevealProgress * 118)}px) scale(${Math.max(0.92, 1 - sceneHistoryRevealProgress * 0.08)})`
     : undefined;
 const sceneFocusActionsTransform = isSceneCompactToneChoiceLayout && !sceneHasReplyOptions
-  ? 'translateY(clamp(24px, 4dvh, 36px))'
+  ? sceneIsMobileLayout
+    ? `translateY(${Math.max(24, Math.min(36, Math.round(stableSceneHeightPx * 0.04)))}px)`
+    : 'translateY(clamp(24px, 4dvh, 36px))'
   : sceneEmyFocusActive
     ? sceneHasRightContextPanel
-      ? 'translateY(clamp(-226px, -29dvh, -174px)) scale(0.98)'
+      ? sceneIsMobileLayout
+        ? `translateY(${Math.max(-226, Math.min(-174, Math.round(stableSceneHeightPx * -0.29)))}px) scale(0.98)`
+        : 'translateY(clamp(-226px, -29dvh, -174px)) scale(0.98)'
       : undefined
     : undefined;
 const sceneActionContainerTransform = [
@@ -9930,8 +10144,24 @@ const sceneActionContainerTransform = [
 const sceneCharacterOpacity = isFullChatView
   ? 0
   : 1;
-const sceneCharacterTransform =
-  `translate3d(0, calc(${sceneCharacterRevealProgress * 100}dvh), 0)`;
+const sceneCharacterTransform = sceneIsMobileLayout
+  ? `translate3d(0, ${Math.round(sceneCharacterRevealProgress * stableSceneHeightPx)}px, 0)`
+  : `translate3d(0, calc(${sceneCharacterRevealProgress * 100}dvh), 0)`;
+
+// Center the entire response/refine stack on the visible character, not on
+// the message grid, her head, or the transparent margins of the PNG canvas.
+const sceneReplyTracksVisibleEmy =
+  sceneIsMobileLayout && verticalScreen === 'scene' &&
+  !sceneHistoryExpanded && !sceneHistoryExiting && sceneHistoryRevealProgress <= 0.001 &&
+  !sceneEmyFocusActive && !voiceCallOverlayActive && !desktopMascotOpen &&
+  (sceneHasReplyOptions || sceneMobileHasSelectedSpark) && activeConversationTurns.length > 0;
+const sceneReplyAlignmentRef = useSceneReplyAlignment({
+  enabled: sceneReplyTracksVisibleEmy,
+  characterAreaRef: sceneAreaUpperRef,
+  stableHeight: stableSceneHeightPx,
+  bottomBarHeight,
+  layoutKey: `${activeConversationKey}:${sceneCharacterLayoutMode}:${emyDayState}`,
+});
 
 const clearSceneIntroTimers = useCallback(() => {
   if (typeof window === 'undefined') return;
@@ -10705,9 +10935,12 @@ const emySceneReaction = resolveEmyReactionState({
     emySceneThinking ||
     shouldHoldSceneResponseForVoice ||
     (!activeAssistantBehavior && activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
+  // While a reply is loading, keep the current body/hair rig mounted.
+  // The thinking visual/gaze still runs, but avoiding the body pose swap prevents
+  // Android WebView from briefly dropping the hair layers during image decode.
   poseThinking:
-    emySceneThinking ||
-    (!activeAssistantBehavior && activeAssistantMode === 'insight' && sceneAssistantResponseInProgress),
+    emyScenePreparingIdeaReveal ||
+    (!activeAssistantBehavior && activeAssistantMode === 'insight' && sceneAssistantResponseInProgress && !emySceneWaitingForAssistant),
   confused: emySceneConfused,
   idea: emySceneIdeaPoseActive && !activeAssistantBehavior,
   bored: sceneEmyBored && canUseSceneEmyFocus && Boolean(
@@ -10998,6 +11231,11 @@ const sceneActiveResponseActionPanelActions = sceneActiveResponseActionPanelOpen
   : [];
 const sceneReplyControlsShouldScroll =
   sceneHasReplyOptions && !sceneActiveResponseActionPanelOpen;
+const sceneCenterAnswerCards = sceneReplyTracksVisibleEmy && !activeSceneSparkSelectionLocked &&
+  !sceneActiveResponseActionPanelOpen && !showActiveResponseTonePanel &&
+  !showSceneSparksContextPanel && revealedActiveAssistantOptions.length > 0;
+const sceneShowAllAnswerCards =
+  sceneCenterAnswerCards && revealedActiveAssistantOptions.length <= 4;
 const sceneHistoryGestureEnabled =
   verticalScreen === 'scene' &&
   !sceneHistoryExpanded &&
@@ -11451,7 +11689,9 @@ useEffect(() => {
 
 const chatContentStyle = isEmptyChatState
   ? {
-      minHeight: `calc(100dvh - var(--emy-safe-top) - ${emptyBottomOffset}px)`,
+      minHeight: sceneIsMobileLayout
+        ? `calc(${stableSceneHeightPx}px - var(--emy-safe-top) - ${emptyBottomOffset}px)`
+        : `calc(100dvh - var(--emy-safe-top) - ${emptyBottomOffset}px)`,
       paddingTop: isFullChatView ? 'calc(var(--emy-safe-top) + 106px)' : 'calc(var(--emy-safe-top) + 112px)',
       paddingBottom: emptyBottomOffset,
       display: 'flex',
@@ -11470,8 +11710,15 @@ return (
       onTouchStart={handleChatTouchStart}
       onTouchMove={handleChatTouchMove}
       onTouchEnd={handleChatTouchEnd}
-      className="relative h-[100dvh] w-full flex flex-col overflow-hidden"
+      onTouchCancel={handleChatTouchEnd}
+      className="relative w-full flex flex-col overflow-hidden"
       style={{
+        position: sceneIsMobileLayout ? 'fixed' : 'relative',
+        top: sceneIsMobileLayout ? 0 : undefined,
+        left: sceneIsMobileLayout ? 0 : undefined,
+        right: sceneIsMobileLayout ? 0 : undefined,
+        height: sceneIsMobileLayout ? `${stableSceneHeightPx}px` : '100dvh',
+        minHeight: sceneIsMobileLayout ? `${stableSceneHeightPx}px` : '100dvh',
         backgroundColor: '#080A0F',
         overflow: 'clip',
         transition: 'background-color 220ms ease',
@@ -11493,15 +11740,15 @@ return (
           daySnapshot={emyDaySnapshot}
           reducedMotion={sceneShouldReduceMotion}
           variant={sceneIsMobileLayout ? 'mobile' : 'desktop'}
+          stableHeight={sceneIsMobileLayout ? visibleViewportHeight : undefined}
         />
 
         <div
           className="absolute left-0 top-0 w-full md:hidden"
           style={{
-            // Use the stable layout viewport for the mobile room. Dynamic vh
-            // follows every keyboard animation frame and causes the room to lag
-            // and then snap as if the scene reloaded.
-            height: '200vh',
+            // Keep the room stack tied to the pre-keyboard viewport so the old
+            // history room never slides into view when Android opens the IME.
+            height: `${Math.max(1, visibleViewportHeight) * 2}px`,
             zIndex: 2,
             transform: sceneHistoryStackTransform,
             transition: sceneHistoryDragging
@@ -11513,14 +11760,41 @@ return (
           }}
         >
           <div
-            className="absolute left-0 top-[100vh] h-[100vh] w-full"
+            className="absolute left-0 flex w-full flex-col overflow-hidden"
+            data-emy-room-frame="true"
+            data-emy-room-period={emyDayState}
             style={{
-              backgroundImage: `url(${emySceneBackground})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center bottom',
-              filter: 'none',
+              top: `${Math.max(1, visibleViewportHeight)}px`,
+              height: `${Math.max(1, visibleViewportHeight)}px`,
             }}
-          />
+          >
+            <div
+              data-emy-room-artwork="true"
+              style={{
+                // Fit the complete source width; never crop curtains or stretch windows.
+                flex: '0 0 auto',
+                width: '100%',
+                aspectRatio: '551 / 941',
+                backgroundImage: `url(${emySceneBackground})`,
+                backgroundSize: '100% auto',
+                backgroundPosition: 'center top',
+                backgroundRepeat: 'no-repeat',
+              }}
+            />
+            <div
+              data-emy-room-floor="true"
+              style={{
+                // Fill tall phones below the artwork, without covering transparent windows.
+                flex: '1 1 auto',
+                minHeight: 0,
+                width: '100%',
+                backgroundColor: '#332219',
+                backgroundImage: `linear-gradient(180deg, transparent, rgba(0,0,0,0.30)), url(${EMY_SCENE_ROOM_FLOORS[emyDayState] || EMY_SCENE_ROOM_FLOORS.afternoon})`,
+                backgroundSize: '100% 100%',
+                backgroundRepeat: 'no-repeat',
+              }}
+            />
+          </div>
         </div>
 
         <div
@@ -11626,7 +11900,12 @@ return (
                 visualState={emySceneVisualState}
                 boredSleeping={sceneEmyBoredSleeping}
                 audioElement={emyVoiceAudio}
-                bodyInteractEnabled={canUseSceneEmyFocus && !sceneUiOverlayOpen}
+                bodyInteractEnabled={
+                  canUseSceneEmyFocus &&
+                  !sceneUiOverlayOpen &&
+                  !sceneHistoryDragging &&
+                  sceneHistoryRevealProgress <= 0.001
+                }
                 onBodyInteract={handleSceneEmyBodyInteract}
                 externalLookTarget={emySceneLookTarget}
                 onMobileEyeTrackingChange={setIsMobileEyeTrackingActive}
@@ -11756,10 +12035,11 @@ return (
   onTouchStart={handleChatTouchStart}
   onTouchMove={handleChatTouchMove}
   onTouchEnd={handleChatTouchEnd}
+  onTouchCancel={handleChatTouchEnd}
   className="absolute left-0 right-0 top-0 overflow-y-auto hide-scrollbar"
   style={{
     zIndex: 18,
-    height: '100dvh',
+    height: sceneIsMobileLayout ? `${stableSceneHeightPx}px` : '100dvh',
     background: sceneIsMobileLayout
       ? 'linear-gradient(180deg, rgba(8,10,15,0.99) 0%, rgba(10,12,18,0.995) 100%)'
       : 'transparent',
@@ -11983,8 +12263,6 @@ return (
             isFullChatView
               ? 'linear-gradient(180deg, rgba(8,10,15,0.88) 0%, rgba(8,10,15,0.56) 58%, rgba(8,10,15,0.00) 100%)'
               : 'linear-gradient(180deg, rgba(11,13,18,0.62) 0%, rgba(11,13,18,0.34) 52%, rgba(11,13,18,0.00) 100%)',
-          backdropFilter: isFullChatView ? 'blur(8px)' : 'blur(1px)',
-          WebkitBackdropFilter: isFullChatView ? 'blur(8px)' : 'blur(1px)',
         }}
       >
         <div className="mx-auto w-full max-w-[680px] lg:max-w-none">
@@ -12083,6 +12361,7 @@ return (
             onTouchStart={handleSceneHistoryTouchStart}
             onTouchMove={handleSceneHistoryTouchMove}
             onTouchEnd={handleSceneHistoryTouchEnd}
+            onTouchCancel={handleSceneHistoryTouchEnd}
             style={{
               top: 0,
               bottom: 0,
@@ -12209,6 +12488,7 @@ return (
                           <div
                             className="mb-2.5 w-full px-1 text-[13.5px] font-semibold leading-snug"
                             style={{
+                              fontSize: chatMessageFontSize(13.5),
                               color: 'rgba(250,251,255,0.95)',
                               textShadow: '0 1px 10px rgba(0,0,0,0.58), 0 0 16px rgba(255,255,255,0.10)',
                               overflowWrap: 'break-word',
@@ -12241,6 +12521,7 @@ return (
                                 <div
                                   className="relative rounded-[17px] border-l-2 pr-11 text-[12px] font-medium leading-snug"
                                   style={{
+                                    fontSize: chatMessageFontSize(12),
                                     color: 'rgba(248,248,252,0.96)',
                                     background: optionSelected
                                       ? 'rgba(35,28,58,0.62)'
@@ -12505,6 +12786,8 @@ return (
                           ? 'rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug'
                           : 'px-1 py-1 text-[14px] font-semibold leading-snug'}
                         style={{
+                          fontSize: chatMessageFontSize(isUserMessage ? 12 : 14),
+                          padding: isUserMessage ? `${chatMessageFontSize(8)} ${chatMessageFontSize(14)}` : chatMessageFontSize(4),
                           color: isUserMessage ? '#1B1605' : 'rgba(250,251,255,0.96)',
                           background: isUserMessage
                             ? 'linear-gradient(180deg, rgba(238,203,61,0.92), rgba(202,157,24,0.86))'
@@ -12560,12 +12843,13 @@ return (
         )}
       </AnimatePresence>
 
-      {sceneHistoryGestureEnabled && (
+      {sceneHistoryGestureEnabled && !voiceCallOverlayActive && (
         <div
           className="pointer-events-auto absolute left-0 right-0 z-[17] mx-auto w-full max-w-[760px] px-5"
           onTouchStart={handleSceneHistoryTouchStart}
           onTouchMove={handleSceneHistoryTouchMove}
           onTouchEnd={handleSceneHistoryTouchEnd}
+          onTouchCancel={handleSceneHistoryTouchEnd}
           data-emy-scene-history-gesture="true"
           style={{
             bottom: activeConversationTurns.length > 0 ? sceneHistoryBottomOffset : undefined,
@@ -12582,9 +12866,10 @@ return (
           }}
         >
           <div
-            className="mx-auto flex h-[20dvh] w-[92%] flex-col justify-end overflow-hidden"
+            className="mx-auto flex w-[92%] flex-col justify-end overflow-hidden"
             style={{
-              gap: 'clamp(5px, 0.85dvh, 8px)',
+              height: sceneIsMobileLayout ? `${stableSceneDvhPx(20).toFixed(2)}px` : '20dvh',
+              gap: sceneIsMobileLayout ? stableSceneClampPx(5, 0.85, 8) : 'clamp(5px, 0.85dvh, 8px)',
               WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, transparent 18%, rgba(0,0,0,0.12) 34%, rgba(0,0,0,0.48) 54%, #000 76%, #000 100%)',
               maskImage: 'linear-gradient(180deg, transparent 0%, transparent 18%, rgba(0,0,0,0.12) 34%, rgba(0,0,0,0.48) 54%, #000 76%, #000 100%)',
             }}
@@ -12613,6 +12898,8 @@ return (
                   <div
                     className="rounded-[16px] px-3 py-1.5 text-[11px] font-medium leading-snug"
                     style={{
+                      fontSize: chatMessageFontSize(11),
+                      padding: `${chatMessageFontSize(6)} ${chatMessageFontSize(12)}`,
                       color: isUserMessage ? '#1B1605' : 'rgba(247,248,252,0.90)',
                       background: isUserMessage
                         ? 'linear-gradient(180deg, rgba(238,203,61,0.88), rgba(202,157,24,0.82))'
@@ -12633,12 +12920,13 @@ return (
         </div>
       )}
 
-      {verticalScreen === 'scene' && !sceneHistoryExpanded && (
+      {verticalScreen === 'scene' && !sceneHistoryExpanded && !voiceCallOverlayActive && (
         <div
           className="pointer-events-none absolute left-0 right-0 z-[18] mx-auto w-full max-w-[760px] px-4"
           onTouchStart={handleSceneHistoryTouchStart}
           onTouchMove={handleSceneHistoryTouchMove}
           onTouchEnd={handleSceneHistoryTouchEnd}
+          onTouchCancel={handleSceneHistoryTouchEnd}
           style={{
             maxWidth: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
               ? 'min(92vw, 980px)'
@@ -12661,16 +12949,17 @@ return (
                 ? 0
                 : activeConversationTurns.length === 0
                   ? isSparksInitialEmptyState
-                    ? '1dvh'
-                    : '5dvh'
+                    ? sceneIsMobileLayout ? `${stableSceneDvhPx(1).toFixed(2)}px` : '1dvh'
+                    : sceneIsMobileLayout ? `${stableSceneDvhPx(5).toFixed(2)}px` : '5dvh'
                   : 0,
               gridTemplateColumns: sceneInteractionGridColumns,
               gridTemplateRows: sceneInteractionGridRows,
             }}
           >
             <div
-              className="pointer-events-none min-h-[30dvh]"
+              className="pointer-events-none"
               style={{
+                minHeight: sceneIsMobileLayout ? `${stableSceneDvhPx(30).toFixed(2)}px` : '30dvh',
                 display: (sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0) || !sceneHasRightContextPanel
                   ? 'none'
                   : undefined,
@@ -12692,7 +12981,9 @@ return (
                   : sceneActiveBlockTransform,
                 opacity: sceneActiveConversationOpacity,
                 pointerEvents: sceneHistoryRevealProgress > 0.42 ? 'none' : 'auto',
-                gap: sceneHasRightContextPanel ? 'clamp(8px, 1.35dvh, 12px)' : 'clamp(10px, 1.6dvh, 14px)',
+                gap: sceneHasRightContextPanel
+                  ? sceneIsMobileLayout ? stableSceneClampPx(8, 1.35, 12) : 'clamp(8px, 1.35dvh, 12px)'
+                  : sceneIsMobileLayout ? stableSceneClampPx(10, 1.6, 14) : 'clamp(10px, 1.6dvh, 14px)',
                 transition: sceneHistoryDragging
                   ? 'none'
                   : sceneHistoryPullOffset === 0
@@ -12763,6 +13054,12 @@ return (
                   {activeConversationTurns.map((turn) => {
                     const isLatestTurn = turn === latestActiveTurn;
                     const turnUserImageSrc = turn.user?.imageUrl || turn.user?.imageBase64 || '';
+                    const turnAssistantSpeechText = turn.assistant
+                      ? getSceneSpeechText(turn.assistant)
+                      : '';
+                    const shouldShowTurnAssistantBubble =
+                      Boolean(turnAssistantSpeechText) &&
+                      (!isLatestTurn || !shouldHoldSceneResponseForReveal);
                     return (
                       <div
                         key={`${turn.user?.id || turn.userIndex}-${turn.assistant?.id || turn.assistantIndex}`}
@@ -12793,13 +13090,17 @@ return (
                               <div
                                 className="rounded-[18px] px-3.5 py-2 text-[12px] font-medium leading-snug"
                                 style={{
+                                  fontSize: chatMessageFontSize(12),
+                                  padding: `${chatMessageFontSize(8)} ${chatMessageFontSize(14)}`,
                                   color: '#1B1605',
                                   background: 'linear-gradient(180deg, rgba(238,203,61,0.94), rgba(202,157,24,0.92))',
                                   border: '1px solid rgba(255,236,142,0.28)',
                                   boxShadow: '0 12px 30px rgba(0,0,0,0.28)',
                                   width: 'fit-content',
                                   maxWidth: 'min(88vw, 600px)',
-                                  maxHeight: sceneIsMobileLayout ? 'min(26dvh, 210px)' : 'min(32dvh, 260px)',
+                                  maxHeight: sceneIsMobileLayout
+                                    ? `${Math.min(stableSceneDvhPx(26), 210).toFixed(2)}px`
+                                    : 'min(32dvh, 260px)',
                                   overflowX: 'hidden',
                                   overflowY: 'auto',
                                   overflowWrap: 'anywhere',
@@ -12814,13 +13115,13 @@ return (
                           </div>
                         )}
 
-                        {turn.assistant?.content && (
-                          (!isLatestTurn || !shouldHoldSceneResponseForReveal) && (
+                        {shouldShowTurnAssistantBubble && (
                             <div
                               className={sceneHistoryDesktopButtonVisible
                                 ? 'relative w-[92%] max-w-[860px] px-1 py-1 text-left'
                                 : 'relative w-[88%] max-w-[600px] rounded-[18px] px-3.5 py-2.5 text-left'}
                               style={{
+                                padding: sceneHistoryDesktopButtonVisible ? chatMessageFontSize(4) : `${chatMessageFontSize(10)} ${chatMessageFontSize(14)}`,
                                 overflow: 'visible',
                                 color: sceneHistoryDesktopButtonVisible
                                   ? 'rgba(250,251,255,0.96)'
@@ -12837,6 +13138,7 @@ return (
                                   ? 'relative text-[14px] font-semibold leading-snug'
                                   : 'relative text-[12px] font-medium leading-[1.34]'}
                                 style={{
+                                  fontSize: chatMessageFontSize(sceneHistoryDesktopButtonVisible ? 14 : 12),
                                   textShadow: sceneHistoryDesktopButtonVisible
                                     ? '0 1px 10px rgba(0,0,0,0.58), 0 0 16px rgba(255,255,255,0.10)'
                                     : '0 2px 18px rgba(0,0,0,0.78)',
@@ -12849,9 +13151,9 @@ return (
                                     text={
                                       sceneResponseSequence.animate && !activeAssistantVoiceInMascot
                                         ? sceneVoiceStartedKey === activeAssistantSequenceKey
-                                          ? getSceneSpeechText(turn.assistant)
+                                          ? turnAssistantSpeechText
                                           : ''
-                                        : getSceneSpeechText(turn.assistant)
+                                        : turnAssistantSpeechText
                                     }
                                     sequenceKey={activeAssistantSequenceKey}
                                     animate={shouldRunSceneTypewriter}
@@ -12869,11 +13171,10 @@ return (
                                     onVisibleTextChange={setSceneVisibleAssistantText}
                                   />
                                 ) : (
-                                  getSceneSpeechText(turn.assistant)
+                                  turnAssistantSpeechText
                                 )}
                               </div>
                             </div>
-                          )
                         )}
                       </div>
                     );
@@ -12883,31 +13184,61 @@ return (
             </div>
 
             <div
+              ref={sceneReplyAlignmentRef}
+              data-emy-scene-reply-panel="true"
+              data-emy-reply-alignment={sceneReplyTracksVisibleEmy ? 'visible-character' : 'default'}
               className="pointer-events-auto flex min-h-0 min-w-0 flex-col gap-2 self-start overscroll-contain"
               onPointerDownCapture={() => {
                 triggerSceneGaze(EMY_GAZE_TARGETS.RIGHT_PANEL, { holdMs: 900, intensity: 0.95 });
               }}
               style={{
+                position: sceneReplyTracksVisibleEmy ? 'relative' : undefined,
+                top: sceneReplyTracksVisibleEmy ? 'var(--emy-reply-offset-y, 0px)' : undefined,
                 gridColumn: sceneSidePanelGridColumn,
                 gridRow: sceneSidePanelGridRow,
-                alignSelf: sceneInitialActionsDocked ? 'end' : 'start',
-                // Do not let the reply column inherit the full grid height while
-                // the mobile keyboard is open. That full-height transparent box
-                // is what gets clipped as the composer grows to 2+ lines.
-                height: sceneMobileReplyAreaClamped && !keyboardOpen ? '100%' : 'auto',
-                maxHeight: sceneMobileReplyAreaClamped && !keyboardOpen ? '100%' : 'none',
+                alignSelf: sceneInitialActionsDocked
+                  ? 'end'
+                  : sceneIsMobileLayout && sceneHasRightContextPanel && activeConversationTurns.length > 0
+                    ? 'center'
+                    : 'start',
+                height:
+                  sceneIsMobileLayout && sceneHasRightContextPanel && activeConversationTurns.length > 0
+                    ? 'auto'
+                    : sceneMobileReplyAreaClamped
+                      ? '100%'
+                      : 'auto',
+                maxHeight:
+                  sceneReplyTracksVisibleEmy
+                    ? `var(--emy-reply-max-height, ${sceneReplyOptionsPanelMaxHeight})`
+                    : sceneIsMobileLayout && sceneHasRightContextPanel && activeConversationTurns.length > 0
+                    ? sceneReplyOptionsPanelMaxHeight
+                    : sceneMobileReplyAreaClamped
+                      ? '100%'
+                      : 'none',
                 boxSizing: 'border-box',
-                paddingTop: sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
-                  ? 10
-                  : activeConversationTurns.length === 0
-                    ? sceneInitialActionsTopOffset
-                    : sceneResponseActionsTopOffset,
-                paddingBottom: sceneInitialActionsDocked
-                  ? 'clamp(18px, 3.4dvh, 34px)'
-                  : sceneMobileReplyAreaClamped
+                paddingTop:
+                  sceneIsMobileLayout && sceneHasRightContextPanel && activeConversationTurns.length > 0
                     ? 0
-                    : 18,
-                overflowY: sceneMobileReplyAreaClamped && !keyboardOpen ? 'hidden' : 'visible',
+                    : sceneHistoryDesktopButtonVisible && activeConversationTurns.length > 0
+                      ? 10
+                      : activeConversationTurns.length === 0
+                        ? sceneInitialActionsTopOffset
+                        : sceneResponseActionsTopOffset,
+                paddingBottom:
+                  sceneIsMobileLayout && sceneHasRightContextPanel && activeConversationTurns.length > 0
+                    ? 0
+                    : sceneInitialActionsDocked
+                      ? sceneIsMobileLayout ? stableSceneClampPx(18, 3.4, 34) : 'clamp(18px, 3.4dvh, 34px)'
+                      : sceneMobileReplyAreaClamped
+                        ? 0
+                        : 18,
+                overflowY: sceneShowAllAnswerCards
+                  ? 'visible'
+                  : sceneReplyTracksVisibleEmy
+                    ? 'auto'
+                    : sceneMobileReplyAreaClamped
+                      ? 'hidden'
+                      : 'visible',
                 scrollbarWidth: 'none',
                 touchAction: 'pan-y',
                 width: '100%',
@@ -12937,7 +13268,11 @@ return (
               {shouldShowSceneEmptyState && (
                 <div
                   className={`relative flex w-full ${isSparksInitialEmptyState || isSceneCompactToneChoiceLayout ? 'max-w-[390px]' : 'max-w-[300px]'} flex-col ${sceneHasReplyOptions ? 'ml-auto' : 'mx-auto'}`}
-                  style={{ gap: isSparksInitialEmptyState || isSceneCompactToneChoiceLayout ? 'clamp(7px, 1dvh, 10px)' : 'clamp(7px, 1.2dvh, 10px)' }}
+                  style={{
+                    gap: isSparksInitialEmptyState || isSceneCompactToneChoiceLayout
+                      ? sceneIsMobileLayout ? stableSceneClampPx(7, 1, 10) : 'clamp(7px, 1dvh, 10px)'
+                      : sceneIsMobileLayout ? stableSceneClampPx(7, 1.2, 10) : 'clamp(7px, 1.2dvh, 10px)'
+                  }}
                 >
                   {isSceneFlowStep && !isSceneCompactToneChoiceLayout && (
                     <button
@@ -13045,7 +13380,7 @@ return (
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                       className="mx-auto flex w-full max-w-[222px] flex-col items-center"
-                      style={{ gap: 'clamp(6px, 0.9dvh, 8px)' }}
+                      style={{ gap: sceneIsMobileLayout ? stableSceneClampPx(6, 0.9, 8) : 'clamp(6px, 0.9dvh, 8px)' }}
                     >
                       <div className="grid w-full grid-cols-2 gap-2">
                         {sceneCompactToneActions.map((action, index) => {
@@ -13156,15 +13491,15 @@ return (
                       whileTap={{ scale: 0.97 }}
                       whileHover={{ scale: 1.015 }}
                       onClick={() => handleSceneFlowActionClick(action)}
-                        className="relative flex w-full overflow-hidden rounded-[19px] px-3.5 py-2.5 text-left text-[13px] leading-snug"
+                        className="relative mx-auto flex w-[86%] overflow-hidden rounded-[24px] px-3 py-2 text-center text-[13px] leading-none"
                         style={{
                         color: '#F4F5FA',
                         minHeight: pendingSceneActionFlow ? sceneResponseActionCardMinHeight : sceneInitialActionCardMinHeight,
-                        background: 'linear-gradient(180deg, rgba(27,30,38,0.82), rgba(12,14,20,0.80))',
-                        border: '1px solid rgba(255,255,255,0.082)',
-                        boxShadow: '0 12px 28px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.035)',
-                        backdropFilter: 'blur(12px)',
-                        WebkitBackdropFilter: 'blur(12px)',
+                        background: 'linear-gradient(180deg, rgba(26,28,36,0.90), rgba(11,13,19,0.88))',
+                        border: '1px solid rgba(255,255,255,0.095)',
+                        boxShadow: '0 10px 24px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.04)',
+                        backdropFilter: 'blur(13px)',
+                        WebkitBackdropFilter: 'blur(13px)',
                       }}
                     >
                       <AnimatePresence initial={false} mode="popLayout" custom={sceneFlowDirection}>
@@ -13175,15 +13510,15 @@ return (
                           animate={{ opacity: 1, x: 0 }}
                           exit={(direction) => ({ opacity: 0, x: direction > 0 ? -22 : 22 })}
                           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                          className="flex w-full items-center gap-3"
+                          className="flex w-full items-center justify-center gap-2.5"
                         >
                           <span
                             aria-hidden="true"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[16px]"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center text-[16px]"
                             style={{
-                              background: 'rgba(255,255,255,0.055)',
-                              border: '1px solid rgba(255,255,255,0.070)',
-                              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
+                              background: 'transparent',
+                              border: '0',
+                              boxShadow: 'none',
                             }}
                           >
                             <ActionIcon size={17} strokeWidth={2.1} />
@@ -13294,6 +13629,7 @@ return (
                         <span
                           className="block text-[11px] font-semibold leading-snug"
                           style={{
+                            fontSize: chatMessageFontSize(11),
                             color: 'rgba(247,248,252,0.94)',
                             display: '-webkit-box',
                             WebkitBoxOrient: 'vertical',
@@ -13480,17 +13816,20 @@ return (
                   }}
                   className="flex min-h-0 flex-col gap-2 overscroll-contain"
                   style={{
-                    maxHeight: sceneReplyControlsShouldScroll
+                    flexShrink: sceneCenterAnswerCards ? 0 : undefined,
+                    maxHeight: sceneReplyControlsShouldScroll && !sceneCenterAnswerCards && !sceneReplyTracksVisibleEmy
                       ? activeSceneSparkSelectionLocked
                         ? selectedSceneSparkStackMaxHeight
                         : sceneReplyOptionsPanelMaxHeight
                       : undefined,
-                    overflowY: sceneReplyControlsShouldScroll ? 'auto' : 'visible',
-                    paddingRight: sceneReplyControlsShouldScroll ? 2 : 0,
+                    overflowY: sceneReplyControlsShouldScroll && !sceneCenterAnswerCards && !sceneReplyTracksVisibleEmy
+                      ? 'auto'
+                      : 'visible',
+                    paddingRight: sceneReplyControlsShouldScroll && !sceneReplyTracksVisibleEmy ? 2 : 0,
                     justifyContent: activeSceneSparkSelectionLocked && !sceneMobileReplyAreaClamped ? 'flex-end' : undefined,
                     scrollbarWidth: 'none',
-                    WebkitOverflowScrolling: sceneReplyControlsShouldScroll ? 'touch' : undefined,
-                    overscrollBehavior: sceneReplyControlsShouldScroll ? 'contain' : undefined,
+                    WebkitOverflowScrolling: sceneReplyControlsShouldScroll && !sceneReplyTracksVisibleEmy ? 'touch' : undefined,
+                    overscrollBehavior: sceneReplyControlsShouldScroll && !sceneReplyTracksVisibleEmy ? 'contain' : undefined,
                   }}
                 >
                   {activeSceneSparkSelectionLocked && selectedActiveSceneSparkOption && (
@@ -13501,46 +13840,25 @@ return (
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
                       transition={{ duration: sceneShouldReduceMotion ? 0.08 : 0.2, ease: [0.22, 1, 0.36, 1] }}
-                      className={`${sceneSideItemClass} flex flex-col gap-1.5`}
+                      className={`${sceneSideItemClass} emy-refine-stack`}
+                      data-emy-refine-panel="selected"
+                      style={{ '--emy-selected-response-min-height': sceneResponseActionCardMinHeight }}
                     >
                       <button
                         type="button"
                         aria-label="Voltar para todas as respostas"
                         title="Voltar"
                         onClick={handleBackActiveSceneSparkSelection}
-                        className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] leading-none"
-                        style={{
-                          color: '#F5F7FB',
-                          background: 'linear-gradient(180deg, rgba(21,24,33,0.90), rgba(11,13,18,0.88))',
-                          border: '1px solid rgba(255,255,255,0.075)',
-                          boxShadow: '0 12px 30px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.032)',
-                          backdropFilter: 'blur(12px)',
-                          WebkitBackdropFilter: 'blur(12px)',
-                        }}
+                        className="emy-refine-back"
                       >
-                        <ChevronLeft size={15} strokeWidth={2.35} />
+                        <ChevronLeft size={18} strokeWidth={2.35} />
                       </button>
 
                       <div
-                        className="relative rounded-[18px] py-2 pl-3 pr-8 text-[11px] font-semibold leading-snug"
-                        style={{
-                          color: '#F5F7FB',
-                          background: sceneSparkContextGlowActive
-                            ? 'linear-gradient(180deg, rgba(38,30,24,0.92), rgba(14,13,16,0.90))'
-                            : 'linear-gradient(180deg, rgba(28,24,44,0.88), rgba(13,15,22,0.90))',
-                          border: sceneSparkContextGlowActive
-                            ? '1px solid rgba(242,201,76,0.28)'
-                            : '1px solid rgba(196,181,253,0.18)',
-                          boxShadow: sceneSparkContextGlowActive
-                            ? '0 13px 30px rgba(0,0,0,0.30), 0 0 18px rgba(212,175,55,0.16), inset 0 1px 0 rgba(255,236,142,0.060)'
-                            : '0 13px 30px rgba(0,0,0,0.30), 0 0 14px rgba(122,62,255,0.12), inset 0 1px 0 rgba(255,255,255,0.045)',
-                          backdropFilter: 'blur(12px)',
-                          WebkitBackdropFilter: 'blur(12px)',
-                          overflowWrap: 'break-word',
-                          transition: 'border-color 250ms ease, box-shadow 250ms ease, background 250ms ease',
-                        }}
+                        className="emy-refine-selected"
+                        data-context-active={sceneSparkContextGlowActive || undefined}
                       >
-                        {selectedActiveSceneSparkOption.text}
+                        <span className="emy-refine-selected-text">{selectedActiveSceneSparkOption.text}</span>
                         <button
                           type="button"
                           aria-label="Copiar resposta selecionada"
@@ -13568,63 +13886,44 @@ return (
                               parentMessageId: activeAssistantMessage?.id,
                             });
                           }}
-                          className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center"
-                          style={{ color: '#FFFFFF' }}
+                          className="emy-refine-copy"
                         >
-                          <Copy size={12} strokeWidth={2.25} />
+                          <Copy size={16} strokeWidth={2.25} />
                         </button>
                       </div>
 
                       <div
-                        className="rounded-[18px] p-2"
-                        style={{
-                          color: '#F5F7FB',
-                          background: 'linear-gradient(180deg, rgba(18,18,25,0.92), rgba(10,12,18,0.90))',
-                          border: '1px solid rgba(196,181,253,0.11)',
-                          boxShadow: '0 12px 28px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.035)',
-                          backdropFilter: 'blur(14px)',
-                          WebkitBackdropFilter: 'blur(14px)',
-                        }}
+                        className="emy-refine-menu"
+                        role="group" aria-label="Refinar resposta"
                       >
-                        <div className="flex items-center justify-center gap-1.5 px-1 pb-2 text-[11px] font-black leading-none">
-                          <Sparkles size={12} strokeWidth={2.25} style={{ color: '#C4B5FD' }} />
+                        <div className="emy-refine-heading">
+                          <Sparkles size={19} strokeWidth={2.25} style={{ color: '#C4B5FD' }} />
                           <span>Refinar resposta</span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="emy-refine-grid">
                           {visibleActiveSceneSparkRefineStyles.map((tone) => {
                             const toneLabel = tone.shortLabel || tone.label;
-                            const toneActive = selectedSceneSparkMark?.type === 'tone' && selectedSceneSparkToneLabel === toneLabel;
-                            const ToneIcon = getSceneToneIcon(toneLabel) || Sparkles;
+                            const activeTone = normalizeSceneActionText(selectedSceneSparkToneLabel || selectedSceneSparkStyleLabel || 'Natural');
+                            const toneActive = [toneLabel, tone.label].some((label) => normalizeSceneActionText(label) === activeTone);
+                            const ToneIcon = normalizeSceneActionText(toneLabel) === 'leve' ? Smile : getSceneToneIcon(toneLabel) || Sparkles;
 
                             return (
                               <button
                                 key={tone.id}
                                 type="button"
                                 onClick={() => handleRefineActiveSceneSparkOption(tone)}
-                                className="flex min-h-[34px] items-center justify-center gap-1.5 rounded-[13px] px-2 py-1 text-center text-[10px] font-black leading-none"
+                                className="emy-refine-tone"
                                 data-emy-refinement-option={tone.id}
-                                style={{
-                                  color: toneActive ? '#FFFFFF' : '#F5F7FB',
-                                  background: toneActive
-                                    ? 'linear-gradient(180deg, rgba(122,62,255,0.46), rgba(76,29,149,0.32))'
-                                    : 'linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.026))',
-                                  border: toneActive
-                                    ? '1px solid rgba(196,181,253,0.34)'
-                                    : '1px solid rgba(255,255,255,0.055)',
-                                  boxShadow: toneActive
-                                    ? '0 0 16px rgba(122,62,255,0.20), inset 0 1px 0 rgba(255,255,255,0.060)'
-                                    : 'inset 0 1px 0 rgba(255,255,255,0.025)',
-                                  transition: 'background 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
-                                }}
+                                aria-pressed={toneActive}
                               >
-                                <ToneIcon size={12} strokeWidth={2.25} className="shrink-0" />
-                                <span className="min-w-0 truncate">{toneLabel}</span>
+                                <ToneIcon size={17} strokeWidth={2.25} className="shrink-0" />
+                                <span>{toneLabel}</span>
                               </button>
                             );
                           })}
                         </div>
 
-                        <div className="mt-2 flex items-center justify-end gap-1.5">
+                        <div className="emy-refine-footer">
                           <motion.button
                             type="button"
                             aria-label={showSceneSparksContextPanel ? 'Cancelar contexto' : 'Adicionar contexto'}
@@ -13634,22 +13933,12 @@ return (
                               ? { scale: [1, 1.018, 1] }
                               : { scale: 1 }}
                             transition={{ duration: sceneShouldReduceMotion ? 0.08 : 0.25, ease: [0.22, 1, 0.36, 1] }}
-                            className="flex h-7 min-w-0 max-w-[112px] items-center justify-center gap-1 rounded-full px-2 text-[9.5px] font-black"
-                            style={{
-                              color: showSceneSparksContextPanel || sceneSparksContextAppliedText ? '#1B1605' : '#F5F7FB',
-                              background: showSceneSparksContextPanel || sceneSparksContextAppliedText
-                                ? 'linear-gradient(180deg, rgba(242,201,76,0.92), rgba(199,153,22,0.86))'
-                                : 'rgba(255,255,255,0.035)',
-                              border: showSceneSparksContextPanel || sceneSparksContextAppliedText
-                                ? '1px solid rgba(255,236,142,0.22)'
-                                : '1px solid rgba(255,255,255,0.060)',
-                              boxShadow: showSceneSparksContextPanel || sceneSparksContextAppliedText
-                                ? '0 0 14px rgba(212,175,55,0.12), inset 0 1px 0 rgba(255,255,255,0.08)'
-                                : 'none',
-                            }}
+                            className="emy-refine-context"
+                            aria-expanded={showSceneSparksContextPanel}
+                            data-context-active={Boolean(showSceneSparksContextPanel || sceneSparksContextAppliedText)}
                           >
-                            <Plus size={12} strokeWidth={2.35} />
-                            <span className="truncate">{sceneSparksContextAppliedText ? 'Contexto aplicado' : 'Contexto'}</span>
+                            <Plus size={19} strokeWidth={2.35} />
+                            <span>{sceneSparksContextAppliedText ? 'Contexto aplicado' : 'Contexto'}</span>
                           </motion.button>
                           <button
                             type="button"
@@ -13657,14 +13946,9 @@ return (
                             aria-label="Compartilhar resposta selecionada"
                             title="Compartilhar resposta"
                             onClick={handleShareActiveSceneSparkOption}
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full disabled:opacity-45"
-                            style={{
-                              color: '#F5F7FB',
-                              background: 'rgba(255,255,255,0.030)',
-                              border: '1px solid rgba(255,255,255,0.050)',
-                            }}
+                            className="emy-refine-share"
                           >
-                            <Share2 size={12} strokeWidth={2.25} />
+                            <Share2 size={18} strokeWidth={2.25} />
                           </button>
                         </div>
                       </div>
@@ -13672,6 +13956,20 @@ return (
                   )}
 
                   {!activeSceneSparkSelectionLocked && (
+                  <div
+                    data-emy-reply-list={sceneCenterAnswerCards ? 'true' : undefined}
+                    className={sceneCenterAnswerCards
+                      ? 'relative flex min-h-0 shrink-0 flex-col gap-2 overscroll-contain hide-scrollbar [&>div]:shrink-0'
+                      : 'contents'}
+                    style={sceneCenterAnswerCards ? {
+                      maxHeight: sceneShowAllAnswerCards
+                        ? 'none'
+                        : 'var(--emy-reply-list-max-height, none)',
+                      overflowY: sceneShowAllAnswerCards ? 'visible' : 'auto',
+                      overflowX: 'hidden',
+                      scrollbarWidth: 'none',
+                    } : undefined}
+                  >
                   <AnimatePresence initial={false} mode="popLayout">
                     {sceneActiveResponseActionPanelOpen && (
                       <motion.div
@@ -13765,6 +14063,7 @@ return (
                         return (
                           <motion.div
                             key={`${index}-${option.text}`}
+                            data-emy-reply-card="true"
                             layout
                             initial={sceneShouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
                             animate={{ opacity: 1, y: 0, scale: optionSelected ? 1.01 : 1 }}
@@ -13777,6 +14076,8 @@ return (
                             }}
                             className={`${sceneSideItemClass} relative rounded-[22px] py-2 pl-3.5 ${showSceneSparkInlineCopyButtons ? 'pr-11' : 'pr-3.5'} text-[12px] leading-snug`}
                             style={{
+                              fontSize: chatMessageFontSize(12),
+                              paddingTop: chatMessageFontSize(8), paddingBottom: chatMessageFontSize(8),
                               color: '#F5F7FB',
                               minHeight: sceneResponseActionCardMinHeight,
                               background: optionSelected
@@ -13863,6 +14164,7 @@ return (
                         );
                       })}
                   </AnimatePresence>
+                  </div>
                   )}
 
                   <AnimatePresence initial={false}>
@@ -13996,6 +14298,7 @@ return (
 
                   {!activeSceneSparkSelectionLocked && (
                   <div
+                    data-emy-reply-actions="true"
                     className={`${sceneSideItemClass} mt-0.5 flex items-center gap-1 rounded-[20px] p-1`}
                     style={{
                       background: 'rgba(11,13,18,0.66)',
@@ -14133,7 +14436,7 @@ return (
                 aria-label={voiceCallMuted ? 'Ativar microfone' : 'Mutar microfone'}
                 title={voiceCallMuted ? 'Ativar microfone' : 'Mutar microfone'}
                 onClick={handleToggleVoiceCallMute}
-                className="flex h-10 w-10 items-center justify-center rounded-full"
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full"
                 style={{
                   order: 2,
                   color: '#F5F7FB',
@@ -14144,14 +14447,12 @@ return (
                     ? '1px solid rgba(196,181,253,0.24)'
                     : '1px solid rgba(255,255,255,0.095)',
                   boxShadow: '0 14px 34px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.045)',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
                 }}
               >
                 {voiceCallMuted ? (
-                  <MicOff size={18} strokeWidth={2.45} />
+                  <MicOff size={20} strokeWidth={2.35} />
                 ) : (
-                  <Mic size={18} strokeWidth={2.45} />
+                  <Mic size={20} strokeWidth={2.35} />
                 )}
               </button>
 
@@ -14162,9 +14463,10 @@ return (
                 onClick={() => {
                   const nextMuted = !voiceCallSpeakerMuted;
                   setVoiceCallSpeakerMuted(nextMuted);
+                  mobileLiveVoice.setOutputMuted(nextMuted);
                   if (nextMuted) stopEmySpeech();
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-full"
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full"
                 style={{
                   order: 1,
                   color: '#F5F7FB',
@@ -14173,7 +14475,7 @@ return (
                   boxShadow: '0 14px 34px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.045)',
                 }}
               >
-                {voiceCallSpeakerMuted ? <VolumeX size={18} strokeWidth={2.45} /> : <Volume2 size={18} strokeWidth={2.45} />}
+                {voiceCallSpeakerMuted ? <VolumeX size={20} strokeWidth={2.35} /> : <Volume2 size={20} strokeWidth={2.35} />}
               </button>
 
               <button
@@ -14181,7 +14483,7 @@ return (
                 aria-label="Encerrar chamada"
                 title="Encerrar chamada"
                 onClick={handleEndVoiceCall}
-                className="flex h-10 w-10 items-center justify-center rounded-full"
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full"
                 style={{
                   order: 3,
                   color: '#FFFFFF',
@@ -14190,28 +14492,34 @@ return (
                   boxShadow: '0 14px 34px rgba(127,29,29,0.32), inset 0 1px 0 rgba(255,255,255,0.10)',
                 }}
               >
-                <PhoneOff size={18} strokeWidth={2.45} />
+                <PhoneOff size={20} strokeWidth={2.35} />
               </button>
               </motion.div>
 
               {voiceCallOptionsOpen && (
                 <div
-                  className="pointer-events-auto absolute flex flex-col items-center gap-2"
+                  className="pointer-events-auto absolute flex flex-col items-center gap-2.5"
                   style={{
-                    right: sceneIsMobileLayout ? 18 : 24,
-                    bottom: sceneIsMobileLayout ? 2 : 50,
+                    right: sceneIsMobileLayout ? 20 : 26,
+                    bottom: sceneIsMobileLayout ? 12 : 60,
                   }}
                 >
                   {[
+                    { id: 'keyboard', icon: Keyboard, label: 'Voltar para digitar' },
                     { id: 'memory', icon: Brain, label: 'Memória' },
                     { id: 'files', icon: FolderOpen, label: 'Anexar' },
                   ].map(({ id, icon: Icon, label }) => (
-                    <button
+                    <motion.button
                       key={id}
                       type="button"
                       aria-label={label}
                       title={label}
+                      disabled={voiceCallTypingTransition}
                       onClick={() => {
+                        if (id === 'keyboard') {
+                          handleReturnFromVoiceCallToTyping();
+                          return;
+                        }
                         setVoiceCallOptionsOpen(false);
                         if (id === 'files') {
                           // Reuse the chat's file picker without changing voice-call state.
@@ -14219,68 +14527,50 @@ return (
                         }
                         if (id === 'memory') setMenuOpen(true);
                       }}
-                      className="flex h-10 w-10 items-center justify-center rounded-full"
+                      initial={false}
+                      animate={id === 'keyboard'
+                        ? {
+                            width: voiceCallTypingTransition ? (sceneIsMobileLayout ? 175 : 220) : 48,
+                            height: voiceCallTypingTransition ? 52 : 48,
+                            borderRadius: voiceCallTypingTransition ? 26 : 24,
+                          }
+                        : { opacity: voiceCallTypingTransition ? 0 : 1, x: voiceCallTypingTransition ? 32 : 0 }}
+                      transition={{ duration: sceneShouldReduceMotion ? 0.08 : 0.30, ease: [0.22, 1, 0.36, 1] }}
+                      className="relative flex h-[48px] w-[48px] shrink-0 items-center overflow-hidden rounded-full"
                       style={{
+                        alignSelf: id === 'keyboard' ? 'flex-end' : undefined,
+                        justifyContent: id === 'keyboard' && voiceCallTypingTransition ? 'flex-end' : 'center',
+                        paddingRight: id === 'keyboard' && voiceCallTypingTransition ? 14 : 0,
                         color: '#F5F7FB',
                         background: 'linear-gradient(180deg, rgba(21,24,33,0.96), rgba(11,13,18,0.94))',
                         border: '1px solid rgba(255,255,255,0.095)',
                         boxShadow: '0 12px 28px rgba(0,0,0,.32)',
                       }}
                     >
-                      <Icon size={19} strokeWidth={2.2} />
-                    </button>
+                      {id === 'keyboard' && (
+                        <motion.span
+                          initial={false}
+                          animate={{ opacity: voiceCallTypingTransition ? 1 : 0, x: voiceCallTypingTransition ? 0 : 9 }}
+                          transition={{ duration: 0.18, delay: voiceCallTypingTransition ? 0.1 : 0 }}
+                          className="pointer-events-none absolute left-4 whitespace-nowrap text-[13px] font-medium"
+                          aria-hidden="true"
+                        >
+                          Digite aqui...
+                        </motion.span>
+                      )}
+                      <Icon size={20} strokeWidth={2.2} className="shrink-0" />
+                    </motion.button>
                   ))}
                 </div>
-              )}
-
-              {voiceCallOptionsOpen && (
-                <motion.button
-                  type="button"
-                  aria-label="Voltar para digitar"
-                  title="Voltar para digitar"
-                  onClick={() => {
-                    // Morph this small keyboard bubble into the normal text input.
-                    // The call controls fade first so they never overlap the expansion.
-                    setVoiceCallTypingTransition(true);
-                    setVoiceCallOptionsOpen(false);
-                    window.setTimeout(() => {
-                      handleEndVoiceCall();
-                      setVoiceCallTypingTransition(false);
-                      window.setTimeout(() => {
-                        window.dispatchEvent(new CustomEvent('emy:focus-text-input'));
-                      }, 80);
-                    }, 190);
-                  }}
-                  className="pointer-events-auto absolute flex h-10 items-center justify-center rounded-full overflow-hidden"
-                  initial={false}
-                  animate={{
-                    width: voiceCallTypingTransition
-                      ? (sceneIsMobileLayout ? 250 : 220)
-                      : 40,
-                    // Anchor to the right edge beside the fixed +/X button.
-                    // Use the viewport edge on mobile; the centered overlay was previously
-                    // resolving this percentage against the call-control row.
-                    right: sceneIsMobileLayout ? 70 : 72,
-                    bottom: sceneIsMobileLayout ? -48 : 0,
-                  }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  style={{
-                    color: '#F5F7FB',
-                    background: 'linear-gradient(180deg, rgba(21,24,33,0.96), rgba(11,13,18,0.94))',
-                    border: '1px solid rgba(255,255,255,0.095)',
-                    boxShadow: '0 12px 28px rgba(0,0,0,.32)',
-                  }}
-                >
-                  <Keyboard size={19} strokeWidth={2.2} />
-                </motion.button>
               )}
 
               <button
                 type="button"
                 aria-label="Mais opções"
                 title="Mais opções"
+                disabled={voiceCallTypingTransition}
                 onClick={() => setVoiceCallOptionsOpen((open) => !open)}
-                className="pointer-events-auto absolute flex h-10 w-10 items-center justify-center rounded-full"
+                className="pointer-events-auto absolute flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-full"
                 style={{
                   right: sceneIsMobileLayout ? 18 : 24,
                   bottom: sceneIsMobileLayout ? -48 : 0,
@@ -14288,8 +14578,6 @@ return (
                   background: 'linear-gradient(180deg, rgba(21,24,33,0.94), rgba(11,13,18,0.92))',
                   border: '1px solid rgba(255,255,255,0.095)',
                   boxShadow: '0 14px 34px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.045)',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
                 }}
               >
                 <motion.span
@@ -14311,9 +14599,13 @@ return (
         onPointerDownCapture={handleSceneBottomBarPointerDown}
         style={{
           background: 'transparent',
-          bottom: keyboardOpen ? 0 : undefined,
+          bottom: keyboardOpen ? `${keyboardInsetHeight}px` : undefined,
           paddingBottom: keyboardOpen ? 0 : 'var(--emy-safe-bottom)',
-          transform: topMenuExpanded && !keyboardOpen ? 'translate3d(0, -66px, 0)' : 'translate3d(0, -16px, 0)',
+          // Bring the composer closer to the IME while preserving the small
+          // disclaimer strip below it; the character and scene stay fixed.
+          transform: keyboardOpen
+            ? 'translate3d(0, -18px, 0)'
+            : topMenuExpanded ? 'translate3d(0, -74px, 0)' : 'translate3d(0, -12px, 0)',
           transition: keyboardOpen ? 'none' : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
           willChange: 'transform',
         }}
@@ -14393,15 +14685,25 @@ return (
         )}
         </div>
       </div>
-      <p
-        className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 px-4 text-center text-[10px] leading-4"
-        style={{
-          bottom: keyboardOpen ? 2 : 'var(--emy-safe-bottom)',
-          color: '#505768',
-        }}
-      >
-        A Emy pode cometer erros. Considere verificar conselhos importantes.
-      </p>
+      {keyboardOpen && !voiceCallActive && (
+        <p
+          data-emy-keyboard-disclaimer="true"
+          className="pointer-events-none absolute z-30 text-center text-[10px] leading-3"
+          style={{
+            left: '50%',
+            width: 'min(362px, calc(100vw - 24px))',
+            bottom: `${keyboardInsetHeight + 7}px`,
+            transform: 'translateX(-50%)',
+            color: '#F5F7FB',
+            background: 'transparent',
+            border: 'none',
+            textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.5)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          A Emy pode cometer erros. Verifique informações importantes.
+        </p>
+      )}
     </div>
     </div>
   );

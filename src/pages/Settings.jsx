@@ -19,7 +19,7 @@ import {
   LockKeyhole,
   Search,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { emyApi } from '@/api/emyBackendClient';
 import { createPageUrl } from '@/utils';
 import {
@@ -139,6 +139,7 @@ function getPlanTone(plan) {
 }
 
 export default function Settings({ embedded = false, onClose } = {}) {
+  const navigate = useNavigate();
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     !embedded &&
     typeof window !== 'undefined' &&
@@ -454,14 +455,11 @@ export default function Settings({ embedded = false, onClose } = {}) {
     >
       {!embedded && (
         <div
-          className="absolute inset-x-0 top-0 z-30 pointer-events-none px-5 pt-4 pb-8"
-          style={{
-            background: 'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.14) 76%, transparent 100%)',
-          }}
+          className="emy-page-header-fade absolute inset-x-0 top-0 z-30 pointer-events-none px-5 pt-[calc(var(--emy-safe-top)+16px)] pb-8"
         >
           <div className="flex items-start justify-between gap-3 pointer-events-auto">
             <div>
-              <h1 className="text-[25px] font-black tracking-[-0.035em] leading-none text-white">Configurações</h1>
+              <h1 className="emy-page-title text-[25px] font-black tracking-[-0.035em] leading-none text-white">Configurações</h1>
               <p className="mt-1.5 text-[12px] font-medium" style={{ color: '#8E95A8' }}>Personalize sua Emy e o aplicativo.</p>
             </div>
             <button type="button" onClick={() => { setSettingsSearchOpen((value) => !value); if (settingsSearchOpen) setSettingsSearch(''); }} className="flex h-9 w-9 items-center justify-center" style={{ background: 'transparent', border: 'none', color: settingsSearchOpen ? '#D4AF37' : '#A0A6B0' }} aria-label="Pesquisar configurações"><Search size={19} /></button>
@@ -543,7 +541,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
           WebkitOverflowScrolling: 'touch',
           overscrollBehaviorY: 'contain',
           touchAction: 'pan-y',
-          paddingTop: embedded ? 0 : isMobileViewport ? 112 : 124,
+          paddingTop: embedded ? 0 : isMobileViewport ? 'calc(88px + var(--emy-safe-top))' : 124,
           paddingBottom: embedded
             ? 'calc(20px + env(safe-area-inset-bottom))'
             : 'calc(22px + env(safe-area-inset-bottom))',
@@ -696,17 +694,14 @@ export default function Settings({ embedded = false, onClose } = {}) {
         </SettingsSection>
 
         <SettingsSection title="Memória" icon={Brain} {...getSectionState('Memória')}>
-          <Link
-            to="/Memories"
-            className="block"
-            onClick={() => onClose?.()}
-          >
-            <SettingRow
-              title="Gerenciar memórias"
-              subtitle="Veja e edite o que a Emy lembra"
-              value=""
-            />
-          </Link>
+          <SettingRow
+            title="Gerenciar memórias"
+            subtitle="Veja e edite o que a Emy lembra"
+            onClick={() => {
+              onClose?.();
+              navigate('/Memories');
+            }}
+          />
         </SettingsSection>
 
         <SettingsSection title="Comportamento da Emy" icon={Shield} {...getSectionState('Comportamento da Emy')}>
@@ -764,7 +759,7 @@ export default function Settings({ embedded = false, onClose } = {}) {
         <SettingsSection title="Preferências do app" icon={SlidersHorizontal} {...getSectionState('Preferências do app')}>
           <SegmentedRow
             title="Tamanho das mensagens"
-            subtitle="Ajusta só o texto das bolhas do chat"
+            subtitle="Atualiza as mensagens atuais, o histórico e as próximas respostas"
             value={chatMessageTextSize}
             options={CHAT_MESSAGE_TEXT_SIZE_OPTIONS}
             onChange={handleChatMessageTextSizeChange}
@@ -867,8 +862,8 @@ export default function Settings({ embedded = false, onClose } = {}) {
         height: embedded ? '100%' : undefined,
         minHeight: embedded ? 0 : '100dvh',
         maxHeight: embedded ? '100%' : undefined,
-        paddingTop: embedded ? undefined : 'calc(env(safe-area-inset-top) + 20px)',
-        paddingBottom: embedded ? undefined : 'calc(env(safe-area-inset-bottom) + 20px)',
+        paddingTop: embedded || isMobileViewport ? undefined : 'calc(env(safe-area-inset-top) + 20px)',
+        paddingBottom: embedded || isMobileViewport ? undefined : 'calc(env(safe-area-inset-bottom) + 20px)',
         background: embedded ? 'transparent' : '#0B0D12',
         color: '#F5F7FB',
       }}

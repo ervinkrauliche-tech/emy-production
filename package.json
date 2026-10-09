@@ -16,7 +16,10 @@
     "desktop:msix:test": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/buildMsix.ps1 -Test",
     "mascot:dev": "tauri dev",
     "mascot:build": "tauri build",
-    "build:desktop": "node scripts/buildDesktopFrontend.mjs"
+    "build:desktop": "node scripts/buildDesktopFrontend.mjs",
+    "android:usb": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\\android-usb-deploy.ps1",
+    "android:usb:sync": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\\android-usb-deploy.ps1 -FullSync",
+    "android:usb:watch": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\\android-usb-watch.ps1"
   },
   "dependencies": {
     "@capacitor/android": "^8.4.0",

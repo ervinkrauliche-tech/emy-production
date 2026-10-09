@@ -1,0 +1,31 @@
+{
+  "version": "emy-room-v2-20261008",
+  "dimensions": [
+    551,
+    941
+  ],
+  "clock_source": "src/components/emy/emyDayState.js:getActiveEmyDaySnapshot",
+  "clock_basis": "device local time",
+  "periods": {
+    "morning": "05:00-11:59",
+    "afternoon": "12:00-18:59",
+    "night": "19:00-04:59"
+  },
+  "files": [
+    {
+      "path": "room-morning.webp",
+      "sha256": "652703006cda10b099121bfe823080fce76f4c727b3a5f7f1afaf65ee79d01d6",
+      "bytes": 86770
+    },
+    {
+      "path": "room-afternoon.webp",
+      "sha256": "2cacc644e35da628ca1843d15e2cff6072dd9af231348b47e7f8d35cd33a310e",
+      "bytes": 86478
+    },
+    {
+      "path": "room-night.webp",
+      "sha256": "116f4bcc22339a0982626f88117418c9ffde58f7a5382d746647416ec5c76ef5",
+      "bytes": 62540
+    }
+  ]
+}

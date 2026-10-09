@@ -1,3 +1,4 @@
+import { startChatAppearanceSync } from '@/utils/chatAppearance';
 import React from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Toaster } from '@/components/ui/toaster';
@@ -320,7 +321,7 @@ function MobilePersistentRail({
     : 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1)';
   const getPanelPaddingTop = (key) => {
     if (key === 'chat') return 0;
-    return 'calc(var(--emy-safe-top) + 12px)';
+    return 0;
   };
 
   return (
@@ -678,6 +679,9 @@ const AuthenticatedApp = () => {
   const isMobile = useIsMobileViewport();
   const reduceMotion = useReducedMotion();
   const chatMenuIndex = getMenuPageIndex('/Home');
+  // The persistent mobile rail contains only the five main tabs. Detail pages
+  // such as saved memories need their own surface above it, not another tab.
+  const mobileMemoriesPageOpen = isMobile && location.pathname.toLowerCase() === '/memories';
   const [mobileActiveIndex, setMobileActiveIndex] = React.useState(chatMenuIndex);
   const [mobileDragOffset, setMobileDragOffset] = React.useState(0);
   const [mobileSettling, setMobileSettling] = React.useState(false);
@@ -850,17 +854,28 @@ const AuthenticatedApp = () => {
       }}
     >
       {isMobile ? (
-        <MobilePersistentRail
-          activeIndex={mobileActiveIndex}
-          dragOffset={mobileDragOffset}
-          isSettling={mobileSettling}
-          reduceMotion={reduceMotion}
-        />
+        <>
+          <MobilePersistentRail
+            activeIndex={mobileActiveIndex}
+            dragOffset={mobileDragOffset}
+            isSettling={mobileSettling}
+            reduceMotion={reduceMotion}
+          />
+          {mobileMemoriesPageOpen && (
+            <div
+              data-emy-mobile-memories-page="true"
+              className="fixed inset-0 z-[220] overflow-y-auto"
+              style={{ background: '#0B0D12', overscrollBehavior: 'contain' }}
+            >
+              <Memories />
+            </div>
+          )}
+        </>
       ) : (
         <AuthenticatedRoutes routeLocation={location} routeDirection={routeDirection} />
       )}
     </div>
-    <MobileMenuNavigation activeIndex={isMobile ? mobileActiveIndex : undefined} onSelectIndex={isMobile ? handleMobileSelectIndex : undefined} />
+    <MobileMenuNavigation activeIndex={mobileMemoriesPageOpen ? -1 : isMobile ? mobileActiveIndex : undefined} onSelectIndex={isMobile ? handleMobileSelectIndex : undefined} />
     </>
   );
 };
@@ -944,6 +959,7 @@ function AndroidBackButtonHandler() {
 }
 
 function App() {
+  React.useEffect(() => startChatAppearanceSync(), []);
   React.useEffect(() => {
     document.documentElement.style.backgroundColor = '#0F1115';
     document.body.style.backgroundColor = '#0F1115';

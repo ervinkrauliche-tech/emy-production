@@ -34,6 +34,7 @@ async function createLiveSession(payload, { signal } = {}) {
 export function useMascotLiveVoice({
   messages,
   instructions = '',
+  prewarm = true,
   onUserSpeechStart,
   onUserSpeechEnd,
   onUserTranscript,
@@ -175,6 +176,14 @@ export function useMascotLiveVoice({
       controllerRef.current = controller;
     }
 
+    if (!prewarm) {
+      return () => {
+        const current = controllerRef.current;
+        controllerRef.current = null;
+        current?.dispose?.();
+      };
+    }
+
     let disposed = false;
     let retryTimer = null;
 
@@ -225,7 +234,7 @@ export function useMascotLiveVoice({
       controllerRef.current = null;
       current?.dispose?.();
     };
-  }, [createController]);
+  }, [createController, prewarm]);
 
   return {
     ...state,

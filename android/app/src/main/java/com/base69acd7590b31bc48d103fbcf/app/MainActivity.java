@@ -38,11 +38,13 @@ public class MainActivity extends BridgeActivity {
             Insets insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
+            Insets imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
             float density = getResources().getDisplayMetrics().density;
             int topCssPixels = Math.round(insets.top / density);
             int bottomCssPixels = Math.round(insets.bottom / density);
+            int imeBottomCssPixels = Math.round(imeInsets.bottom / density);
 
-            publishSafeAreaInsets(topCssPixels, bottomCssPixels);
+            publishSafeAreaInsets(topCssPixels, bottomCssPixels, imeBottomCssPixels);
             return windowInsets;
         });
         ViewCompat.requestApplyInsets(content);
@@ -63,7 +65,7 @@ public class MainActivity extends BridgeActivity {
         content.post(() -> ViewCompat.requestApplyInsets(content));
     }
 
-    private void publishSafeAreaInsets(int top, int bottom) {
+    private void publishSafeAreaInsets(int top, int bottom, int imeBottom) {
         if (getBridge() == null || getBridge().getWebView() == null) return;
 
         String script =
@@ -71,7 +73,8 @@ public class MainActivity extends BridgeActivity {
             "if(document.body){document.body.classList.add('is-capacitor','is-android');}" +
             "document.documentElement.style.setProperty('--emy-native-safe-top','" + top + "px');" +
             "document.documentElement.style.setProperty('--emy-native-safe-bottom','" + bottom + "px');" +
-            "window.dispatchEvent(new CustomEvent('emy:native-insets',{detail:{top:" + top + ",bottom:" + bottom + "}}));";
+            "document.documentElement.style.setProperty('--emy-native-ime-bottom','" + imeBottom + "px');" +
+            "window.dispatchEvent(new CustomEvent('emy:native-insets',{detail:{top:" + top + ",bottom:" + bottom + ",imeBottom:" + imeBottom + "}}));";
 
         getBridge().getWebView().post(() ->
             getBridge().getWebView().evaluateJavascript(script, null)

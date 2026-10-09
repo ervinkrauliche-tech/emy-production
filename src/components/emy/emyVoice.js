@@ -1,7 +1,9 @@
+import { createEmyLipSync, observeEmyAudioElement } from './emyLipSync.js';
 import { emyApi } from '@/api/emyBackendClient';
 import { createEmySpeechPlan, createVoiceABTest } from './emySpeechHumanizer.js';
 
 let activeAudio = null;
+let activeLipSyncCleanup = null;
 let activeObjectUrl = '';
 let activeAbortController = null;
 let activeCleanup = null;
@@ -80,6 +82,8 @@ function canUsePcmStreaming() {
 }
 
 function cleanupPlaybackOnly() {
+  activeLipSyncCleanup?.();
+  activeLipSyncCleanup = null;
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
@@ -170,6 +174,7 @@ async function playPcmAudioStream(audioStream, {
 
   activePcmContext = context;
   activePcmGain = gain;
+  activeLipSyncCleanup = createEmyLipSync(context, gain, () => requestId === activeRequestId);
 
   await context.resume?.();
 
@@ -704,6 +709,7 @@ export async function speakEmy(
     activeObjectUrl = URL.createObjectURL(audioBlob);
     activeAudio = new Audio(activeObjectUrl);
     activeAudio.preload = 'auto';
+    activeLipSyncCleanup = observeEmyAudioElement(activeAudio);
     activeAudio.volume = clamp(Number(voicePlan.volume ?? 1) || 1, 0, 1);
     activeAudio.playbackRate = EMY_TYPED_PLAYBACK_RATE;
     if ('preservesPitch' in activeAudio) activeAudio.preservesPitch = true;

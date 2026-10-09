@@ -1,3 +1,4 @@
+import { getEmyLipSyncSource, subscribeEmyLipSync } from './emyLipSync.js';
 const MOBILE_EYE_LONG_PRESS_MS = 180;
 const MOBILE_EYE_LONG_PRESS_MOVE_TOLERANCE = 10;
 
@@ -11,17 +12,24 @@ import {
 import { emyLive2DModel } from './emyLive2DModel';
 import EmyStateSymbol from './EmyStateSymbol';
 import { createPngPoseAssetLoader } from './emyPngPoseAssets';
+import { getEmyMobileLayerCrop } from './emyMobileLayerCrops.generated';
 
 const MOBILE_LAYOUT_QUERY = '(max-width: 767px)';
 const EMY_PHYSICAL_REACT_EVENT = 'emy:physical-react';
 const EMY_MENU_SWIPE_PROGRESS_EVENT = 'emy-menu-swipe-progress';
 const EMY_MENU_SWIPE_SETTLE_EVENT = 'emy-menu-swipe-settle';
 const EMY_MASCOT_DRAG_EVENT = 'emy:mascot-drag';
+const EMY_HISTORY_FINGER_GAZE_EVENT = 'emy:history-finger-gaze';
 const FACE_TOUCH_REACTION_MS = 420;
 const BODY_TOUCH_REACTION_MS = 180;
 const BODY_TOUCH_REACTION_RESET_MS = 420;
 const BODY_TOUCH_REACTION_FINISH_MS = 220;
+const MOBILE_ANNOYED_TAP_WINDOW_MS = 700;
+const MOBILE_FOCUS_TAP_DELAY_MS = MOBILE_ANNOYED_TAP_WINDOW_MS + 80;
+const MOBILE_ANNOYED_CLOSE_MS = 720;
+const MOBILE_ANNOYED_PEEK_MS = 520;
 const PLAY_DRAG_START_THRESHOLD = 10;
+const PLAY_DRAG_VERTICAL_NAV_THRESHOLD = 7;
 const PLAY_DRAG_MAX_X = 3;
 const PLAY_DRAG_MAX_Y = 2;
 const PLAY_DRAG_MAX_ROTATE = 0.12;
@@ -60,13 +68,6 @@ const MOUTH_SHAPES = {
   TWIST: 'twist',
   SAD: 'sad',
 };
-const SPEAKING_MOUTH_SHAPES = [
-  MOUTH_SHAPES.OPEN,
-  MOUTH_SHAPES.ROUND,
-  MOUTH_SHAPES.SMILE,
-  MOUTH_SHAPES.OPEN,
-  MOUTH_SHAPES.CLOSED,
-];
 function getViewportLayoutMode() {
   if (typeof window === 'undefined') return 'desktop';
 
@@ -90,13 +91,6 @@ function clamp(value, min, max) {
 
 function randomBetween(min, max) {
   return min + Math.random() * (max - min);
-}
-
-function pickSpeakingMouthShape(currentShape = MOUTH_SHAPES.CLOSED) {
-  const availableShapes = SPEAKING_MOUTH_SHAPES.filter((shape) => shape !== currentShape);
-  const nextIndex = Math.floor(Math.random() * availableShapes.length);
-
-  return availableShapes[nextIndex] || MOUTH_SHAPES.OPEN;
 }
 
 function isMouseFollowEnabled(mode) {
@@ -196,6 +190,9 @@ function getLayerAlignmentTransform(layer, characterSize, poseConfig) {
 }
 
 function getLayerMouseFollowTransform(layer, mouseOffset, layoutMode, allowAllMobileLayers = false) {
+  // On mobile only the irises are allowed to track gaze. Whites, lashes,
+  // brows, face and hair must stay locked to the head.
+  if (layoutMode === 'mobile' && !IRIS_LAYERS.has(layer)) return undefined;
   const mouseFollow = emyLive2DModel.pngRemix?.mouseFollow;
   const mobileLayers = mouseFollow?.mobileLayers || [];
   const modeMultiplier = Number(
@@ -231,6 +228,10 @@ function getLayerMouseFollowTransform(layer, mouseOffset, layoutMode, allowAllMo
 }
 
 function getLayerIdleMotionStyle(layer, layoutMode, index, resting = false) {
+  // Each animated full-canvas PNG becomes its own Chromium compositor surface.
+  // On Android that exhausts tile memory during IME transitions, so mobile keeps
+  // the authored pose static while preserving blink/mouth/iris behavior.
+  if (layoutMode === 'mobile') return {};
   if (!isIdleMotionEnabled(layoutMode)) return {};
   const idleMotion = emyLive2DModel.pngRemix?.idleMotion;
   const layerMotion = idleMotion?.layers?.[layer];
@@ -645,7 +646,7 @@ function getPreloadPngRemixLayers(pngRemix) {
   return [...layers];
 }
 
-export default function EmyLive2DCharacter({
+function EmyLive2DCharacter({
   speaking = false,
   emyMode = 'sparks',
   poseState = 'default',
@@ -665,6 +666,7 @@ export default function EmyLive2DCharacter({
   const renderedMouseOffsetRef = useRef({ x: 0, y: 0 });
   const clickTargetRef = useRef(null);
   const externalLookTargetRef = useRef(null);
+  const historyFingerLookTargetRef = useRef(null);
   const clickReleaseTimeoutRef = useRef(0);
   const lastClickLookRef = useRef({ at: 0, x: null, y: null });
   const blinkTimeoutRef = useRef(0);
@@ -677,6 +679,11 @@ export default function EmyLive2DCharacter({
   const bodyTouchReactionTimeoutRef = useRef(0);
   const bodyTouchReactionResetTimeoutRef = useRef(0);
   const bodyTouchReactionFinishTimeoutRef = useRef(0);
+  const mobileAnnoyedCloseTimeoutRef = useRef(0);
+  const mobileAnnoyedFinishTimeoutRef = useRef(0);
+  const mobileBodyFocusTimeoutRef = useRef(0);
+  const mobileBodyTapStreakRef = useRef({ count: 0, lastAt: 0 });
+  const mobileAnnoyedActiveRef = useRef(false);
   const hairPhysicsReleaseTimeoutRef = useRef(0);
   const pressStartTimeRef = useRef(0);
   const pressCleanupRef = useRef(null);
@@ -725,7 +732,10 @@ export default function EmyLive2DCharacter({
   });
   const [physicalReaction, setPhysicalReaction] = useState({ active: false, direction: 1 });
   const [closedEyes, setClosedEyes] = useState({ left: false, right: false });
+  const [mobileAnnoyedActive, setMobileAnnoyedActive] = useState(false);
   const [mouthShape, setMouthShape] = useState(MOUTH_SHAPES.CLOSED);
+  const [lipSyncSource, setLipSyncSource] = useState(getEmyLipSyncSource);
+  useEffect(() => subscribeEmyLipSync(setLipSyncSource), []);
   const [poseLookActive, setPoseLookActive] = useState(false);
   const [characterSize, setCharacterSize] = useState({ width: 0, height: 0 });
   const [loadedMascotPose, setLoadedMascotPose] = useState(null);
@@ -756,9 +766,11 @@ export default function EmyLive2DCharacter({
     ? loadedMascotPose?.config || getPngRemixPoseConfig(dayStateConfig, 'default', pngRemix)
     : requestedPoseConfig;
   const mouthShapes = getPngRemixMouthShapes(pngRemix);
-  const activeMouthShape = speaking
-    ? mouthShape
-    : getIdleMouthShape(normalizedPoseState, visualState);
+  const activeMouthShape = mobileAnnoyedActive && !speaking && !lipSyncSource
+    ? MOUTH_SHAPES.TWIST
+    : speaking || lipSyncSource
+      ? mouthShape
+      : getIdleMouthShape(normalizedPoseState, visualState);
   const poseLookOffset = poseLookActive && !externalLookTargetActive
     ? getPoseLookOffset(poseConfig, layoutMode)
     : { x: 0, y: 0 };
@@ -846,6 +858,37 @@ export default function EmyLive2DCharacter({
     externalLookTarget?.normalized,
   ]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || layoutMode !== 'mobile') return undefined;
+
+    const handleHistoryFingerGaze = (event) => {
+      const detail = event?.detail || {};
+      if (
+        detail.active &&
+        Number.isFinite(Number(detail.x)) &&
+        Number.isFinite(Number(detail.y))
+      ) {
+        historyFingerLookTargetRef.current = {
+          x: Number(detail.x),
+          y: Number(detail.y),
+          intensity: Number.isFinite(Number(detail.intensity))
+            ? Number(detail.intensity)
+            : 0.92,
+          normalized: false,
+        };
+        return;
+      }
+
+      historyFingerLookTargetRef.current = null;
+    };
+
+    window.addEventListener(EMY_HISTORY_FINGER_GAZE_EVENT, handleHistoryFingerGaze);
+    return () => {
+      window.removeEventListener(EMY_HISTORY_FINGER_GAZE_EVENT, handleHistoryFingerGaze);
+      historyFingerLookTargetRef.current = null;
+    };
+  }, [layoutMode]);
+
   const notifyBodyInteract = () => {
     if (!bodyInteractEnabledRef.current) return false;
     if (typeof onBodyInteractRef.current !== 'function') return false;
@@ -854,14 +897,135 @@ export default function EmyLive2DCharacter({
     return true;
   };
 
+  const clearPendingMobileFocus = () => {
+    if (mobileBodyFocusTimeoutRef.current) {
+      window.clearTimeout(mobileBodyFocusTimeoutRef.current);
+      mobileBodyFocusTimeoutRef.current = 0;
+    }
+  };
+
+  const schedulePendingMobileFocus = (tapAt) => {
+    clearPendingMobileFocus();
+    mobileBodyFocusTimeoutRef.current = window.setTimeout(() => {
+      mobileBodyFocusTimeoutRef.current = 0;
+      const streak = mobileBodyTapStreakRef.current;
+      if (
+        mobileAnnoyedActiveRef.current ||
+        streak.count !== 1 ||
+        streak.lastAt !== tapAt
+      ) {
+        return;
+      }
+
+      notifyBodyInteract();
+      mobileBodyTapStreakRef.current = { count: 0, lastAt: 0 };
+    }, MOBILE_FOCUS_TAP_DELAY_MS);
+  };
+
+  const clearMobileAnnoyedTimers = () => {
+    if (mobileAnnoyedCloseTimeoutRef.current) {
+      window.clearTimeout(mobileAnnoyedCloseTimeoutRef.current);
+      mobileAnnoyedCloseTimeoutRef.current = 0;
+    }
+    if (mobileAnnoyedFinishTimeoutRef.current) {
+      window.clearTimeout(mobileAnnoyedFinishTimeoutRef.current);
+      mobileAnnoyedFinishTimeoutRef.current = 0;
+    }
+  };
+
+  const finishMobileAnnoyedReaction = () => {
+    clearMobileAnnoyedTimers();
+    mobileAnnoyedActiveRef.current = false;
+    setMobileAnnoyedActive(false);
+    setClosedEyes(getClosedEyesState('both', false));
+    mobileBodyTapStreakRef.current = { count: 0, lastAt: 0 };
+    scheduleBlinkRef.current?.();
+  };
+
+  const startMobileAnnoyedReaction = () => {
+    if (typeof window === 'undefined') return;
+
+    clearPendingMobileFocus();
+    clearMobileAnnoyedTimers();
+    mobileAnnoyedActiveRef.current = true;
+    setMobileAnnoyedActive(true);
+
+    if (blinkTimeoutRef.current) {
+      window.clearTimeout(blinkTimeoutRef.current);
+      blinkTimeoutRef.current = 0;
+    }
+    if (blinkEndTimeoutRef.current) {
+      window.clearTimeout(blinkEndTimeoutRef.current);
+      blinkEndTimeoutRef.current = 0;
+    }
+
+    // First she shuts both eyes: "okay, that's enough".
+    setClosedEyes(getClosedEyesState('both', true));
+
+    mobileAnnoyedCloseTimeoutRef.current = window.setTimeout(() => {
+      mobileAnnoyedCloseTimeoutRef.current = 0;
+      if (!mobileAnnoyedActiveRef.current) return;
+
+      // Then she peeks with one eye to check whether the tapping stopped.
+      setClosedEyes(getClosedEyesState('right', true));
+
+      mobileAnnoyedFinishTimeoutRef.current = window.setTimeout(() => {
+        mobileAnnoyedFinishTimeoutRef.current = 0;
+        if (!mobileAnnoyedActiveRef.current) return;
+        finishMobileAnnoyedReaction();
+      }, MOBILE_ANNOYED_PEEK_MS);
+    }, MOBILE_ANNOYED_CLOSE_MS);
+  };
+
+  const registerMobileBodyTap = () => {
+    const now = Date.now();
+    const previous = mobileBodyTapStreakRef.current;
+
+    if (mobileAnnoyedActiveRef.current) {
+      clearPendingMobileFocus();
+      mobileBodyTapStreakRef.current = { count: 3, lastAt: now };
+      startMobileAnnoyedReaction();
+      return { count: 3, annoyed: true, at: now };
+    }
+
+    const count = now - previous.lastAt <= MOBILE_ANNOYED_TAP_WINDOW_MS
+      ? Math.min(3, previous.count + 1)
+      : 1;
+
+    mobileBodyTapStreakRef.current = { count, lastAt: now };
+
+    if (count >= 3) {
+      clearPendingMobileFocus();
+      startMobileAnnoyedReaction();
+      return { count, annoyed: true, at: now };
+    }
+
+    return { count, annoyed: false, at: now };
+  };
+
   const triggerBodyTouchReaction = ({ notify = true } = {}) => {
     if (!pngRemix?.enabled || typeof window === 'undefined') return;
 
+    const mobileTap = layoutMode === 'mobile'
+      ? registerMobileBodyTap()
+      : { count: 1, annoyed: false };
+
+    // Mobile focus is intentionally delayed. A single tap toggles focus only
+    // after the multi-tap window closes; a second/third tap cancels it and is
+    // treated as interaction with Emy instead.
     if (notify) {
-      notifyBodyInteract();
+      if (layoutMode !== 'mobile') {
+        notifyBodyInteract();
+      } else if (mobileTap.count === 1 && !mobileTap.annoyed) {
+        schedulePendingMobileFocus(mobileTap.at);
+      } else {
+        clearPendingMobileFocus();
+      }
     }
 
-    if (!manualBlinkPressActiveRef.current) {
+    // On mobile, body taps no longer force a blink on every touch. The eye
+    // reaction is reserved for the intentional three-tap annoyance gesture.
+    if (layoutMode !== 'mobile' && !manualBlinkPressActiveRef.current) {
       if (blinkTimeoutRef.current) {
         window.clearTimeout(blinkTimeoutRef.current);
         blinkTimeoutRef.current = 0;
@@ -1112,6 +1276,21 @@ export default function EmyLive2DCharacter({
       const deltaX = movePoint.clientX - playDragStartRef.current.x;
       const deltaY = movePoint.clientY - playDragStartRef.current.y;
       const distance = Math.hypot(deltaX, deltaY);
+      const verticalNavigationGesture =
+        Math.abs(deltaY) >= PLAY_DRAG_VERTICAL_NAV_THRESHOLD &&
+        Math.abs(deltaY) > Math.abs(deltaX) * 1.18;
+
+      // A vertical page/chat swipe that starts over Emy is navigation, not a
+      // character drag or tap. Cancel before touching any PNG transform/state.
+      if (!hasStartedDragging && verticalNavigationGesture) {
+        playDragPendingRef.current = false;
+        playDragActiveRef.current = false;
+        playDragCleanupRef.current?.();
+        clickTargetRef.current = null;
+        mouseTargetRef.current = { x: 0, y: 0 };
+        setPoseLookActive(false);
+        return;
+      }
 
       if (!hasStartedDragging && distance < PLAY_DRAG_START_THRESHOLD) return;
 
@@ -1259,7 +1438,7 @@ export default function EmyLive2DCharacter({
 
       if (!point || !rect) return;
 
-      const blinkTarget = getManualBlinkTarget(point, rect, layoutMode);
+      const blinkTarget = layoutMode === 'mobile' ? null : getManualBlinkTarget(point, rect, layoutMode);
       const bodyTarget = isPointInsideBodyReactionHitArea(point, rect, layoutMode);
 
       if (blinkTarget) {
@@ -1270,7 +1449,10 @@ export default function EmyLive2DCharacter({
         bodyTarget &&
         bodyInteractEnabledRef.current
       ) {
-        triggerBodyTouchReaction();
+        // Wait until pointer-up before deciding whether this was a tap.
+        // If the finger turns into a vertical navigation swipe, startPlayDrag
+        // cancels without triggering focus, blink, annoyance, or PNG movement.
+        startPlayDrag(event);
       } else if (
         layoutMode === 'desktop' &&
         event.type === 'pointerdown' &&
@@ -1508,6 +1690,11 @@ export default function EmyLive2DCharacter({
       bodyTouchReactionTimeoutRef.current = 0;
       bodyTouchReactionResetTimeoutRef.current = 0;
       bodyTouchReactionFinishTimeoutRef.current = 0;
+      clearPendingMobileFocus();
+      clearMobileAnnoyedTimers();
+      mobileAnnoyedActiveRef.current = false;
+      mobileBodyTapStreakRef.current = { count: 0, lastAt: 0 };
+      setMobileAnnoyedActive(false);
       setBodyReaction({ x: 0, y: 0, scale: 1, rotate: 0, active: false });
       if (blinkTimeoutRef.current) window.clearTimeout(blinkTimeoutRef.current);
       if (blinkEndTimeoutRef.current) window.clearTimeout(blinkEndTimeoutRef.current);
@@ -1517,33 +1704,22 @@ export default function EmyLive2DCharacter({
   }, [pngRemix?.enabled]);
 
   useEffect(() => {
-    if (!speaking || typeof window === 'undefined') {
-      setMouthShape(MOUTH_SHAPES.CLOSED);
-      return undefined;
-    }
-
-    let cancelled = false;
-    let timeoutId = 0;
-
+    setMouthShape(MOUTH_SHAPES.CLOSED);
+    if (!lipSyncSource || typeof window === 'undefined') return undefined;
+    let frame = 0;
     const tick = () => {
-      if (cancelled) return;
-
-      setMouthShape((current) => pickSpeakingMouthShape(current));
-      timeoutId = window.setTimeout(tick, randomBetween(85, 145));
+      // Read playback on each paint, including pauses and the audio tail after text ends.
+      const next = document.hidden ? MOUTH_SHAPES.CLOSED : lipSyncSource.readMouthShape();
+      setMouthShape((current) => current === next ? current : next);
+      frame = window.requestAnimationFrame(tick);
     };
-
     tick();
-
-    return () => {
-      cancelled = true;
-      if (timeoutId) window.clearTimeout(timeoutId);
-      setMouthShape(MOUTH_SHAPES.CLOSED);
-    };
-  }, [speaking]);
+    return () => window.cancelAnimationFrame(frame);
+  }, [lipSyncSource]);
 
   useEffect(() => {
     const mouseFollowEnabled = isMouseFollowEnabled(layoutMode) && !poseLookLocked;
-    const clickLookEnabled = isClickLookEnabled(layoutMode) && !poseLookLocked;
+    const clickLookEnabled = layoutMode !== 'mobile' && isClickLookEnabled(layoutMode) && !poseLookLocked;
     const externalLookEnabled = externalLookTargetActive || (layoutMode === 'mobile' && !poseLookLocked);
 
     if (typeof window === 'undefined' || (!mouseFollowEnabled && !clickLookEnabled && !externalLookEnabled)) {
@@ -1754,7 +1930,7 @@ export default function EmyLive2DCharacter({
       if (!running) return;
 
       const current = mouseCurrentRef.current;
-      const externalPoint = externalLookTargetRef.current;
+      const externalPoint = historyFingerLookTargetRef.current || externalLookTargetRef.current;
       const externalTarget = externalPoint
         ? (() => {
           const target = externalPoint.normalized
@@ -1872,6 +2048,16 @@ export default function EmyLive2DCharacter({
         data-emy-live2d-character="true"
         data-emy-pose={normalizedPoseState}
         data-emy-visual-state={visualState}
+        data-emy-touch-annoyed={mobileAnnoyedActive ? 'true' : 'false'}
+        data-emy-eyes-closed={
+          closedEyes.left && closedEyes.right
+            ? 'both'
+            : closedEyes.left
+              ? 'left'
+              : closedEyes.right
+                ? 'right'
+                : 'none'
+        }
         style={{
           position: 'absolute',
           pointerEvents: 'auto',
@@ -1953,6 +2139,27 @@ export default function EmyLive2DCharacter({
                     hairPhysicsTransform,
                   ]
             ).filter(Boolean).join(' ') || undefined;
+            const layerBasePath = poseConfig.assetBasePath || pngRemix.basePath;
+            const layerSource = layoutMode === 'mascotPreview' && loadedMascotPose?.sources?.[layer]
+              ? loadedMascotPose.sources[layer]
+              : `${layerBasePath}/${layer}`;
+            const mobileCrop = layoutMode === 'mobile'
+              ? getEmyMobileLayerCrop(layerBasePath, layer)
+              : null;
+            const mobileCropScale = mobileCrop && characterSize.width > 0 && characterSize.height > 0
+              ? Math.min(
+                  characterSize.width / mobileCrop.sw,
+                  characterSize.height / mobileCrop.sh,
+                )
+              : 0;
+            const mobileCropGeometry = mobileCropScale > 0
+              ? {
+                  left: (characterSize.width - mobileCrop.sw * mobileCropScale) / 2 + mobileCrop.x * mobileCropScale,
+                  top: (characterSize.height - mobileCrop.sh * mobileCropScale) + mobileCrop.y * mobileCropScale,
+                  width: mobileCrop.w * mobileCropScale,
+                  height: mobileCrop.h * mobileCropScale,
+                }
+              : null;
 
             return (
               <span
@@ -1964,55 +2171,75 @@ export default function EmyLive2DCharacter({
                   zIndex: index,
                   opacity: visible ? 1 : 0,
                   visibility: visible ? 'visible' : 'hidden',
-                  transform: layerTransform,
+                  transform: mobileCrop ? undefined : layerTransform,
                   transformOrigin: 'center bottom',
-                  transition: hairPhysicsOffset.active && !hairPhysicsOffset.smooth
-                    ? 'none'
-                    : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transition: mobileCrop
+                    ? undefined
+                    : hairPhysicsOffset.active && !hairPhysicsOffset.smooth
+                      ? 'none'
+                      : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
                   pointerEvents: 'none',
                   userSelect: 'none',
                   WebkitUserSelect: 'none',
                   WebkitTouchCallout: 'none',
+                  clipPath: poseConfig.useOwnHead ? 'inset(1px 0 1px 0)' : undefined,
+                  backgroundImage: layoutMode === 'mascotPreview' || mobileCrop ? undefined : `url("${layerSource}")`,
+                  backgroundSize: layoutMode === 'mascotPreview' || mobileCrop ? undefined : 'contain',
+                  backgroundPosition: layoutMode === 'mascotPreview' || mobileCrop ? undefined : 'center bottom',
+                  backgroundRepeat: layoutMode === 'mascotPreview' || mobileCrop ? undefined : 'no-repeat',
+                  backfaceVisibility: layoutMode === 'mascotPreview' ? undefined : 'hidden',
+                  WebkitBackfaceVisibility: layoutMode === 'mascotPreview' ? undefined : 'hidden',
+                  ...idleMotionStyle,
                 }}
               >
-                <img
-                  alt=""
-                  src={layoutMode === 'mascotPreview' && loadedMascotPose?.sources?.[layer]
-                    ? loadedMascotPose.sources[layer]
-                    : `${poseConfig.assetBasePath || pngRemix.basePath}/${layer}`}
-                  data-emy-layer={layer}
-                  draggable="false"
-                  loading="eager"
-                  decoding="sync"
-                  onError={layoutMode === 'mascotPreview'
-                    ? (event) => { event.currentTarget.style.visibility = 'hidden'; }
-                    : undefined}
-                  onLoad={layoutMode === 'mascotPreview'
-                    ? (event) => { event.currentTarget.style.visibility = ''; }
-                    : undefined}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'contain',
-                    objectPosition: 'center bottom',
-                    // Some source PNGs contain opaque pixels at the canvas edge.
-                    // Keep the rendered layer clipped to the character viewport.
-                    clipPath: poseConfig.useOwnHead ? 'inset(1px 0 1px 0)' : undefined,
-                    transformOrigin: 'center bottom',
-                    pointerEvents: 'none',
-                  userSelect: 'none',
-                  WebkitUserSelect: 'none',
-                  WebkitTouchCallout: 'none',
-                  userSelect: 'none',
-                  WebkitUserSelect: 'none',
-                    userSelect: 'none',
-                    backfaceVisibility: layoutMode === 'mascotPreview' ? undefined : 'hidden',
-                    WebkitBackfaceVisibility: layoutMode === 'mascotPreview' ? undefined : 'hidden',
-                    ...idleMotionStyle,
-                  }}
-                />
+                {mobileCropGeometry && (
+                  <span
+                    aria-hidden="true"
+                    data-emy-layer={layer}
+                    style={{
+                      position: 'absolute',
+                      left: `${mobileCropGeometry.left}px`,
+                      top: `${mobileCropGeometry.top}px`,
+                      width: `${mobileCropGeometry.width}px`,
+                      height: `${mobileCropGeometry.height}px`,
+                      backgroundImage: `url("${mobileCrop.url}")`,
+                      backgroundSize: '100% 100%',
+                      backgroundPosition: 'center',
+                      backgroundRepeat: 'no-repeat',
+                      transform: layerTransform,
+                      transformOrigin: 'center center',
+                      pointerEvents: 'none',
+                      userSelect: 'none',
+                      WebkitUserSelect: 'none',
+                      WebkitTouchCallout: 'none',
+                    }}
+                  />
+                )}
+                {layoutMode === 'mascotPreview' && (
+                  <img
+                    alt=""
+                    src={layerSource}
+                    data-emy-layer={layer}
+                    draggable="false"
+                    loading="eager"
+                    decoding="sync"
+                    onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }}
+                    onLoad={(event) => { event.currentTarget.style.visibility = ''; }}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'contain',
+                      objectPosition: 'center bottom',
+                      transformOrigin: 'center bottom',
+                      pointerEvents: 'none',
+                      userSelect: 'none',
+                      WebkitUserSelect: 'none',
+                      WebkitTouchCallout: 'none',
+                    }}
+                  />
+                )}
               </span>
             );
           })()
@@ -2042,3 +2269,36 @@ export default function EmyLive2DCharacter({
     </div>
   );
 }
+
+function areEmyLive2DCharacterPropsEqual(previous, next) {
+  if (
+    previous.speaking !== next.speaking ||
+    previous.emyMode !== next.emyMode ||
+    previous.poseState !== next.poseState ||
+    previous.visualState !== next.visualState ||
+    previous.boredSleeping !== next.boredSleeping ||
+    previous.bodyInteractEnabled !== next.bodyInteractEnabled ||
+    previous.layoutModeOverride !== next.layoutModeOverride ||
+    previous.className !== next.className ||
+    previous.onBodyInteract !== next.onBodyInteract ||
+    previous.onMobileEyeTrackingMove !== next.onMobileEyeTrackingMove
+  ) {
+    return false;
+  }
+
+  const previousLook = previous.externalLookTarget || null;
+  const nextLook = next.externalLookTarget || null;
+  if (JSON.stringify(previousLook) !== JSON.stringify(nextLook)) return false;
+
+  const previousStyle = previous.style || {};
+  const nextStyle = next.style || {};
+  return (
+    previousStyle.left === nextStyle.left &&
+    previousStyle.bottom === nextStyle.bottom &&
+    previousStyle.width === nextStyle.width &&
+    previousStyle.height === nextStyle.height &&
+    previousStyle.transform === nextStyle.transform
+  );
+}
+
+export default React.memo(EmyLive2DCharacter, areEmyLive2DCharacterPropsEqual);

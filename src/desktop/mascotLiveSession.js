@@ -1,3 +1,4 @@
+import { observeEmyAudioElement } from '../components/emy/emyLipSync.js';
 import { OpenAILiveWebRTC } from 'openai/live/webrtc';
 
 const LIVE_INPUT_DELTA = 'session.input_transcript.delta';
@@ -81,6 +82,7 @@ export function createMascotLiveSession({
   createWebRTCTransport = () => new OpenAILiveWebRTC(),
   AudioClass = globalThis.Audio,
   createMeter = createAudioMeter,
+  observeOutputAudio = observeEmyAudioElement,
   now = Date.now,
   schedule = globalThis.setInterval,
   unschedule = globalThis.clearInterval,
@@ -98,6 +100,8 @@ export function createMascotLiveSession({
   let unsubscribeLiveEvents = null;
   let unsubscribeConnectionEvents = null;
   let remoteAudio = null;
+  let detachOutputLipSync = null;
+  let playbackClosing = false;
   let meter = null;
   let meterTimer = null;
   let assistantFinalizeTimer = null;
@@ -298,13 +302,19 @@ export function createMascotLiveSession({
   };
 
   const attachRemoteTrack = (event) => {
+    if (disposed || playbackClosing || !pc) return;
     ensureRemoteAudio();
     const [remoteStream] = event?.streams || [];
-    if (remoteStream) remoteAudio.srcObject = remoteStream;
+    if (remoteStream) {
+      detachOutputLipSync?.();
+      remoteAudio.srcObject = remoteStream;
+      detachOutputLipSync = observeOutputAudio(remoteAudio);
+    }
     remoteAudio.play?.().catch?.(() => {});
   };
 
-  const prepareLiveTransport = async () => {
+  const prepareLiveTransport = async (microphoneStream = null) => {
+    playbackClosing = false;
     if (disposed) throw new Error('live_voice_disposed');
     if (RTCPeerConnectionClass) return false;
     if (liveTransport?.state === 'connected' && pc && liveAudioSender) return true;
@@ -324,6 +334,15 @@ export function createMascotLiveSession({
       const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
       liveAudioSender = transceiver?.sender || null;
       if (!liveAudioSender?.replaceTrack) throw new Error('live_webrtc_sender_unavailable');
+
+      const [microphoneTrack] = microphoneStream?.getAudioTracks?.() || [];
+      if (microphoneTrack) {
+        if (microphoneTrack.readyState === 'ended') {
+          throw new Error('live_microphone_track_ended');
+        }
+        microphoneTrack.enabled = true;
+        await liveAudioSender.replaceTrack(microphoneTrack);
+      }
 
       unsubscribeLiveEvents = liveTransport.onEvent(handleServerEvent);
       unsubscribeConnectionEvents = liveTransport.onConnectionEvent((event) => {
@@ -378,7 +397,11 @@ export function createMascotLiveSession({
   };
 
   const close = async ({ silent = false } = {}) => {
+    playbackClosing = true;
     enabled = false;
+    syncRemoteMute();
+    detachOutputLipSync?.();
+    detachOutputLipSync = null;
     clearAssistantFinalize();
     await stopMeter();
 
@@ -419,25 +442,18 @@ export function createMascotLiveSession({
 
   const start = async () => {
     if (disposed || enabled) return;
+    playbackClosing = false;
     const useInjectedPeer = Boolean(RTCPeerConnectionClass);
     if (!mediaDevices?.getUserMedia || typeof createSession !== 'function') {
       throw new Error('live_voice_unavailable');
     }
 
     try {
-      if (!useInjectedPeer) {
-        // Negotiate before asking for microphone permission. If prepare() already
-        // completed, this resolves immediately and the click only attaches audio.
-        await prepareLiveTransport();
-        if (disposed) return;
-      }
-
       enabled = true;
       report('starting');
       ensureRemoteAudio();
       syncRemoteMute();
-      // Re-issue play() from the user's call/microphone gesture. Mobile browsers
-      // can keep a prewarmed WebRTC element inaudible until a gesture touches it.
+      // Keep playback and capture in the original user gesture on mobile.
       try { void remoteAudio?.play?.().catch?.(() => {}); } catch {}
 
       stream = await mediaDevices.getUserMedia({
@@ -478,9 +494,21 @@ export function createMascotLiveSession({
           sdp: normalizeLiveAnswerSdp(result?.sdp),
         });
       } else {
-        const [track] = stream.getAudioTracks();
-        if (!track || !liveAudioSender) throw new Error('live_microphone_track_missing');
-        await liveAudioSender.replaceTrack(track);
+        const [track] = stream.getAudioTracks?.() || [];
+        if (!track || track.readyState === 'ended') {
+          throw new Error('live_microphone_track_missing');
+        }
+        track.enabled = true;
+
+        // Mobile reaches connect only after a live microphone track exists.
+        await prepareLiveTransport(stream);
+        if (!enabled || disposed) return;
+        if (!liveAudioSender) throw new Error('live_webrtc_sender_unavailable');
+
+        // Desktop prewarm can already have a connected sender.
+        if (liveAudioSender.track !== track) {
+          await liveAudioSender.replaceTrack(track);
+        }
       }
 
       if (!enabled || disposed) return;

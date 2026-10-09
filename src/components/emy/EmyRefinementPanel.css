@@ -1,0 +1,106 @@
+/* Selected-answer tools only. The scene, character and unselected answers keep their layout. */
+.emy-refine-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+  color: #f5f7fb;
+}
+.emy-refine-back, .emy-refine-copy, .emy-refine-share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #f5f7fb;
+  border-radius: 999px;
+}
+.emy-refine-back {
+  align-self: flex-end;
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(160deg, rgba(34,34,43,.96), rgba(13,15,22,.94));
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 8px 20px rgba(0,0,0,.2);
+}
+.emy-refine-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--emy-selected-response-min-height, 44px);
+  padding: calc(8px * var(--emy-chat-message-font-scale, 1.1)) 12px;
+  border-radius: 22px;
+  font-size: calc(12px * var(--emy-chat-message-font-scale, 1.1));
+  font-weight: 500;
+  line-height: 1.4;
+  background: linear-gradient(145deg, rgba(34,29,45,.95), rgba(17,18,26,.95));
+  border: 1px solid rgba(185,165,249,.30);
+  box-shadow: 0 10px 22px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.035);
+}
+.emy-refine-selected-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.emy-refine-copy { width: 28px; height: 32px; align-self: center; }
+.emy-refine-selected[data-context-active="true"] { border-color: rgba(242,201,76,.45); }
+.emy-refine-menu {
+  padding: 12px 10px 10px;
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(36,32,37,.94), rgba(17,18,24,.95) 58%, rgba(26,25,30,.95));
+  border: 1px solid rgba(223,211,210,.22);
+  box-shadow: 0 12px 28px rgba(0,0,0,.27), inset 0 1px 0 rgba(255,255,255,.07);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.emy-refine-heading { display: flex; align-items: center; gap: 8px; padding: 2px 4px 12px; font-size: calc(12px * var(--emy-chat-message-font-scale, 1.1)); font-weight: 650; line-height: 1.3; }
+.emy-refine-heading svg { flex-shrink: 0; }
+.emy-refine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.emy-refine-tone, .emy-refine-context, .emy-refine-share {
+  min-height: 44px;
+  background: linear-gradient(150deg, rgba(255,255,255,.065), rgba(255,255,255,.025));
+  border: 1px solid rgba(255,255,255,.15);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.emy-refine-tone, .emy-refine-context {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 5px;
+  border-radius: 24px;
+  font-size: calc(10.5px * var(--emy-chat-message-font-scale, 1.1));
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+.emy-refine-tone span {
+  min-width: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+.emy-refine-context span {
+  min-width: 0;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+.emy-refine-tone svg, .emy-refine-context svg { flex-shrink: 0; }
+.emy-refine-tone[aria-pressed="true"] {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(106,75,169,.31), rgba(53,82,144,.28));
+  border-color: #b7a0fa;
+  box-shadow: 0 0 12px rgba(159,119,246,.20), inset 0 0 12px rgba(142,115,243,.07);
+}
+.emy-refine-footer { display: flex; align-items: stretch; gap: 8px; margin: 11px 2px 0; padding-top: 11px; border-top: 1px solid rgba(255,255,255,.14); }
+.emy-refine-context { flex: 1; }
+.emy-refine-context[data-context-active="true"] { color: #fff5d0; border-color: rgba(242,201,76,.45); background: rgba(181,137,40,.17); }
+.emy-refine-share { width: 44px; height: 44px; align-self: center; }
+.emy-refine-stack button:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+.emy-refine-stack button:active:not(:disabled) { filter: brightness(1.15); }
+.emy-refine-stack button:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .emy-refine-stack button { transition: none; }
+}

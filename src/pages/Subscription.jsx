@@ -196,60 +196,33 @@ function SubscriptionHeader({ tab, user }) {
   const isCredits = tab === 'credits';
 
   return (
-    <div className="fixed left-0 right-0 top-0 z-30 px-5 pt-[calc(var(--emy-safe-top)+16px)] pb-12 pointer-events-none md:absolute" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.90) 0%, rgba(0,0,0,0.68) 42%, rgba(0,0,0,0.30) 72%, rgba(0,0,0,0.08) 90%, transparent 100%)', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}>
+    <div className="emy-page-header-fade fixed left-0 right-0 top-0 z-30 px-5 pt-[calc(var(--emy-safe-top)+16px)] pb-9 pointer-events-none md:absolute">
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24 }}
-        className="relative p-0"
-        style={{
-          background:
-            'linear-gradient(135deg, rgba(255,255,255,0.075), rgba(255,255,255,0.025)), radial-gradient(circle at 16% 0%, rgba(167,139,250,0.14), transparent 42%), radial-gradient(circle at 100% 20%, rgba(212,175,55,0.10), transparent 38%)',
-          border: 'none',
-          boxShadow: 'none',
-          backdropFilter: 'none',
-          WebkitBackdropFilter: 'none',
-          background: 'transparent',
-          backgroundImage: 'none',
-        }}
+        className="relative"
       >
-        <div
-          className="absolute inset-x-8 top-0 h-px pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(90deg, transparent, rgba(212,175,55,0.42), rgba(167,139,250,0.26), transparent)',
-          }}
-        />
-
         <div className="relative z-10 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p
-              className="text-[10px] uppercase tracking-[0.22em] font-bold mb-2"
-              style={{ color: isCredits ? '#D4AF37' : '#A78BFA' }}
-            >
-              {isCredits ? 'Créditos extras' : 'Planos da Emy'}
-            </p>
-
-            <h1 className="text-[24px] font-black tracking-[-0.04em] leading-[1.05] text-white">
+            <h1 className="emy-page-title text-[25px] font-black tracking-[-0.035em] leading-none text-white">
               {isCredits ? 'Créditos para continuar' : 'Escolha o nível da Emy'}
             </h1>
-
-            <p className="text-[13px] mt-2 leading-relaxed max-w-[300px]" style={{ color: '#A0A6B0' }}>
+            <p className="text-[12px] mt-1.5 font-medium leading-relaxed max-w-[300px]" style={{ color: '#8E95A8' }}>
               {isCredits
                 ? 'Pacotes rápidos para usar quando precisar de mais respostas.'
                 : 'Mais mensagens, histórico e recursos premium sem perder o visual leve.'}
             </p>
           </div>
-
           <div
-            className="flex-shrink-0 rounded-full px-3 py-2 text-[11px] font-bold uppercase"
+            className="pointer-events-auto flex-shrink-0 rounded-full px-3 py-2 text-[11px] font-bold uppercase"
             style={{
               color: activePlan === 'deluxe' ? '#D4AF37' : activePlan === 'premium' ? '#A78BFA' : '#A0A6B0',
               background: 'rgba(10,12,18,0.54)',
               border: '1px solid rgba(255,255,255,0.075)',
             }}
           >
-            {isCredits ? `${credits} cr` : activePlan}
+            {isCredits ? credits + ' cr' : activePlan}
           </div>
         </div>
       </motion.div>
@@ -1020,7 +993,7 @@ export default function Subscription() {
           style={{ touchAction: 'pan-y' }}
         >
           <SubscriptionHeader tab={tab} user={user} />
-          <div className="h-[150px] md:h-[130px]" aria-hidden="true" />
+          <div className="h-[calc(88px+var(--emy-safe-top))] md:h-[130px]" aria-hidden="true" />
           <SegmentedTabs tab={tab} onTabChange={setTab} />
 
           <div className="px-4">

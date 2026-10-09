@@ -8,12 +8,88 @@ export function MemoryPolicyControls({ userId }) {
   const preferences = useEmyMemoryPolicy(userId);
   const [error, setError] = useState('');
   const update = (patch) => { try { preferences.update(patch); setError(''); } catch (err) { setError(err.message); } };
-  return <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.025] p-4 text-xs text-slate-300">
-    <label className="flex items-center justify-between gap-3"><span>Usar memória automaticamente</span><input type="checkbox" checked={preferences.enabled} disabled={!userId} onChange={(event) => update({ enabled: event.target.checked })} /></label>
-    <label className="flex items-center justify-between gap-3"><span>Propor aprendizados para eu aprovar</span><input type="checkbox" checked={preferences.learningEnabled} disabled={!userId || !preferences.enabled} onChange={(event) => update({ learningEnabled: event.target.checked })} /></label>
-    <p className="text-[11px] leading-relaxed text-slate-500">Preferências deste dispositivo e desta conta. A memória fica no servidor. Nenhuma proposta muda a Alma ou é aprovada sozinha.</p>
-    {error && <p role="alert" className="text-rose-300">{error}</p>}
-  </div>;
+  const Toggle = ({ checked, disabled, onChange, label, accent = 'gold' }) => (
+    <label
+      className="flex min-h-[52px] items-center justify-between gap-3"
+      style={{ opacity: disabled ? 0.48 : 1 }}
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
+          style={{
+            background: accent === 'gold' ? '#D4AF37' : '#A78BFA',
+            boxShadow: accent === 'gold'
+              ? '0 0 10px rgba(212,175,55,0.42)'
+              : '0 0 10px rgba(167,139,250,0.30)',
+          }}
+        />
+        <span className="text-[12.5px] font-semibold leading-snug" style={{ color: '#F1F2F6' }}>
+          {label}
+        </span>
+      </span>
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={checked}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      <span
+        aria-hidden="true"
+        className="relative h-[28px] w-[48px] flex-shrink-0 rounded-full"
+        style={{
+          background: checked
+            ? 'linear-gradient(90deg, rgba(104,65,230,0.96), rgba(139,92,246,0.96))'
+            : 'rgba(255,255,255,0.08)',
+          border: checked
+            ? '1px solid rgba(196,181,253,0.42)'
+            : '1px solid rgba(255,255,255,0.10)',
+          boxShadow: checked
+            ? '0 0 12px rgba(122,62,255,0.18), inset 0 1px 0 rgba(255,255,255,0.12)'
+            : 'inset 0 1px 0 rgba(255,255,255,0.04)',
+          transition: 'background 160ms ease, border-color 160ms ease, box-shadow 160ms ease',
+        }}
+      >
+        <span
+          className="absolute top-[3px] h-[20px] w-[20px] rounded-full"
+          style={{
+            left: checked ? 24 : 3,
+            background: '#F7F8FB',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.34)',
+            transition: 'left 160ms cubic-bezier(0.22,1,0.36,1)',
+          }}
+        />
+      </span>
+    </label>
+  );
+  return (
+    <div
+      className="rounded-[22px] px-4 py-1"
+      style={{
+        background: 'rgba(255,255,255,0.022)',
+        border: '1px solid rgba(212,175,55,0.12)',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.035), 0 0 22px rgba(212,175,55,0.025)',
+      }}
+    >
+      <Toggle
+        checked={preferences.enabled}
+        disabled={!userId}
+        onChange={(event) => update({ enabled: event.target.checked })}
+        label="Usar memória automaticamente"
+        accent="gold"
+      />
+      <div style={{ height: 1, background: 'rgba(255,255,255,0.055)' }} />
+      <Toggle
+        checked={preferences.learningEnabled}
+        disabled={!userId || !preferences.enabled}
+        onChange={(event) => update({ learningEnabled: event.target.checked })}
+        label="Sugerir memórias para aprovação"
+        accent="gold"
+      />
+      {error && <p role="alert" className="pb-3 text-[11px] text-rose-300">{error}</p>}
+    </div>
+  );
 }
 export default function MemoryKnowledgePanel({ userId, tab, onTabChange, memoryLimitReached = false }) {
   const [state, setState] = useState({ owner: null, items: [], loading: false, error: '' });

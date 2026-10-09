@@ -628,7 +628,7 @@ export default function ChatHistory() {
             'none',
         }}
       >
-        <div className="absolute inset-x-0 top-0 z-30 px-5 pt-5 pb-8 md:pt-[86px] pointer-events-none" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.14) 76%, transparent 100%)' }}>
+        <div className="emy-page-header-fade absolute inset-x-0 top-0 z-30 px-5 pt-[calc(var(--emy-safe-top)+20px)] pb-8 md:pt-[86px] pointer-events-none">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div className="min-w-0">
               <div className="hidden">
@@ -648,7 +648,7 @@ export default function ChatHistory() {
                 </span>
               </div>
 
-              <h1 className="truncate text-[25px] font-black leading-none text-white">
+              <h1 className="emy-page-title truncate text-[25px] font-black leading-none text-white">
                 Conversas
               </h1>
               <p className="mt-1 text-[12px] font-medium" style={{ color: '#8E95A8' }}>
@@ -701,7 +701,7 @@ export default function ChatHistory() {
         </div>
 
         <div
-          className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-5 pt-[132px] md:pt-[180px]"
+          className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-5 pt-[calc(88px+var(--emy-safe-top))] md:pt-[180px]"
           data-emy-feed-swipe-surface="true"
           style={{
             WebkitOverflowScrolling: 'touch',

@@ -1030,7 +1030,7 @@ export default function ChatHeader({
               setModeOpen(false);
               setPlusOpen(false);
             }}
-            className="w-10 h-10 flex items-center justify-center"
+            className="emy-no-blur-control w-10 h-10 flex items-center justify-center"
             style={{
               background: 'transparent',
               border: 'none',
@@ -1130,6 +1130,7 @@ export default function ChatHeader({
       <div className="relative z-[60] w-full flex items-center justify-between gap-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
         <div
           className="flex-1 flex justify-start min-w-0 pl-0 md:col-start-2 md:flex-none md:justify-center relative"
+          style={{ transform: isDesktop ? undefined : 'translateY(-6px)' }}
           data-emy-top-control="true"
         >
           <motion.div

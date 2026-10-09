@@ -8,8 +8,8 @@ android {
         applicationId "com.base69acd7590b31bc48d103fbcf.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2121968
-versionName "2.121968.0"
+        versionCode 2121969
+        versionName "2.121969.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         aaptOptions {
@@ -51,6 +51,10 @@ versionName "2.121968.0"
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+        }
         release {
             signingConfig signingConfigs.release
             minifyEnabled false

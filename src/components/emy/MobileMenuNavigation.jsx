@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Crown, Menu, Search, Settings, Sparkles, UserRound } from 'lucide-react';
+import { Crown, Search, Settings, Sparkles, UserRound } from 'lucide-react';
 
 const MENU_ITEMS = [
   { label: 'Planos', path: '/Subscription', icon: Crown },
@@ -35,6 +35,9 @@ const SURFACE_BLOCK_SELECTOR = [
 const SWIPE_PROGRESS_EVENT = 'emy-menu-swipe-progress';
 const SWIPE_SETTLE_EVENT = 'emy-menu-swipe-settle';
 const EMY_PHYSICAL_REACT_EVENT = 'emy:physical-react';
+const MENU_VERTICAL_SWIPE_OPEN_PX = 38;
+const MENU_VERTICAL_SWIPE_CLOSE_PX = 34;
+const MENU_VERTICAL_SWIPE_MAX_X_PX = 72;
 
 export function getMenuPageIndex(pathname = '/') {
   const path = pathname === '/' ? '/' : `/${String(pathname).replace(/^\/+/, '').split('/')[0]}`;
@@ -179,7 +182,9 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
   const handledEventsRef = useRef(new WeakSet());
   const initialMenuSyncRef = useRef(false);
   const previousMenuExpandedRef = useRef(null);
+  const bottomMenuGestureRef = useRef(null);
   const [dragDirection, setDragDirection] = useState(0);
+  const [bottomMenuGestureProgress, setBottomMenuGestureProgress] = useState(0);
   const activeIndex = controlledActiveIndex ?? getMenuPageIndex(location.pathname);
   const [menuExpanded, setMenuExpanded] = useState(false);
   const visible = activeIndex >= 0;
@@ -191,6 +196,87 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
     if (typeof window === 'undefined') return false;
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }, []);
+
+  const beginBottomMenuGesture = (event, mode = 'open') => {
+    if (!isHomePage) return;
+    if (event.pointerType && !['touch', 'pen', 'mouse'].includes(event.pointerType)) return;
+
+    bottomMenuGestureRef.current = {
+      pointerId: event.pointerId ?? null,
+      startX: event.clientX,
+      startY: event.clientY,
+      mode,
+    };
+    setBottomMenuGestureProgress(0);
+    event.currentTarget?.setPointerCapture?.(event.pointerId);
+  };
+
+  const updateBottomMenuGesture = (event) => {
+    const gesture = bottomMenuGestureRef.current;
+    if (!gesture) return;
+    if (gesture.pointerId !== null && event.pointerId !== gesture.pointerId) return;
+
+    const deltaX = event.clientX - gesture.startX;
+    const deltaY = event.clientY - gesture.startY;
+    if (Math.abs(deltaX) > MENU_VERTICAL_SWIPE_MAX_X_PX) {
+      bottomMenuGestureRef.current = null;
+      setBottomMenuGestureProgress(0);
+      return;
+    }
+
+    const distance = gesture.mode === 'close'
+      ? Math.max(0, deltaY)
+      : Math.max(0, -deltaY);
+    const threshold = gesture.mode === 'close'
+      ? MENU_VERTICAL_SWIPE_CLOSE_PX
+      : MENU_VERTICAL_SWIPE_OPEN_PX;
+    const progress = Math.max(0, Math.min(1, distance / threshold));
+    setBottomMenuGestureProgress(progress);
+
+    if (distance > 3 && event.cancelable) {
+      event.preventDefault();
+    }
+  };
+
+  const finishBottomMenuGesture = (event) => {
+    const gesture = bottomMenuGestureRef.current;
+    if (!gesture) return;
+    if (gesture.pointerId !== null && event.pointerId !== gesture.pointerId) return;
+
+    const deltaX = event.clientX - gesture.startX;
+    const deltaY = event.clientY - gesture.startY;
+    const verticalDistance = gesture.mode === 'close' ? deltaY : -deltaY;
+    const threshold = gesture.mode === 'close'
+      ? MENU_VERTICAL_SWIPE_CLOSE_PX
+      : MENU_VERTICAL_SWIPE_OPEN_PX;
+    const commit =
+      verticalDistance >= threshold &&
+      Math.abs(deltaX) <= MENU_VERTICAL_SWIPE_MAX_X_PX &&
+      Math.abs(verticalDistance) > Math.abs(deltaX) * 1.05;
+
+    bottomMenuGestureRef.current = null;
+    setBottomMenuGestureProgress(0);
+
+    if (!commit) return;
+
+    if (gesture.mode === 'close') {
+      setMenuExpanded(false);
+    } else {
+      setMenuExpanded(true);
+    }
+  };
+
+  const cancelBottomMenuGesture = () => {
+    bottomMenuGestureRef.current = null;
+    setBottomMenuGestureProgress(0);
+  };
+
+  const handleMenuItemSelect = (index) => {
+    if (isHomePage && index === activeIndex) {
+      setMenuExpanded(false);
+    }
+    onSelectIndex?.(index);
+  };
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -218,6 +304,8 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    bottomMenuGestureRef.current = null;
+    setBottomMenuGestureProgress(0);
     window.dispatchEvent(new CustomEvent('emy:top-navigation-state', {
       detail: { expanded: effectiveMenuExpanded },
     }));
@@ -493,38 +581,60 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
 
   return (
     <>
-      {isHomePage && (
-        <button
-          type="button"
-          className="md:hidden fixed z-[52] flex h-10 w-10 items-center justify-center active:scale-95"
+      {isHomePage && !effectiveMenuExpanded && (
+        <div
+          role="button"
+          tabIndex={0}
+          className="md:hidden fixed z-[205]"
           style={{
-            left: 'calc(50vw - min(180px, calc(50vw - 56px)) - 46px)',
-            bottom: effectiveMenuExpanded
-              ? 'calc(var(--emy-safe-bottom) + 68px)'
-              : 'calc(var(--emy-safe-bottom) + 18px)',
-            color: '#FFFFFF',
+            // Keep swipe-to-open navigation below the composer, but remove
+            // the old visible lower-left menu control from the new chat footer.
+            left: 14,
+            bottom: 'calc(var(--emy-safe-bottom) + 2px)',
+            width: 96,
+            height: 20,
+            touchAction: 'none',
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+            WebkitTouchCallout: 'none',
             background: 'transparent',
-            border: 'none',
-            boxShadow: 'none',
-            backdropFilter: 'none',
-            WebkitBackdropFilter: 'none',
-            transition: reduceMotion ? 'none' : 'bottom 220ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease',
+            transform: bottomMenuGestureProgress > 0
+              ? `translate3d(0, ${-Math.round(bottomMenuGestureProgress * 6)}px, 0)`
+              : 'translate3d(0, 0, 0)',
+            transition: bottomMenuGestureProgress > 0 || reduceMotion
+              ? 'none'
+              : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
+          data-emy-bottom-menu-gesture="open"
           data-emy-no-feed-swipe="true"
           data-emy-character-look-disabled="true"
-          aria-label={effectiveMenuExpanded ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
-          onClick={() => {
-            setMenuExpanded((expanded) => {
-              const nextExpanded = !expanded;
-              window.dispatchEvent(new CustomEvent(EMY_PHYSICAL_REACT_EVENT, {
-                detail: nextExpanded ? { direction: 1 } : { reset: true },
-              }));
-              return nextExpanded;
-            });
+          aria-label="Deslize para cima para abrir o menu"
+          onPointerDown={(event) => beginBottomMenuGesture(event, 'open')}
+          onPointerMove={updateBottomMenuGesture}
+          onPointerUp={finishBottomMenuGesture}
+          onPointerCancel={cancelBottomMenuGesture}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              setMenuExpanded(true);
+            }
           }}
         >
-          <Menu size={19} strokeWidth={2.35} />
-        </button>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 rounded-full"
+            style={{
+              width: 42,
+              height: 4,
+              left: '50%',
+              bottom: 8,
+              transform: 'translateX(-50%)',
+              background: 'rgba(255,255,255,0.52)',
+              boxShadow: '0 0 12px rgba(255,255,255,0.12)',
+              opacity: 0,
+            }}
+          />
+        </div>
       )}
 
       {dragDirection !== 0 && !reduceMotion && (
@@ -544,16 +654,14 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
         style={{
           bottom: 0,
           pointerEvents: effectiveMenuExpanded ? 'auto' : 'none',
-          padding: isHomePage ? '3px 10px calc(var(--emy-safe-bottom) + 10px)' : '3px 10px 10px',
+          padding: '3px 10px 10px',
           background:
             isHomePage
               ? 'linear-gradient(0deg, rgba(5,6,10,0.86) 0%, rgba(8,10,15,0.62) 48%, rgba(12,14,20,0.30) 74%, rgba(12,14,20,0.08) 92%, rgba(12,14,20,0.00) 100%)'
-              : 'linear-gradient(0deg, rgba(5,6,10,0.96) 0%, rgba(8,10,15,0.92) 58%, rgba(10,12,18,0.62) 82%, rgba(10,12,18,0.00) 100%)',
+              : 'linear-gradient(0deg, rgba(5,6,10,0.86) 0%, rgba(8,10,15,0.76) 58%, rgba(10,12,18,0.50) 82%, rgba(10,12,18,0.00) 100%)',
           borderTop: 'none',
           borderBottom: 'none',
           boxShadow: isHomePage ? 'none' : '0 -14px 34px rgba(0,0,0,0.34)',
-          backdropFilter: 'none',
-          WebkitBackdropFilter: 'none',
           overflow: 'visible',
           opacity: effectiveMenuExpanded ? 1 : 0,
           transform: effectiveMenuExpanded ? 'translate3d(0, 0, 0)' : 'translate3d(0, calc(100% + 14px), 0)',
@@ -565,14 +673,55 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
         data-emy-no-feed-swipe="true"
         data-emy-character-look-disabled="true"
       >
-                <div
-          aria-hidden="true"
-          className="absolute bottom-full left-0 right-0 pointer-events-none"
-          style={{
-            height: 0,
-            background: 'transparent',
-          }}
-        /><div
+        {isHomePage && effectiveMenuExpanded && (
+          <div
+            role="button"
+            tabIndex={0}
+            className="absolute z-[2]"
+            style={{
+              left: '50%',
+              top: -28,
+              width: 104,
+              height: 28,
+              transform: 'translateX(-50%)',
+              touchAction: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+              WebkitTouchCallout: 'none',
+              background: 'transparent',
+            }}
+            data-emy-bottom-menu-gesture="close"
+            data-emy-no-feed-swipe="true"
+            data-emy-character-look-disabled="true"
+            aria-label="Deslize para baixo para fechar o menu"
+            onPointerDown={(event) => beginBottomMenuGesture(event, 'close')}
+            onPointerMove={updateBottomMenuGesture}
+            onPointerUp={finishBottomMenuGesture}
+            onPointerCancel={cancelBottomMenuGesture}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                setMenuExpanded(false);
+              }
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute rounded-full"
+              style={{
+                width: 42,
+                height: 4,
+                left: '50%',
+                bottom: 5,
+                transform: `translate3d(-50%, ${Math.round(bottomMenuGestureProgress * 4)}px, 0)`,
+                background: 'rgba(255,255,255,0.58)',
+                boxShadow: '0 0 12px rgba(255,255,255,0.12)',
+              }}
+            />
+          </div>
+        )}
+
+        <div
           ref={navGridRef}
           className="relative grid items-center gap-1"
           style={{
@@ -601,7 +750,7 @@ function MobileMenuNavigation({ activeIndex: controlledActiveIndex, onSelectInde
                 index={index}
                 active={index === activeIndex}
                 reduceMotion={reduceMotion}
-                onSelectIndex={onSelectIndex}
+                onSelectIndex={onSelectIndex ? handleMenuItemSelect : undefined}
               />
             </div>
           ))}

@@ -911,9 +911,9 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
             {asPage && (
               <AnimatePresence>
                 {compactHeaderVisible && (
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed left-0 right-0 top-0 z-[60] px-5 pt-4 pb-9 pointer-events-none" style={{ background: 'linear-gradient(180deg, rgba(11,13,18,1) 0%, rgba(11,13,18,0.96) 50%, rgba(11,13,18,0.55) 76%, rgba(11,13,18,0) 100%)' }}>
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="emy-page-header-fade fixed left-0 right-0 top-0 z-[60] px-5 pt-[calc(var(--emy-safe-top)+16px)] pb-9 pointer-events-none">
                     <div className="mx-auto flex max-w-[430px] items-center justify-between gap-3 pointer-events-auto">
-                      <strong className="truncate text-[18px] font-extrabold text-white">{firstName}</strong>
+                      <strong className="emy-page-title truncate text-[18px] font-extrabold text-white">{firstName}</strong>
                       <button type="button" onClick={() => setEditProfileOpen(true)} className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: '#D4AF37', background: 'transparent', border: 'none' }}><Edit2 size={14} />Editar</button>
                     </div>
                   </motion.div>
@@ -924,7 +924,7 @@ export default function AccountScreen({ isOpen, onClose, onChangePassword, onOpe
   className={`${
     isFloatingLayout
       ? 'w-full max-w-[430px]'
-      : 'min-h-full px-5 pt-5 pb-9'
+      : 'min-h-full px-5 pt-[calc(var(--emy-safe-top)+20px)] pb-9'
   }`}
   style={{
     paddingBottom: isFloatingLayout

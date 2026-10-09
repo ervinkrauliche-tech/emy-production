@@ -16,6 +16,7 @@ import {
   Trash2,
   Save,
   BookmarkPlus,
+  Search,
   UserRound,
   Heart,
   Sparkles,
@@ -800,7 +801,7 @@ function SparksMemorySelector({
   onSelect,
   onClose,
   title = 'Memória da Sparks',
-  description = 'Escolha ou adicione um detalhe para guiar as proximas mensagens.',
+  description = 'Eu lembro do que importa para nós.',
 }) {
   const [query, setQuery] = useState('');
   const [newMemoryText, setNewMemoryText] = useState('');
@@ -961,61 +962,63 @@ function SparksMemorySelector({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
+        transition={{ duration: 0.2 }}
         onClick={onClose}
         style={{
           zIndex: 80,
-          background: 'rgba(0,0,0,0.48)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
+          background:
+            'radial-gradient(circle at 50% 88%, rgba(212,175,55,0.07), transparent 34%), rgba(3,4,8,0.48)',
+          backdropFilter: 'blur(16px) saturate(0.92)',
+          WebkitBackdropFilter: 'blur(16px) saturate(0.92)',
         }}
       />
 
       <motion.div
         key="sparks-memory-sheet"
-        initial={{ opacity: 0, y: 28, scale: 0.98 }}
+        initial={{ opacity: 0, y: 28, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 24, scale: 0.98 }}
+        exit={{ opacity: 0, y: 22, scale: 0.985 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed left-0 right-0 px-4"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed left-0 right-0 px-3.5"
+        onClick={(event) => event.stopPropagation()}
         style={{
           bottom: 0,
           zIndex: 81,
-          paddingBottom: 'calc(14px + var(--emy-safe-bottom))',
+          paddingBottom: 'calc(12px + var(--emy-safe-bottom))',
         }}
       >
         <div
-          className="mx-auto flex w-full max-w-[460px] flex-col overflow-hidden rounded-t-[28px] rounded-b-[22px]"
+          className="mx-auto flex w-full max-w-[460px] flex-col overflow-hidden rounded-t-[30px] rounded-b-[26px]"
           style={{
-            maxHeight: 'min(82vh, 680px)',
+            maxHeight: 'min(86vh, 720px)',
             background:
-              'linear-gradient(180deg, rgba(19,22,30,0.985), rgba(10,12,17,0.99))',
-            border: '1px solid rgba(255,255,255,0.075)',
-            boxShadow: '0 -20px 60px rgba(0,0,0,0.64), 0 0 24px rgba(122,62,255,0.06)',
-            backdropFilter: 'blur(22px)',
-            WebkitBackdropFilter: 'blur(22px)',
+              'radial-gradient(circle at 98% 8%, rgba(212,175,55,0.055), transparent 26%), radial-gradient(circle at 12% 86%, rgba(122,62,255,0.045), transparent 30%), rgba(12,14,21,0.94)',
+            border: '1px solid rgba(212,175,55,0.16)',
+            boxShadow:
+              '0 -18px 54px rgba(0,0,0,0.54), 0 0 26px rgba(212,175,55,0.035), inset 0 1px 0 rgba(255,255,255,0.035)',
+            backdropFilter: 'blur(24px) saturate(0.96)',
+            WebkitBackdropFilter: 'blur(24px) saturate(0.96)',
           }}
         >
-          <div className="flex justify-center pt-2.5">
-            <div
-              className="h-1 w-10 rounded-full"
-              style={{ background: 'rgba(255,255,255,0.12)' }}
-            />
-          </div>
+          <div className="relative px-4 pb-4 pt-2.5">
+            <div className="flex justify-center">
+              <div
+                className="h-1 w-10 rounded-full"
+                style={{
+                  background: 'rgba(212,175,55,0.42)',
+                  boxShadow: '0 0 9px rgba(212,175,55,0.10)',
+                }}
+              />
+            </div>
 
-          <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
-            <div className="min-w-0">
+            <div className="px-10 pt-5 text-center">
               <p
-                className="text-[15px] font-bold leading-tight"
-                style={{ color: '#F5F7FB', letterSpacing: '-0.01em' }}
+                className="text-[19px] font-semibold leading-tight"
+                style={{ color: '#F5F6FA', letterSpacing: '-0.018em' }}
               >
                 {title}
               </p>
-              <p
-                className="mt-1 text-[11px] leading-snug"
-                style={{ color: '#8E95A8' }}
-              >
+              <p className="mt-1.5 text-[11px] leading-snug" style={{ color: '#7E8596' }}>
                 {description}
               </p>
             </div>
@@ -1023,388 +1026,336 @@ function SparksMemorySelector({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full"
+              aria-label="Fechar mem?rias"
+              className="absolute right-3.5 top-4 flex h-9 w-9 items-center justify-center rounded-full"
               style={{
-                background: 'rgba(255,255,255,0.045)',
-                border: '1px solid rgba(255,255,255,0.07)',
+                color: '#8D94A5',
+                background: 'transparent',
+                border: 'none',
               }}
-              aria-label="Fechar memórias"
             >
-              <X size={15} style={{ color: '#8E95A8' }} />
+              <X size={18} strokeWidth={2.1} />
             </button>
           </div>
 
-          <div style={{ height: 1, background: 'rgba(255,255,255,0.055)' }} />
+          <div className="hide-scrollbar flex-1 overflow-y-auto px-4 pb-5" style={{ minHeight: 0 }}>
+            <MemoryPolicyControls userId={memoryStore.ownerUserId} />
 
-          <div className="px-4 pt-4 pb-2">
-            <div className="mb-4"><MemoryPolicyControls userId={memoryStore.ownerUserId} /></div>
-            {memoryStore.error && <p role="alert" className="mb-3 text-xs text-rose-300">{memoryStore.error.message}</p>}
-            <div className="flex flex-col gap-4">
-              <section className="flex flex-col gap-2">
-                <p className="text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
-                  Adicionar memoria
-                </p>
-                <div className="flex items-center gap-2">
+            {memoryStore.error && (
+              <p role="alert" className="mt-3 text-[11px] text-rose-300">
+                {memoryStore.error.message}
+              </p>
+            )}
+
+            <section className="mt-5">
+              <p
+                className="mb-2 text-[9.5px] font-bold uppercase tracking-[0.18em]"
+                style={{ color: '#838A9D' }}
+              >
+                Adicionar mem?ria
+              </p>
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Pencil
+                    size={14}
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                    style={{ color: 'rgba(212,175,55,0.70)' }}
+                  />
                   <input
                     value={newMemoryText}
-                    onChange={(e) => setNewMemoryText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
+                    onChange={(event) => setNewMemoryText(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
                         handleAddMemory();
                       }
                     }}
-                    placeholder="Ex: Ela gosta de filmes classicos"
-                    className="h-11 min-w-0 flex-1 rounded-[16px] px-3.5 text-[12px] outline-none"
+                    placeholder="Ex: Ela gosta de filmes cl?ssicos"
+                    className="h-11 w-full rounded-[17px] pl-10 pr-3 text-[12px] outline-none"
                     style={{
-                      background: 'rgba(255,255,255,0.045)',
-                      border: '1px solid rgba(255,255,255,0.08)',
+                      background: 'rgba(255,255,255,0.030)',
+                      border: '1px solid rgba(255,255,255,0.085)',
                       color: '#E8EAF0',
                       caretColor: '#D4AF37',
                     }}
                   />
-                  <button
-                    type="button"
-                    onClick={handleAddMemory}
-                    disabled={!newMemoryText.trim() || busyAction === 'add'}
-                    className="h-11 rounded-[16px] px-3 text-[11px] font-black"
-                    style={{
-                      color: newMemoryText.trim() ? '#171204' : '#5A6070',
-                      background: newMemoryText.trim()
-                        ? 'linear-gradient(135deg, rgba(238,203,61,0.96), rgba(202,157,24,0.92))'
-                        : 'rgba(255,255,255,0.045)',
-                      border: newMemoryText.trim()
-                        ? '1px solid rgba(255,236,142,0.24)'
-                        : '1px solid rgba(255,255,255,0.07)',
-                    }}
-                  >
-                    Adicionar
-                  </button>
                 </div>
-              </section>
-
-              <section className="flex flex-col gap-2">
-                <p className="text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
-                  Memoria ativa
-                </p>
-                <div
-                  className="rounded-[18px] p-3"
+                <button
+                  type="button"
+                  onClick={handleAddMemory}
+                  disabled={!newMemoryText.trim() || busyAction === 'add'}
+                  className="h-11 rounded-[17px] px-4 text-[11px] font-bold"
                   style={{
-                    background: hasSelected
-                      ? 'linear-gradient(135deg, rgba(122,62,255,0.15), rgba(212,175,55,0.06))'
-                      : 'rgba(255,255,255,0.026)',
-                    border: hasSelected
-                      ? '1px solid rgba(167,139,250,0.28)'
-                      : '1px solid rgba(255,255,255,0.07)',
-                    boxShadow: hasSelected ? '0 0 22px rgba(122,62,255,0.10)' : 'none',
+                    color: newMemoryText.trim() ? '#F7D777' : '#666C7B',
+                    background: newMemoryText.trim()
+                      ? 'rgba(54,42,17,0.72)'
+                      : 'rgba(255,255,255,0.028)',
+                    border: newMemoryText.trim()
+                      ? '1px solid rgba(238,190,64,0.74)'
+                      : '1px solid rgba(255,255,255,0.065)',
+                    boxShadow: newMemoryText.trim()
+                      ? '0 0 13px rgba(238,176,44,0.18), inset 0 0 13px rgba(212,175,55,0.035)'
+                      : 'none',
                   }}
                 >
-                  <div className="flex items-start gap-3">
-                    <span
-                      className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
-                      style={{
-                        color: hasSelected ? '#D4AF37' : '#8E95A8',
-                        background: hasSelected ? 'rgba(212,175,55,0.11)' : 'rgba(255,255,255,0.04)',
-                        border: hasSelected
-                          ? '1px solid rgba(212,175,55,0.18)'
-                          : '1px solid rgba(255,255,255,0.06)',
-                      }}
-                    >
-                      <Brain size={15} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[12px] font-black leading-snug" style={{ color: hasSelected ? '#F5F7FB' : '#8E95A8' }}>
-                        {hasSelected ? selected.text || selected.label : 'Sem memoria'}
-                      </p>
-                      <p className="mt-1 text-[10.5px] leading-snug" style={{ color: '#747D91' }}>
-                        {hasSelected
-                          ? 'Esse detalhe guia as proximas respostas desta conversa.'
-                          : 'As proximas respostas nao usarao uma memoria especifica.'}
-                      </p>
-                    </div>
-                  </div>
+                  Adicionar
+                </button>
+              </div>
+            </section>
 
-                  {hasSelected && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {isActiveMemorySaved && (
-                        <button
-                          type="button"
-                          onClick={() => handleStartEdit(selectedSavedMemory)}
-                          className="h-8 rounded-full px-3 text-[10.5px] font-bold"
-                          style={{
-                            color: '#C4B5FD',
-                            background: 'rgba(122,62,255,0.08)',
-                            border: '1px solid rgba(167,139,250,0.16)',
-                          }}
-                        >
-                          Editar
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => selectMemory(null)}
-                        className="h-8 rounded-full px-3 text-[10.5px] font-bold"
+            <section className="mt-5">
+              <p
+                className="mb-2 text-[9.5px] font-bold uppercase tracking-[0.18em]"
+                style={{ color: '#838A9D' }}
+              >
+                Nesta conversa
+              </p>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasSelected) return;
+                  selectMemory(null);
+                }}
+                className="flex w-full items-center gap-3 rounded-[18px] px-3.5 py-3 text-left"
+                style={{
+                  background: hasSelected
+                    ? 'rgba(255,255,255,0.024)'
+                    : 'rgba(83,53,151,0.14)',
+                  border: hasSelected
+                    ? '1px solid rgba(255,255,255,0.070)'
+                    : '1px solid rgba(167,139,250,0.32)',
+                  boxShadow: hasSelected ? 'none' : 'inset 0 0 18px rgba(122,62,255,0.035)',
+                }}
+              >
+                <Brain
+                  size={18}
+                  strokeWidth={2}
+                  style={{ color: hasSelected ? '#D4AF37' : '#B9A2FA' }}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-semibold" style={{ color: '#ECEEF4' }}>
+                    {hasSelected ? (selected.text || selected.label) : 'Usar sem mem?ria nesta conversa'}
+                  </span>
+                </span>
+                <Check
+                  size={15}
+                  style={{ color: hasSelected ? '#D4AF37' : '#A78BFA' }}
+                />
+              </button>
+
+              {hasSelected && (
+                <div className="mt-2 flex items-center justify-end gap-3 px-1">
+                  {isActiveMemorySaved ? (
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(selectedSavedMemory)}
+                      className="text-[10.5px] font-semibold"
+                      style={{ color: '#AFA3D8' }}
+                    >
+                      Editar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSaveActiveMemory}
+                      disabled={busyAction === 'save-active'}
+                      className="text-[10.5px] font-semibold"
+                      style={{ color: '#D4AF37' }}
+                    >
+                      Salvar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => selectMemory(null)}
+                    className="text-[10.5px] font-semibold"
+                    style={{ color: '#858C9D' }}
+                  >
+                    Remover
+                  </button>
+                </div>
+              )}
+            </section>
+
+            <section className="mt-5">
+              <p
+                className="mb-2 text-[9.5px] font-bold uppercase tracking-[0.18em]"
+                style={{ color: '#838A9D' }}
+              >
+                Buscar mem?rias
+              </p>
+              <div className="relative">
+                <Search
+                  size={16}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                  style={{ color: '#777E90' }}
+                />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Buscar mem?ria salva..."
+                  className="h-11 w-full rounded-[18px] pl-10 pr-4 text-[12px] outline-none"
+                  style={{
+                    background: 'rgba(255,255,255,0.026)',
+                    border: '1px solid rgba(255,255,255,0.075)',
+                    color: '#E8EAF0',
+                    caretColor: '#D4AF37',
+                  }}
+                />
+              </div>
+            </section>
+
+            <section className="mt-5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <p
+                  className="text-[9.5px] font-bold uppercase tracking-[0.18em]"
+                  style={{ color: '#838A9D' }}
+                >
+                  Mem?rias salvas
+                </p>
+                <span className="text-[9.5px] font-semibold" style={{ color: 'rgba(212,175,55,0.58)' }}>
+                  {filteredMemories.length}/{normalizedMemories.length}
+                </span>
+              </div>
+
+              {filteredMemories.length > 0 ? (
+                <div>
+                  {filteredMemories.map((memory, index) => {
+                    const memoryKey = String(memory.text || memory.label || '').toLowerCase();
+                    const isSelected = hasSelected && selectedKey === memoryKey;
+                    const isEditing = String(editingId || '') === String(memory.id);
+
+                    return (
+                      <div
+                        key={`${memoryKey}-${index}`}
+                        className="py-3"
                         style={{
-                          color: '#D8DCE8',
-                          background: 'rgba(255,255,255,0.045)',
-                          border: '1px solid rgba(255,255,255,0.08)',
+                          borderBottom: index < filteredMemories.length - 1
+                            ? '1px solid rgba(255,255,255,0.055)'
+                            : 'none',
                         }}
                       >
-                        Remover da conversa
-                      </button>
-                      {!isActiveMemorySaved && (
-                        <button
-                          type="button"
-                          onClick={handleSaveActiveMemory}
-                          disabled={busyAction === 'save-active'}
-                          className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
-                          style={{
-                            color: '#D4AF37',
-                            background: 'rgba(212,175,55,0.09)',
-                            border: '1px solid rgba(212,175,55,0.18)',
-                          }}
-                        >
-                          <BookmarkPlus size={12} />
-                          Salvar nas memorias
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </section>
-            </div>
-          </div>
-
-          <div className="px-4 pt-3 pb-2" data-memory-manager-placeholder="legacy-search">
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar memoria salva..."
-              className="h-10 w-full rounded-full px-4 text-[12px] outline-none"
-              style={{
-                background: 'rgba(255,255,255,0.045)',
-                border: '1px solid rgba(255,255,255,0.08)',
-                color: '#E8EAF0',
-                caretColor: hasSelected ? '#D4AF37' : '#A78BFA',
-              }}
-            />
-          </div>
-
-          <div className="px-4 pb-2">
-            <p className="mb-2 text-[10px] font-black uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
-              Sem memoria
-            </p>
-            <button
-              type="button"
-              onClick={() => selectMemory(null)}
-              className="flex w-full items-center gap-3 rounded-[16px] px-3 py-3 text-left"
-              style={{
-                background: !hasSelected
-                  ? 'rgba(122,62,255,0.10)'
-                  : 'rgba(255,255,255,0.026)',
-                border: !hasSelected
-                  ? '1px solid rgba(167,139,250,0.24)'
-                  : '1px solid rgba(255,255,255,0.07)',
-              }}
-            >
-              <span
-                className="h-2 w-2 flex-shrink-0 rounded-full"
-                style={{ background: !hasSelected ? '#A78BFA' : 'rgba(160,165,180,0.42)' }}
-              />
-              <span
-                className="flex-1 text-[12px] font-bold"
-                style={{ color: !hasSelected ? '#C4B5FD' : 'rgba(235,237,245,0.76)' }}
-              >
-                Usar sem memoria nesta conversa
-              </span>
-              {!hasSelected && <Check size={14} style={{ color: '#A78BFA' }} />}
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between px-4 pb-1">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em]" style={{ color: '#777F92' }}>
-              Memórias salvas
-            </p>
-            <p className="text-[9.5px] font-semibold" style={{ color: 'rgba(212,175,55,0.62)' }}>
-              {filteredMemories.length}/{normalizedMemories.length}
-            </p>
-          </div>
-
-          <div
-            className="flex-1 overflow-y-auto hide-scrollbar px-4 pb-4"
-            style={{ minHeight: 0 }}
-          >
-            <div className="flex flex-col gap-2">
-              {filteredMemories.length > 0 ? (
-                filteredMemories.map((memory, i) => {
-                  const memoryKey = String(memory.text || memory.label || '').toLowerCase();
-                  const isSelected = hasSelected && selectedKey === memoryKey;
-                  const isEditing = String(editingId || '') === String(memory.id);
-
-                  return (
-                    <div
-                      key={`${memoryKey}-${i}`}
-                      className="rounded-[16px] px-3 py-3"
-                      style={{
-                        background: isSelected
-                          ? 'rgba(33,29,18,0.88)'
-                          : 'rgba(255,255,255,0.026)',
-                        border: isSelected
-                          ? '1px solid rgba(212,175,55,0.28)'
-                          : '1px solid rgba(255,255,255,0.07)',
-                      }}
-                    >
-                      {isEditing ? (
-                        <div className="flex flex-col gap-2">
-                          <input
-                            value={editingText}
-                            onChange={(e) => setEditingText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleUpdateMemory(memory);
-                              }
-                              if (e.key === 'Escape') {
-                                e.preventDefault();
-                                handleCancelEdit();
-                              }
-                            }}
-                            className="h-10 w-full rounded-[14px] px-3 text-[12px] outline-none"
-                            style={{
-                              background: 'rgba(255,255,255,0.045)',
-                              border: '1px solid rgba(167,139,250,0.18)',
-                              color: '#E8EAF0',
-                              caretColor: '#D4AF37',
-                            }}
-                            autoFocus
-                          />
-                          <div className="flex gap-2">
+                        {isEditing ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              value={editingText}
+                              onChange={(event) => setEditingText(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  handleUpdateMemory(memory);
+                                }
+                                if (event.key === 'Escape') {
+                                  event.preventDefault();
+                                  handleCancelEdit();
+                                }
+                              }}
+                              className="h-10 min-w-0 flex-1 rounded-[15px] px-3 text-[12px] outline-none"
+                              style={{
+                                background: 'rgba(255,255,255,0.035)',
+                                border: '1px solid rgba(167,139,250,0.18)',
+                                color: '#E8EAF0',
+                                caretColor: '#D4AF37',
+                              }}
+                              autoFocus
+                            />
                             <button
                               type="button"
                               onClick={() => handleUpdateMemory(memory)}
                               disabled={!editingText.trim() || busyAction === `edit-${memory.id}`}
-                              className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full text-[10.5px] font-bold"
-                              style={{
-                                color: '#171204',
-                                background: 'linear-gradient(135deg, rgba(238,203,61,0.96), rgba(202,157,24,0.92))',
-                                border: '1px solid rgba(255,236,142,0.24)',
-                              }}
+                              className="text-[10.5px] font-semibold"
+                              style={{ color: '#D4AF37' }}
                             >
-                              <Save size={12} />
                               Salvar
                             </button>
                             <button
                               type="button"
                               onClick={handleCancelEdit}
-                              className="h-8 flex-1 rounded-full text-[10.5px] font-bold"
-                              style={{
-                                color: '#D8DCE8',
-                                background: 'rgba(255,255,255,0.045)',
-                                border: '1px solid rgba(255,255,255,0.08)',
-                              }}
+                              className="text-[10.5px] font-semibold"
+                              style={{ color: '#858C9D' }}
                             >
                               Cancelar
                             </button>
                           </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-start gap-3">
-                            <span
-                              className="mt-1 h-2 w-2 flex-shrink-0 rounded-full"
-                              style={{ background: isSelected ? '#D4AF37' : 'rgba(160,165,180,0.42)' }}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className="truncate text-[12px] font-bold"
-                                style={{ color: isSelected ? '#D4AF37' : 'rgba(235,237,245,0.86)' }}
-                              >
-                                {memory.label}
-                              </p>
-                              <p className="mt-1 truncate text-[10.5px]" style={{ color: '#687086' }}>
-                                {memory.text}
-                              </p>
-                            </div>
-                            {isSelected && <Check size={14} style={{ color: '#D4AF37' }} />}
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap gap-2">
+                        ) : (
+                          <div className="flex items-center gap-3">
                             <button
                               type="button"
                               onClick={() => selectMemory(memory)}
-                              className="h-8 rounded-full px-3 text-[10.5px] font-bold"
-                              style={{
-                                color: '#D4AF37',
-                                background: 'rgba(212,175,55,0.09)',
-                                border: '1px solid rgba(212,175,55,0.18)',
-                              }}
+                              className="flex min-w-0 flex-1 items-center gap-3 text-left"
                             >
-                              Usar
+                              <span
+                                className="h-2 w-2 flex-shrink-0 rounded-full"
+                                style={{
+                                  background: isSelected ? '#D4AF37' : 'rgba(160,165,180,0.42)',
+                                  boxShadow: isSelected ? '0 0 8px rgba(212,175,55,0.28)' : 'none',
+                                }}
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span
+                                  className="block truncate text-[12px] font-semibold"
+                                  style={{ color: isSelected ? '#E9CC72' : '#E5E7EE' }}
+                                >
+                                  {memory.label}
+                                </span>
+                                {memory.text && memory.text !== memory.label && (
+                                  <span className="mt-0.5 block truncate text-[10px]" style={{ color: '#697183' }}>
+                                    {memory.text}
+                                  </span>
+                                )}
+                              </span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleStartEdit(memory)}
-                              className="h-8 rounded-full px-3 text-[10.5px] font-bold"
-                              style={{
-                                color: '#C4B5FD',
-                                background: 'rgba(122,62,255,0.08)',
-                                border: '1px solid rgba(167,139,250,0.16)',
-                              }}
+                              aria-label="Editar mem?ria"
+                              className="flex h-8 w-8 items-center justify-center"
+                              style={{ color: '#8E95A8' }}
                             >
-                              Editar
+                              <Pencil size={13} />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteMemory(memory)}
                               disabled={busyAction === `delete-${memory.id}`}
-                              className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[10.5px] font-bold"
-                              style={{
-                                color: '#FCA5A5',
-                                background: 'rgba(239,68,68,0.07)',
-                                border: '1px solid rgba(239,68,68,0.16)',
-                              }}
+                              aria-label="Excluir mem?ria"
+                              className="flex h-8 w-8 items-center justify-center"
+                              style={{ color: '#9A7075' }}
                             >
-                              <Trash2 size={12} />
-                              Excluir
+                              <Trash2 size={13} />
                             </button>
                           </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               ) : (
-                <div
-                  className="rounded-[16px] px-4 py-5 text-center"
-                  style={{
-                    background: 'rgba(255,255,255,0.035)',
-                    border: '1px solid rgba(255,255,255,0.07)',
-                  }}
-                >
-                  <p className="text-[12px] font-bold" style={{ color: '#D8DCE8' }}>
-                    {cleanQuery ? 'Nenhuma memoria encontrada' : 'Nenhuma memoria salva ainda'}
+                <div className="px-4 py-7 text-center">
+                  <Brain
+                    size={23}
+                    strokeWidth={1.8}
+                    className="mx-auto"
+                    style={{ color: 'rgba(144,151,168,0.72)' }}
+                  />
+                  <p className="mt-3 text-[12px] font-semibold" style={{ color: '#E3E5EB' }}>
+                    {cleanQuery ? 'Nenhuma mem?ria encontrada' : 'Nenhuma mem?ria salva ainda'}
                   </p>
-                  <p className="text-[11px] mt-1" style={{ color: '#687086' }}>
+                  <p className="mx-auto mt-1 max-w-[280px] text-[10.5px] leading-relaxed" style={{ color: '#6D7486' }}>
                     {cleanQuery
                       ? 'Tente buscar por outro detalhe.'
-                      : 'Adicione detalhes que a Emy deve lembrar nas proximas respostas.'}
+                      : 'Adicione algo que a Emy deve lembrar nas pr?ximas respostas.'}
                   </p>
                 </div>
               )}
-            </div>
 
-            {errorText && (
-              <p
-                className="mt-3 rounded-[14px] px-3 py-2 text-[11px] font-semibold"
-                style={{
-                  color: '#FCA5A5',
-                  background: 'rgba(239,68,68,0.07)',
-                  border: '1px solid rgba(239,68,68,0.14)',
-                }}
-              >
-                {errorText}
-              </p>
-            )}
+              {errorText && (
+                <p className="mt-2 text-[10.5px] font-semibold" style={{ color: '#FCA5A5' }}>
+                  {errorText}
+                </p>
+              )}
+            </section>
           </div>
         </div>
       </motion.div>
@@ -2510,29 +2461,48 @@ function AttachPanel({
   ];
 
   return (
-    <motion.div
-      initial={useVerticalLayout ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 8, scale: 0.94 }}
-      animate={useVerticalLayout ? { opacity: 1, y: 0, scaleY: 1 } : { opacity: 1, x: 0, scale: 1 }}
-      exit={useVerticalLayout ? { opacity: 0, y: 10, scaleY: 0.78 } : { opacity: 0, x: 6, scale: 0.96 }}
-      transition={{ duration: useVerticalLayout ? 0.28 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+    <>
+      {/* Inside the Android composer, a fixed blur scrim is constrained to
+          the footer and covers the typing controls. Mobile shortcuts use
+          the existing +/X toggle instead; keep outside-dismiss on desktop. */}
+      {!isMobile && (
+        <motion.div
+          className="fixed inset-0 z-[130]"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          style={{
+            background: 'rgba(3,4,8,0.34)',
+            backdropFilter: 'blur(12px) saturate(0.94)',
+            WebkitBackdropFilter: 'blur(12px) saturate(0.94)',
+          }}
+        />
+      )}
+      <motion.div
+      initial={useVerticalLayout ? { opacity: 0, y: 10, scale: 0.96 } : { opacity: 0, x: 8, scale: 0.94 }}
+      animate={useVerticalLayout ? { opacity: 1, x: 0, y: 0, scale: 1 } : { opacity: 1, x: 0, scale: 1 }}
+      exit={useVerticalLayout ? { opacity: 0, x: 46, y: 0, scale: 0.96 } : { opacity: 0, x: 6, scale: 0.96 }}
+      transition={{ duration: useVerticalLayout ? 0.23 : 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={useVerticalLayout
-        ? 'pointer-events-auto absolute right-0 z-[140] w-[40px] flex-shrink-0'
+        ? 'pointer-events-auto absolute z-[140] w-[48px] flex-shrink-0 md:w-[40px]'
         : 'pointer-events-auto absolute bottom-full left-0 z-[140] mb-2 w-auto flex-shrink-0'
       }
       style={{
+        right: useVerticalLayout ? (isMobile ? 2 : 0) : undefined,
         background: 'transparent',
         border: 'none',
         boxShadow: 'none',
-        // Anchor the whole options stack to the persistent +/X position.
-        // When +/X moves down because Send returns inside the composer,
-        // the options stack follows it by the exact same distance.
-        bottom: useVerticalLayout ? (sendOutsideInput ? 96 : 52) : undefined,
+        // Center the option capsules over the persistent +/X (52px wide).
+        // Leave 8px between the first option and the top of that button.
+        bottom: useVerticalLayout ? (sendOutsideInput ? 120 : 60) : undefined,
         transformOrigin: useVerticalLayout ? 'right bottom' : 'left bottom',
       }}
     >
       {useVerticalLayout ? (
         <div
-          className="flex h-auto w-[40px] min-w-[40px] flex-col items-center gap-2"
+          className="flex h-auto w-[48px] min-w-[48px] flex-col items-center gap-2.5 md:w-[40px] md:min-w-[40px]"
           style={{
             background: 'transparent',
             border: 'none',
@@ -2556,14 +2526,25 @@ function AttachPanel({
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 onClick={() => onSelect(opt.id)}
-                className="flex h-[40px] w-[40px] flex-shrink-0 items-center justify-center rounded-full focus:outline-none"
+                className="flex h-[48px] w-[48px] flex-shrink-0 items-center justify-center overflow-hidden rounded-full focus:outline-none md:h-[40px] md:w-[40px]"
                 style={{
-                  background: CHAT_MENU_BUBBLE_BACKGROUND,
-                  border: CHAT_MENU_BUBBLE_BORDER,
-                  boxShadow: CHAT_MENU_BUBBLE_SHADOW,
+                  background: isMemory
+                    ? 'rgba(31,28,22,0.94)'
+                    : isAccent
+                      ? 'rgba(25,22,36,0.94)'
+                      : 'rgba(19,21,29,0.94)',
+                  border: isMemory
+                    ? '1px solid rgba(212,175,55,0.34)'
+                    : isAccent
+                      ? '1px solid rgba(167,139,250,0.22)'
+                      : '1px solid rgba(255,255,255,0.095)',
+                  boxShadow: isMemory
+                    ? '0 8px 20px rgba(0,0,0,0.24), 0 0 12px rgba(212,175,55,0.11), inset 0 1px 0 rgba(255,255,255,0.045)'
+                    : '0 8px 18px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.045)',
                   color: '#F1F2F6',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
+                  // No backdrop-filter declaration: Android's global rule
+                  // would otherwise force a rectangular blur on this circle.
+                  backgroundClip: 'padding-box',
                   WebkitTapHighlightColor: 'transparent',
                 }}
                 aria-label={opt.label}
@@ -2574,11 +2555,11 @@ function AttachPanel({
                   strokeWidth={2.1}
                   className="flex-shrink-0"
                   style={{
-                    color: isAccent && hasSparksMemory
+                    color: isMemory
                       ? '#D4AF37'
                       : isSparksHome || isVoiceCall
-                      ? '#C4B5FD'
-                      : '#A0A6B0',
+                        ? '#C4B5FD'
+                        : '#A0A6B0',
                   }}
                 />
               </motion.button>
@@ -2636,11 +2617,11 @@ function AttachPanel({
                   size={18}
                   strokeWidth={2.1}
                   style={{
-                    color: isAccent && hasSparksMemory
+                    color: isMemory
                       ? '#D4AF37'
                       : isSparksHome || isVoiceCall
-                      ? '#C4B5FD'
-                      : '#A0A6B0',
+                        ? '#C4B5FD'
+                        : '#A0A6B0',
                   }}
                 />
               </motion.button>
@@ -2648,7 +2629,8 @@ function AttachPanel({
           })}
         </div>
       )}
-    </motion.div>
+      </motion.div>
+    </>
   );
 }
 
@@ -2959,14 +2941,19 @@ function NormalBar({
 
         transcriptRef.current = '';
         recognitionRef.current = null;
-        focusTextInput();
+
+        // On mobile, ending speech must not open the keyboard automatically.
+        // Keep the transcript in the composer until the user taps the field.
+        if (isMobile) blurTextInput();
+        else focusTextInput();
       };
 
       await recognition.start();
     } catch (err) {
       setRecording(false);
       showMicNotice(getMicrophoneErrorMessage(err?.name || err?.message));
-      focusTextInput();
+      if (isMobile) blurTextInput();
+      else focusTextInput();
       clearMicNoticeSoon();
     }
   };
@@ -3115,18 +3102,23 @@ function NormalBar({
     text.length >= SEND_OUTSIDE_CHAR_THRESHOLD || textareaHeight > 30
   );
   const multilineInputActive = !hideTextInput && hasTypedText && textareaHeight > 30;
-  // Use explicit pixel targets on mobile. Animating between min()/calc()
-  // expressions briefly resolves against the wrong containing width in some
-  // mobile WebViews, which made the composer overshoot off-screen.
+  // Keep the composer compact beside Emy while idle. When the field receives
+  // focus (including from voice-call -> typing), expand it toward the left,
+  // keeping the right-hand + button anchored. Use pixel endpoints so Framer
+  // can animate reliably in Android WebView without resizing the scene.
   const compactInputWidth = isMobile
-    ? (inputExpanded ? 'calc(100vw - 116px)' : '175px')
+    ? (focused || hasText || pendingContextMode || attachInputExpandedLock
+      ? Math.max(175, (typeof window === 'undefined' ? 390 : window.innerWidth) - 94)
+      : 175)
     : (inputExpanded ? 'calc(100% - 48px)' : 'min(175px, calc(100% - 48px))');
-  const sendButtonClassName = `flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center ${multilineInputActive ? 'self-end' : 'self-center'}`;
+  // The in-field Send never occupies a flex column. Once Send moves outside,
+  // the textarea immediately reclaims those pixels instead of leaving a gap.
+  const sendButtonClassName = 'absolute right-[4px] bottom-[4px] w-[44px] h-[44px] rounded-[22px] flex items-center justify-center';
   const sendButtonStyle = {
     background: 'linear-gradient(135deg, #7A3EFF, #4C1D95)',
     boxShadow: '0 0 14px rgba(167,139,250,0.18)',
     alignSelf: multilineInputActive ? 'flex-end' : 'center',
-    marginBottom: multilineInputActive ? 1 : 0,
+    marginBottom: 0,
     opacity: sendBlocked ? 0.55 : 1,
   };
 
@@ -3196,7 +3188,7 @@ function NormalBar({
       style={{ zIndex: attachOpen ? 120 : 20 }}
     >
       <div
-        className="pointer-events-none ml-[58px] mr-[18px] w-auto max-w-none px-0 pt-2 sm:ml-auto sm:mr-[24px] sm:w-[430px] sm:max-w-[calc(100%-120px)] sm:translate-x-0"
+        className="pointer-events-none ml-[78px] mr-[18px] w-auto max-w-none px-0 pt-2 sm:ml-auto sm:mr-[12px] sm:w-[430px] sm:max-w-[calc(100%-120px)] sm:translate-x-0"
         style={{
           paddingBottom: attachOpen ? '0px' : '0px',
           background: 'transparent',
@@ -3312,7 +3304,7 @@ function NormalBar({
           <motion.div
             animate={{
               width: compactInputWidth,
-              height: multilineInputActive ? Math.max(48, textareaHeight + 8) : 40,
+              height: multilineInputActive ? Math.max(56, textareaHeight + 12) : 52,
               scale: 1,
               y: 0,
               boxShadow: inputFocusVisual
@@ -3326,18 +3318,17 @@ function NormalBar({
               y: { duration: 0.24, ease: [0.16, 1, 0.3, 1] },
               boxShadow: { duration: 0.22 },
             }}
-            className="pointer-events-auto flex min-h-[40px] min-w-0 items-center rounded-[24px] px-2.5 relative z-30 flex-shrink-0"
+            className="pointer-events-auto flex min-h-[52px] min-w-0 items-center rounded-[27px] pl-3 pr-0 relative z-30 flex-shrink-0"
             style={{
               columnGap: multilineInputActive ? 0 : 8,
               // Follow the real textarea height. The old fixed 76px made a
               // two-line message look like a four-line composer.
               // Let the textarea define the two-line height naturally; do not add
               // an extra artificial line of vertical space.
-              // Height is derived only from the measured textarea. Keep one-line
-              // baseline at 40px; each real wrapped line adds only its actual
-              // 22px line-height plus the small shell padding.
-              height: multilineInputActive ? Math.max(48, textareaHeight + 8) : 40,
-              minHeight: multilineInputActive ? Math.max(48, textareaHeight + 8) : 40,
+              // Height is derived from the measured textarea. Keep a ChatGPT-like
+              // one-line baseline at 52px; wrapped lines add only their real height.
+              height: multilineInputActive ? Math.max(56, textareaHeight + 12) : 52,
+              minHeight: multilineInputActive ? Math.max(56, textareaHeight + 12) : 52,
               background: 'rgba(17,19,26,0.90)',
               backdropFilter: 'blur(20px)',
               WebkitBackdropFilter: 'blur(20px)',
@@ -3348,8 +3339,8 @@ function NormalBar({
                 ? '1px solid rgba(160,165,180,0.15)'
                 : '1px solid rgba(160,165,180,0.095)',
               alignItems: 'center',
-              paddingTop: 6,
-              paddingBottom: 6,
+              paddingTop: 0,
+              paddingBottom: 0,
               transition: 'min-height 180ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           >
@@ -3408,6 +3399,12 @@ function NormalBar({
               lineHeight: '22px',
               paddingTop: 0,
               paddingBottom: 0,
+              // Keep one-character breathing room from the rounded right edge.
+              // When Send is inside, reserve its full slot; when it moves out,
+              // still keep ~1 character (8px) so long text never touches/clips
+              // against the capsule curve.
+              paddingRight: hasText && !sendOutsideInput ? 52 : 8,
+              boxSizing: 'border-box',
               display: 'block',
               transform: 'translateY(-0.5px)',
               transition: 'height 180ms cubic-bezier(0.16, 1, 0.3, 1)',
@@ -3431,7 +3428,7 @@ function NormalBar({
                 style={sendButtonStyle}
               >
                 <Send
-                  className="w-[12px] h-[12px] text-white"
+                  className="w-[17px] h-[17px] text-white"
                   style={{ marginLeft: 1 }}
                 />
               </motion.button>
@@ -3471,7 +3468,7 @@ function NormalBar({
                 onPointerLeave={clearVoiceCallLongPress}
                 onClick={handleMicClick}
                 disabled={disabled || uploadingAudio}
-                className="flex-shrink-0 w-[28px] h-[28px] rounded-full flex items-center justify-center relative self-center"
+                className="flex-shrink-0 w-[44px] h-[44px] rounded-[22px] flex items-center justify-center relative self-center"
                 style={{
                   backgroundColor: recording
                     ? 'rgba(239,68,68,0.12)'
@@ -3510,7 +3507,7 @@ function NormalBar({
                       transition={{ duration: 0.15 }}
                     >
                       <Square
-                        className="w-[9px] h-[9px]"
+                        className="w-[12px] h-[12px]"
                         style={{ color: '#EF4444', fill: '#EF4444' }}
                       />
                     </motion.div>
@@ -3539,8 +3536,8 @@ function NormalBar({
           )}
 
           <div
-            className="pointer-events-auto relative z-30 h-[88px] w-[40px] flex-shrink-0 self-end"
-            style={{ height: sendOutsideInput && multilineInputActive ? 88 : 40 }}
+            className="pointer-events-auto relative z-30 h-[112px] w-[52px] flex-shrink-0 self-end"
+            style={{ height: sendOutsideInput && multilineInputActive ? 112 : 52 }}
           >
             {!isResponding && (
               <motion.button
@@ -3552,7 +3549,7 @@ function NormalBar({
                   // stack directly beneath/above it without overlap.
                   // Keep +/X in the same slot directly above Send. Opening
                   // the menu must not move the control farther upward.
-                  y: sendOutsideInput ? -44 : 0,
+                  y: sendOutsideInput ? -60 : 0,
                 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                 onClick={() => {
@@ -3562,26 +3559,29 @@ function NormalBar({
                   }
                   toggleAttachOpen();
                 }}
-                className="absolute bottom-0 left-0 z-40 flex h-[40px] w-[40px] items-center justify-center rounded-full focus:outline-none"
+                className="emy-attach-trigger absolute bottom-0 left-0 z-40 flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-full focus:outline-none"
                 style={{
-                  background: pendingContextMode ? 'transparent' : CHAT_MENU_BUBBLE_BACKGROUND,
-                  border: pendingContextMode ? '1px solid transparent' : CHAT_MENU_BUBBLE_BORDER,
-                  boxShadow: pendingContextMode ? 'none' : CHAT_MENU_BUBBLE_SHADOW,
+                  background: pendingContextMode ? 'rgba(16,18,26,0.98)' : attachOpen
+                    ? 'linear-gradient(165deg, rgba(37,34,52,0.98), rgba(14,16,24,0.98))'
+                    : CHAT_MENU_BUBBLE_BACKGROUND,
+                  border: attachOpen ? '1px solid rgba(196,181,253,0.28)' : CHAT_MENU_BUBBLE_BORDER,
+                  boxShadow: '0 8px 20px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.04)',
                   color: '#F5F7FB',
-                  backdropFilter: 'blur(18px)',
-                  WebkitBackdropFilter: 'blur(18px)',
+                  backgroundClip: 'padding-box',
                   WebkitTapHighlightColor: 'transparent',
                   outline: 'none',
                 }}
-                aria-label={pendingContextMode ? 'Cancelar contexto' : 'Abrir atalhos'}
+                aria-label={pendingContextMode ? 'Cancelar contexto' : attachOpen ? 'Fechar atalhos' : 'Abrir atalhos'}
+                title={pendingContextMode ? 'Cancelar contexto' : attachOpen ? 'Fechar atalhos' : 'Mais opções'}
+                aria-expanded={attachOpen}
               >
-                <motion.span
-                  animate={{ rotate: pendingContextMode || attachOpen ? 45 : 0 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="flex items-center justify-center"
-                >
-                  <Plus className="h-[18px] w-[18px]" strokeWidth={2.45} style={{ color: pendingContextMode ? '#C4B5FD' : '#FFFFFF' }} />
-                </motion.span>
+                <span className="flex items-center justify-center">
+                  {pendingContextMode || attachOpen ? (
+                    <X className="h-[21px] w-[21px]" strokeWidth={2.35} style={{ color: '#F5F7FB' }} />
+                  ) : (
+                    <Plus className="h-[22px] w-[22px]" strokeWidth={2.45} style={{ color: '#FFFFFF' }} />
+                  )}
+                </span>
               </motion.button>
             )}
           <AnimatePresence initial={false} mode="popLayout">
@@ -3595,7 +3595,7 @@ function NormalBar({
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onCancelResponse}
-                className="relative z-30 flex-shrink-0 w-[40px] h-[40px] rounded-[20px] flex items-center justify-center"
+                className="relative z-30 flex-shrink-0 w-[52px] h-[52px] rounded-[26px] flex items-center justify-center"
                 style={{
                   background: 'linear-gradient(180deg, rgba(32,24,27,0.92), rgba(18,20,28,0.88))',
                   border: '1px solid rgba(239,68,68,0.22)',
@@ -3623,7 +3623,7 @@ function NormalBar({
                 whileTap={{ scale: 0.9 }}
                 onClick={handleSend}
                 disabled={sendBlocked}
-                className="absolute bottom-0 left-[2px] h-[36px] w-[36px] rounded-full flex items-center justify-center focus:outline-none"
+                className="absolute bottom-1 left-[4px] h-[44px] w-[44px] rounded-full flex items-center justify-center focus:outline-none"
                 style={{ ...sendButtonStyle, marginBottom: 0 }}
                 aria-label="Enviar mensagem"
               >

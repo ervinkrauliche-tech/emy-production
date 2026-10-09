@@ -79,6 +79,12 @@ const DAY_DYNAMIC_ASSETS = {
   },
 };
 
+const CLOUD_ASPECT_RATIOS = {
+  normal: [1448 / 1086, 1619 / 971, 1448 / 1086],
+  cloudy: [1619 / 971, 1619 / 971, 1774 / 887],
+  rain: [1619 / 971, 1619 / 971, 1774 / 887],
+};
+
 const CLOUD_LAYOUTS = {
   clear: [],
   normal: [
@@ -130,6 +136,14 @@ function clamp(value, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
 
+function freezeDynamicViewportUnits(value, stableHeight) {
+  if (!stableHeight || typeof value !== 'string') return value;
+  return value.replace(/(-?\d+(?:\.\d+)?)dvh/g, (_, amount) => {
+    const px = (Number(amount) / 100) * Number(stableHeight);
+    return `${px.toFixed(2)}px`;
+  });
+}
+
 function getSunProgress(dayState, periodProgress) {
   if (dayState === 'morning') return clamp(periodProgress) * 0.5;
   if (dayState === 'afternoon') return 0.5 + clamp(periodProgress) * 0.5;
@@ -178,10 +192,11 @@ function getMoonStyle(dayState, periodProgress, reducedMotion) {
   };
 }
 
-export default function EmyDynamicDayBackground({
+function EmyDynamicDayBackground({
   daySnapshot,
   reducedMotion = false,
   variant = 'mobile',
+  stableHeight,
 }) {
   const isDesktop = variant === 'desktop';
   const dayState = daySnapshot?.dayState || 'afternoon';
@@ -220,45 +235,53 @@ export default function EmyDynamicDayBackground({
       }}
     >
       <div className="absolute inset-0">
-        {skySources.map((src, index) => (
-          <img
+        {(isDesktop ? skySources : [skySources[skyIndex]]).filter(Boolean).map((src) => (
+          <div
             key={src}
-            src={src}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-            draggable="false"
+            className="absolute inset-0 h-full w-full"
             style={{
-              opacity: index === skyIndex ? 1 : 0,
+              opacity: isDesktop ? (skySources[skyIndex] === src ? 1 : 0) : 1,
               pointerEvents: 'none',
-              transition: reducedMotion ? 'none' : 'opacity 900ms ease',
+              backgroundImage: `url("${src}")`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center center',
+              backgroundRepeat: 'no-repeat',
+              transition: isDesktop && !reducedMotion ? 'opacity 900ms ease' : 'none',
+              backfaceVisibility: 'hidden',
             }}
           />
         ))}
       </div>
 
-      <img
-        src={DAY_DYNAMIC_ASSETS.sun}
-        alt=""
+      <div
         className="absolute z-[2] select-none"
-        draggable="false"
         style={{
           ...sunStyle,
           width: isDesktop ? 'clamp(58px, 5.8vw, 116px)' : 'clamp(46px, 13vw, 72px)',
+          aspectRatio: '1 / 1',
           pointerEvents: 'none',
+          backgroundImage: `url("${DAY_DYNAMIC_ASSETS.sun}")`,
+          backgroundSize: 'contain',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
           filter: 'drop-shadow(0 0 18px rgba(255,214,94,0.46))',
+          backfaceVisibility: 'hidden',
         }}
       />
 
-      <img
-        src={DAY_DYNAMIC_ASSETS.moon}
-        alt=""
+      <div
         className="absolute z-[2] select-none"
-        draggable="false"
         style={{
           ...moonStyle,
           width: isDesktop ? 'clamp(54px, 5.4vw, 108px)' : 'clamp(42px, 12vw, 66px)',
+          aspectRatio: '1 / 1',
           pointerEvents: 'none',
+          backgroundImage: `url("${DAY_DYNAMIC_ASSETS.moon}")`,
+          backgroundSize: 'contain',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
           filter: 'drop-shadow(0 0 16px rgba(196,213,255,0.34))',
+          backfaceVisibility: 'hidden',
         }}
       />
 
@@ -276,7 +299,7 @@ export default function EmyDynamicDayBackground({
               key={`${weatherState}-${profile.id}-${src}`}
               className="absolute left-0 select-none"
               style={{
-                top: profile.top,
+                top: isDesktop ? profile.top : freezeDynamicViewportUnits(profile.top, stableHeight),
                 width: profile.width,
                 opacity: profile.opacity,
                 '--emy-cloud-scale': isDesktop ? profile.scale * 1.45 : profile.scale,
@@ -288,33 +311,40 @@ export default function EmyDynamicDayBackground({
                 willChange: reducedMotion ? undefined : 'transform',
               }}
             >
-              <img
-                src={src}
-                alt=""
+              <div
                 className="relative z-[2] block w-full select-none"
-                draggable="false"
                 style={{
+                  aspectRatio: String(CLOUD_ASPECT_RATIOS[weatherState]?.[profile.sourceIndex] || 1.6),
                   pointerEvents: 'none',
+                  backgroundImage: `url("${src}")`,
+                  backgroundSize: 'contain',
+                  backgroundPosition: 'center',
+                  backgroundRepeat: 'no-repeat',
+                  transform: 'translateZ(0)',
+                  backfaceVisibility: 'hidden',
                 }}
               />
 
               {weatherState === 'rain' && profile.rain !== false && (
-                <img
-                  src={rainSource}
-                  alt=""
+                <div
                   className="absolute z-[1] select-none"
-                  draggable="false"
                   style={{
                     left: '11%',
                     top: '48%',
                     width: '82%',
-                    height: profile.rainHeight,
-                    objectFit: 'cover',
+                    height: isDesktop
+                      ? profile.rainHeight
+                      : freezeDynamicViewportUnits(profile.rainHeight, stableHeight),
                     opacity: 0.76,
                     pointerEvents: 'none',
+                    backgroundImage: `url("${rainSource}")`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                    backgroundRepeat: 'no-repeat',
                     maskImage: 'linear-gradient(180deg, transparent 0%, #000 9%, #000 88%, transparent 100%)',
                     WebkitMaskImage: 'linear-gradient(180deg, transparent 0%, #000 9%, #000 88%, transparent 100%)',
                     animation: reducedMotion ? 'none' : 'emy-day-rain-fall 1.45s linear infinite',
+                    backfaceVisibility: 'hidden',
                   }}
                 />
               )}
@@ -333,31 +363,34 @@ export default function EmyDynamicDayBackground({
             transform: 'translateZ(0)',
           }}
         >
-          <img
-            src={rainSource}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-            draggable="false"
+          <div
+            className="absolute inset-0 h-full w-full"
             style={{
               pointerEvents: 'none',
+              backgroundImage: `url("${rainSource}")`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              backgroundRepeat: 'no-repeat',
               animation: reducedMotion ? 'none' : 'emy-day-rain-fall 1.9s linear infinite',
+              backfaceVisibility: 'hidden',
             }}
           />
         </div>
       )}
 
-      <img
-        src={baseSource}
-        alt=""
-        className="absolute inset-0 z-[1] h-full w-full object-cover"
-        draggable="false"
+      <div
+        className="absolute inset-0 z-[1] h-full w-full"
         style={{
-          objectPosition: baseLayerStyle.objectPosition,
+          backgroundImage: `url("${baseSource}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: baseLayerStyle.objectPosition,
+          backgroundRepeat: 'no-repeat',
           transform: baseLayerStyle.transform,
           pointerEvents: 'none',
           maskImage: BASE_LAYER_MASK,
           WebkitMaskImage: BASE_LAYER_MASK,
           transition: reducedMotion ? 'none' : 'opacity 520ms ease, transform 520ms ease',
+          backfaceVisibility: 'hidden',
         }}
       />
     </div>
@@ -376,10 +409,10 @@ export default function EmyDynamicDayBackground({
         zIndex: 0,
         isolation: 'isolate',
         contain: 'paint',
-        // Mobile soft-keyboard animation changes the visual viewport. Keep the
-        // sky/weather canvas tied to the stable layout viewport, like the room.
-        height: isDesktop ? undefined : '100vh',
-        minHeight: isDesktop ? undefined : '100vh',
+        // Mobile soft-keyboard animation changes vh in Android WebView.
+        // Use the stable pre-keyboard height supplied by Home instead.
+        height: isDesktop ? undefined : (stableHeight ? `${stableHeight}px` : '100vh'),
+        minHeight: isDesktop ? undefined : (stableHeight ? `${stableHeight}px` : '100vh'),
         transform: 'translateZ(0)',
       }}
     >
@@ -409,3 +442,10 @@ export default function EmyDynamicDayBackground({
     </div>
   );
 }
+
+export default React.memo(EmyDynamicDayBackground, (previous, next) =>
+  previous?.daySnapshot?.key === next?.daySnapshot?.key &&
+  previous.reducedMotion === next.reducedMotion &&
+  previous.variant === next.variant &&
+  previous.stableHeight === next.stableHeight
+);
